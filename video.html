@@ -1,0 +1,543 @@
+<title>VIDEO</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+/* same tokens as the other pages (settings.html, twodeck.html, …) */
+:root {
+  --bg: #f4f6f9; --panel: #ffffff; --ink: #12161d; --ink-2: #4a5261; --muted: #6b7382; --line: #dfe3ea; --grid: #e9ecf1;
+  --seq: #2a78d6; --play: #d03b3b; --on: #1a9e5c; --g-V: #d63a8a;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif; --body: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1216; --panel: #171b21; --ink: #eceff4; --ink-2: #b8bfcb; --muted: #8d95a3; --line: #2a3039; --grid: #222831;
+    --seq: #3987e5; --play: #e66767; --on: #2fbf75; --g-V: #ff7ab8; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1216; --panel: #171b21; --ink: #eceff4; --ink-2: #b8bfcb; --muted: #8d95a3; --line: #2a3039; --grid: #222831;
+  --seq: #3987e5; --play: #e66767; --on: #2fbf75; --g-V: #ff7ab8; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 var(--body); }
+.wrap { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); }
+button, select { font: 500 13px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 11px; cursor: pointer; white-space: nowrap; }
+select { padding: 5px 6px; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:focus-visible, select:focus-visible, input:focus-visible, .seg input:focus-visible + label { outline: 2px solid var(--seq); outline-offset: 2px; }
+button:disabled { opacity: 0.4; cursor: default; }
+button.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+button.live { background: var(--play); border-color: var(--play); color: #fff; }
+/* the system bar, as on the other pages: the page's name left, the modes (and settings) right */
+.sysbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.sysbar h1 { margin: 0; font: 700 17px var(--display); letter-spacing: 0.04em; justify-self: start; }
+.modes { justify-self: end; display: inline-flex; align-items: center; gap: 6px; grid-column: 3; }
+.modes .modesel { width: 11.4em; height: 32px; font: 600 13px var(--body); letter-spacing: 0.02em; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; cursor: pointer; }
+.modes .gear { height: 32px; padding: 0 8px; line-height: 0; border-radius: 6px; display: inline-grid; place-items: center; }
+.modes .gear svg { width: 18px; height: 18px; display: block; }
+/* output left (fixed width), the clip list right */
+.body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 14px; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+section h2 { margin: 0; font: 700 15px var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.out { overflow-y: auto; }
+.out > * { flex: none; }   /* (the column scrolls: a short window never squeezes a row. Its headings and status lines hide overflow, so they'd be cut off) */
+.lab { font: 600 11px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+/* the layers, top (in front) first */
+.layers { display: flex; flex-direction: column; gap: 6px; }
+.layer { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; }
+.layer .lt { display: flex; align-items: center; gap: 6px; }
+.layer .lt b { flex: 1; font-size: 13px; }
+.layer .lt button { padding: 1px 6px; font-size: 12px; }
+.layer .lp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; color: var(--ink-2); }
+.layer .lp label { display: inline-flex; align-items: center; gap: 4px; }
+.layer .lp input[type=range] { width: 90px; }
+.layer .lp .hint { color: var(--muted, var(--ink-2)); font-size: 11px; }
+.layer.off { opacity: 0.55; }
+.layer .wsw { display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.layer .wsw button { width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 3px; }
+.layer .wsw button.wsec { width: auto; padding: 0 6px; font-size: 11px; background: var(--panel); }
+.layer .wsw button[aria-pressed="true"] { outline: 2px solid var(--seq); outline-offset: 1px; }
+.addl select { width: 100%; }
+.field select { width: 100%; }
+.screen { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; overflow: hidden; }
+.screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.screen .off { position: absolute; inset: 0; display: grid; place-items: center; color: #8d95a3; font: 500 12px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
+.screen .badge { position: absolute; left: 8px; top: 8px; font: 600 10px var(--mono); letter-spacing: 0.08em; padding: 2px 6px; border-radius: 4px; background: var(--play); color: #fff; }
+.nowtxt { display: grid; grid-template-columns: 3.6em minmax(0, 1fr); gap: 2px 8px; font-size: 12.5px; }
+.nowtxt .k { color: var(--muted); font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: 0.06em; line-height: 1.6; }
+.nowtxt .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btns button { height: 36px; font-weight: 600; }
+.ctl { display: flex; align-items: center; gap: 10px; }
+.ctl input[type=range] { flex: 1 1 auto; min-width: 0; accent-color: var(--ink); }
+.ctl output { font: 500 13px var(--mono); flex: none; width: 4.2em; text-align: right; }
+.seg { display: inline-flex; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { font: 500 13px var(--mono); background: var(--panel); border: 1px solid var(--line); padding: 6px 12px; cursor: pointer; margin-left: -1px; }
+.seg label:first-of-type { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg label:last-of-type { border-radius: 0 6px 6px 0; }
+.seg input:checked + label { background: var(--ink); color: var(--panel); border-color: var(--ink); position: relative; }
+.layer label.mpick { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.layer label.mpick select { flex: 1 1 auto; min-width: 0; }
+.seg button { font: 500 12px var(--mono); background: var(--panel); color: var(--ink); border: 1px solid var(--line); padding: 3px 9px; cursor: pointer; margin-left: -1px; border-radius: 0; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); position: relative; }
+.help { color: var(--muted); font-size: 12.5px; margin: 0; }
+.rec { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.rec .dot { width: 10px; height: 10px; border-radius: 50%; background: #d62b2b; opacity: 0.55; flex: none; }
+.rec[aria-pressed="true"] { background: #d62b2b; color: #fff; border-color: #d62b2b; }
+.rec[aria-pressed="true"] .dot { background: #fff; opacity: 1; animation: recblink 1s steps(1) infinite; }
+.rec.ask { background: #8a1414; border-color: #8a1414; color: #fff; }
+@keyframes recblink { 50% { opacity: 0.25; } }
+@keyframes recflash { 50% { background: #7a1212; border-color: #7a1212; } }
+.rec[aria-pressed="true"]:not(.ask) { animation: recflash 1s steps(1) infinite; }
+#rec-show.fresh { background: var(--ink); color: var(--panel); }
+.toast.link { cursor: pointer; text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .rec[aria-pressed="true"] .dot, .rec[aria-pressed="true"]:not(.ask) { animation: none; } }
+.stat { font: 500 12px var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the clip list */
+.list { min-height: 0; }
+.lh { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.lh h2 { flex: 1 1 0; }
+.lh .count { font: 500 12px var(--mono); color: var(--muted); flex: none; width: 13em; text-align: right; overflow: hidden; text-overflow: ellipsis; }
+.lh button { flex: none; }
+#clear { width: 8.6em; }
+.grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-auto-rows: max-content; gap: 12px; align-content: start; padding: 2px; }
+.clip { position: relative; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg); }
+.clip .th { aspect-ratio: 16 / 9; background: #000 center / cover no-repeat; position: relative; }
+.clip .th .wait { position: absolute; inset: 0; display: grid; place-items: center; color: #8d95a3; font: 500 11px var(--mono); }
+.clip .meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 6px 8px; align-items: baseline; }
+.clip .nm { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip .du { font: 500 11.5px var(--mono); color: var(--muted); }
+.clip .rm { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; padding: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; border: none; font-size: 15px; line-height: 26px; opacity: 0; }
+.clip:hover .rm, .clip .rm:focus-visible { opacity: 1; }
+.clip .tag { position: absolute; left: 6px; top: 6px; font: 600 10px var(--mono); letter-spacing: 0.08em; padding: 2px 6px; border-radius: 4px; color: #fff; }
+.clip.showing { border-color: var(--play); box-shadow: 0 0 0 1px var(--play); }
+.clip.showing .tag { background: var(--play); }
+.clip.next .tag { background: var(--seq); }
+.clip.bad { opacity: 0.5; }
+.clip.bad .tag { background: var(--muted); }
+.empty { border: 1.5px dashed var(--line); border-radius: 8px; padding: 40px 20px; text-align: center; color: var(--muted); }
+.empty button { margin-top: 10px; }
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 6px; font-size: 13px; max-width: min(560px, calc(100vw - 32px)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.native-only { color: var(--muted); }
+@media (max-width: 760px) {
+  .wrap { overflow-y: auto; }
+  .body { grid-template-columns: minmax(0, 1fr); flex: none; }
+  .grid { overflow: visible; }
+  .lh .count { display: none; }
+}
+</style>
+
+<div class="wrap">
+  <nav class="sysbar" aria-label="App">
+    <h1>VIDEO</h1>
+    <div class="modes">
+      <select id="mode-pick" class="modesel" aria-label="Mode" title="Mode"><option value="single">PHRASE EDITOR</option><option value="two">TWO DECK</option><option value="four">FOUR DECK</option><option value="auto">AUTO-MODE</option><option value="mashup">MASHUP</option><option value="video" selected>VIDEO</option></select>
+      <button type="button" class="gear" aria-label="Settings" title="Settings" onclick="location.href='/settings'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3L5.5 5.5"/><circle cx="12" cy="12" r="6.6"/></svg></button>
+    </div>
+  </nav>
+  <div class="body">
+    <section class="out" aria-labelledby="h-out">
+      <h2 id="h-out">Video output</h2>
+      <div class="screen" id="screen"><div class="off" id="screen-off">Output off</div></div>
+      <div class="nowtxt">
+        <span class="k">Now</span><span class="v" id="now-name">–</span>
+        <span class="k">Next</span><span class="v" id="next-name">–</span>
+      </div>
+      <div class="btns">
+        <button type="button" class="primary" id="power">Start video</button>
+        <button type="button" id="cutnow" title="Crossfade to the next clip now">Change now</button>
+      </div>
+      <div class="btns">
+        <button type="button" id="rec" class="rec" aria-pressed="false" title="Record the VIDEO output"><span class="dot" aria-hidden="true"></span><span id="rec-t">Record</span></button>
+        <button type="button" id="rec-show" hidden title="Show the last recording in Finder">Show recording</button>
+      </div>
+      <div class="stat" id="stat">No changes yet</div>
+      <div class="field">
+        <label class="lab" for="screen-pick">Show it on</label>
+        <select id="screen-pick"></select>
+      </div>
+      <div class="field">
+        <label class="lab" for="fade">Crossfade</label>
+        <div class="ctl"><input type="range" id="fade" min="0" max="3" step="0.1"><output id="fade-v"></output></div>
+      </div>
+      <div class="field">
+        <span class="lab">Picture</span>
+        <div class="seg" role="radiogroup" aria-label="Picture">
+          <input type="radio" name="fill" id="fill-on" value="1"><label for="fill-on" title="Fill the screen (the edges of a clip with another shape are cut off)">Fill</label>
+          <input type="radio" name="fill" id="fill-off" value="0"><label for="fill-off" title="The whole picture (black bars where the shape differs)">Fit</label>
+        </div>
+      </div>
+      <p class="help">The picture changes at every phrase change of any deck that's playing (and up on the mixer), in PHRASE EDITOR, TWO / FOUR DECK, AUTO-MODE and MASHUP, to a random clip from a random moment in it. Each clip shows once before any repeats; a clip that ends before the next change loops. The video keeps running when you change modes. Opening this page stops the music, as Settings does.</p>
+      <h2 id="h-layers">Layers</h2>
+      <div class="layers" id="layers" role="list" aria-labelledby="h-layers"></div>
+      <div class="addl"><select id="add-layer" aria-label="Add a layer"><option value="">Add a layer…</option><option value="color">Colour</option><option value="gradient">Gradient</option>
+        <option value="waves">Waveforms</option><option value="circle">Circular waveforms</option><option value="info">Track info</option><option value="spinners">Spinners</option><option value="model3d">3D models</option><option value="camera">Camera</option><option value="screen">Phrase DJ's screen</option><option value="skyscapes">Skyscapes (online)</option></select></div>
+      <p class="help">Top of the list is in front. The waveforms and a camera with “Cut out” are see-through, so what's below shows around them. A Twitch broadcast of the VIDEO picture streams every layer as shown.</p>
+    </section>
+    <section class="list" aria-labelledby="h-list">
+      <div class="lh">
+        <h2 id="h-list">Video playlist</h2>
+        <span class="count" id="count"></span>
+        <button type="button" id="add" class="primary">Add videos…</button>
+        <button type="button" id="clear">Clear all</button>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine);
+const post = m => { if (NATIVE) window.webkit.messageHandlers.engine.postMessage(m); };
+try { const th = localStorage.getItem("djay.theme"); if (!window.__djayInvert && (th === "light" || th === "dark")) document.documentElement.dataset.theme = th; } catch (_) {}   // (in the app its theme script sets it)
+window.addEventListener("error", e => post({ cmd: "log", msg: `video page: ${e.message} (${e.lineno})` }));
+
+// the mode menu: SINGLE opens the last song viewed (or SINGLE with none), the others their page
+$("mode-pick").onchange = e => {
+  const v = e.target.value; e.target.value = "video";
+  let last = ""; try { last = localStorage.getItem("djay.lastTrack") || ""; } catch (_) {}
+  const to = { single: /^[0-9a-f]{32}$/.test(last) ? `/track/${last}` : "/single", two: "/twodeck", four: "/fourdeck", auto: "/autodj", mashup: "/mashup" }[v];
+  if (!to) return;
+  // opened over a mode's page (the music plays on there): back to that mode, or on to another, through it
+  if (new URLSearchParams(location.search).get("overlay") === "1" && window.top !== window) window.top.postMessage({ djayVideo: true, to }, location.origin);
+  else location.href = to;
+};
+
+let toastT = 0;
+let toastAct = null;
+const toast = (t, act, ms) => { const e = $("toast"); e.textContent = t; e.title = act ? "Click to show it in Finder" : t; e.classList.toggle("link", !!act); toastAct = act || null; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { e.hidden = true; }, ms || 3600); };
+$("toast").onclick = () => { if (toastAct) { toastAct(); $("toast").hidden = true; } };
+const mmss = s => !(s > 0) ? "–" : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const hhmm = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : `${Math.floor(s / 60)} min`;
+const base = p => String(p || "").split("/").pop();
+
+let S = null, sinceAt = 0;   // the app's last "state"; when its "since" was measured
+function render() {
+  if (!S) return;
+  // output
+  $("power").textContent = S.on ? "Stop video" : "Start video";
+  $("power").className = S.on ? "live" : "primary";
+  const ok = S.clips.filter(c => c.ok);
+  // (a layer besides the clips is enough to start: to try the layers without any videos)
+  const other = (S.layers || []).some(l => l.on && l.type !== "clips");
+  $("power").disabled = !S.on && !ok.length && !other;
+  $("power").title = !ok.length && !other ? "Add videos to the playlist, or a layer, first" : "";
+  $("cutnow").disabled = !S.on;
+  const cur = S.clips.find(c => c.path === S.showing);
+  $("screen").querySelector("img")?.remove();
+  if (S.on && cur && cur.thumb) { const im = new Image(); im.src = cur.thumb; im.alt = ""; $("screen").prepend(im); }
+  $("screen-off").hidden = S.on && !!cur;
+  $("screen-off").textContent = S.on ? "Starting…" : "Output off";
+  let badge = $("screen").querySelector(".badge"); if (badge) badge.remove();
+  if (S.on && cur) $("screen").insertAdjacentHTML("beforeend", '<span class="badge">ON SCREEN</span>');
+  for (const [id, p] of [["now-name", S.showing], ["next-name", S.next]]) { $(id).textContent = p ? base(p) : "–"; $(id).title = p || ""; }
+  stat();
+  // where: a display's name (full screen there), or a window; the one chosen but not connected stays listed
+  const sp = $("screen-pick"), names = S.screens.map(s => s.name);
+  const opts = names.map(n => `<option value="${esc(n)}">Full screen on ${esc(n)}</option>`);
+  if (S.screen && !names.includes(S.screen)) opts.push(`<option value="${esc(S.screen)}">${esc(S.screen)} (not connected: a window for now)</option>`);
+  opts.push(`<option value="">A window${names.length ? "" : " (connect a second display for full screen)"}</option>`);
+  sp.innerHTML = opts.join(""); sp.value = S.screen || "";
+  $("fade").value = S.fade; $("fade-v").textContent = S.fade ? `${S.fade.toFixed(1)} s` : "cut";
+  $(S.fill ? "fill-on" : "fill-off").checked = true;
+  // the clip list
+  const total = ok.reduce((a, c) => a + c.duration, 0);
+  $("count").textContent = S.clips.length ? `${S.clips.length} clip${S.clips.length === 1 ? "" : "s"} · ${hhmm(total)}` : "";
+  $("clear").disabled = !S.clips.length;
+  if (!S.clips.length) {
+    $("grid").innerHTML = `<div class="empty" style="grid-column: 1 / -1">No videos yet. Add MP4, MOV or M4V files, or folders of them.<br><button type="button" class="primary" onclick="post({ cmd: 'video.add' })">Add videos…</button></div>`;
+    return;
+  }
+  $("grid").innerHTML = S.clips.map(c => {
+    const cls = !c.ok && c.checked ? "bad" : c.path === S.showing && S.on ? "showing" : c.path === S.next && S.on ? "next" : "";
+    const tag = cls === "bad" ? "WON'T PLAY" : cls === "showing" ? "ON SCREEN" : cls === "next" ? "NEXT" : "";
+    return `<div class="clip ${cls}" title="${esc(c.path)}">
+      <div class="th" style="${c.thumb ? `background-image:url('${c.thumb}')` : ""}">${!c.checked ? '<span class="wait">…</span>' : ""}</div>
+      ${tag ? `<span class="tag">${tag}</span>` : ""}
+      <button type="button" class="rm" data-path="${esc(c.path)}" aria-label="Remove ${esc(base(c.path))}" title="Remove from the playlist">×</button>
+      <div class="meta"><span class="nm">${esc(c.name)}</span><span class="du">${c.ok ? mmss(c.duration) : c.checked ? "–" : ""}</span></div>
+    </div>`;
+  }).join("");
+}
+// "12 changes · last: phrase change, deck 2 at 1:23.4 · 8 s ago"
+function stat() {
+  if (!S) return;
+  const ago = S.since < 0 ? -1 : S.since + (performance.now() - sinceAt) / 1000;
+  const t = !S.cuts ? (S.on ? "Waiting for a phrase change" : "No changes yet")
+    : `${S.cuts} change${S.cuts === 1 ? "" : "s"} · last: ${S.last}${ago >= 0 ? ` · ${ago < 60 ? `${Math.floor(ago)} s` : `${Math.floor(ago / 60)} min`} ago` : ""}`;
+  $("stat").textContent = t; $("stat").title = t;
+}
+setInterval(stat, 1000);
+
+// RECORD (VideoRecorder.swift): the VIDEO output, with the sound, to an .mp4 in Movies ▸ Phrase DJ Video Recordings. One
+// click starts; stopping takes two (a stray click mid-set shouldn't end the recording). It needs the output on.
+const REC = { on: false, since: 0, ask: 0, last: "", path: "", timer: 0 };
+const hms = s => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+function recShow() {
+  const b = $("rec");
+  b.setAttribute("aria-pressed", String(REC.on)); b.classList.toggle("ask", !!REC.ask);
+  b.disabled = !NATIVE;
+  $("rec-t").textContent = REC.ask ? "Stop?" : REC.on ? "REC " + hms((Date.now() - REC.since) / 1000) : "Record";
+  b.title = !NATIVE ? "Recording works in the Phrase DJ app" : REC.on ? `Recording to ${REC.path.split("/").pop()}: click twice to stop`
+    : "Record the VIDEO output, with the sound, to an MP4 file (in Movies ▸ Phrase DJ Video Recordings)" + (S && S.on ? "" : ". This starts the video output too");
+}
+// d: {on, since, path} (the state); a stop also brings saved / seconds, or error
+function recState(d, quiet) {
+  const was = REC.on;
+  REC.on = !!d.on; REC.ask = 0;
+  if (d.on) { REC.since = d.since || Date.now(); REC.path = d.path || ""; }
+  clearInterval(REC.timer); if (REC.on) REC.timer = setInterval(recShow, 500);
+  if (d.on && !was && !quiet) toast("Recording the VIDEO output…");
+  if (d.saved) { REC.last = d.saved; $("rec-show").hidden = false; $("rec-show").classList.add("fresh"); }
+  if (d.error) toast(d.error);
+  else if (d.saved) toast(`${d.note ? d.note + ". " : ""}Saved ${d.saved.split("/").pop()} (${hms(d.seconds || 0)}) · Show in Finder`, () => post({ cmd: "video.recReveal", path: d.saved }), 9000);
+  recShow();
+}
+$("rec").onclick = () => {
+  if (!REC.on) {
+    if (S && S.on) post({ cmd: "video.rec", on: true });
+    else { toast("Starting the video output…"); post({ cmd: "video.output", on: true }); setTimeout(() => post({ cmd: "video.rec", on: true }), 1000); }
+    return;
+  }
+  if (!REC.ask) { REC.ask = setTimeout(() => { REC.ask = 0; recShow(); }, 3000); recShow(); return; }
+  clearTimeout(REC.ask); REC.ask = 0; post({ cmd: "video.rec", on: false });
+};
+$("rec-show").onclick = () => { $("rec-show").classList.remove("fresh"); post({ cmd: "video.recReveal", path: REC.last }); };
+
+window.__videoEvent = (name, d) => {
+  if (name === "rec") recState(d);
+  else if (name === "state") { if (d.rec && d.rec.on !== REC.on) recState(d.rec, true); S = d; sinceAt = performance.now();
+    // (testing, ?show3d=1|2: a 3D layer shown in the list, never sent to the app)
+    const t3 = new URLSearchParams(location.search).get("show3d");
+    if (t3 && S.layers) S.layers = [...S.layers, { id: "t3", type: "model3d", on: true, opacity: 1, scale: 1, models: t3 === "2" ? ["shape:trefoil", "library:kite.obj"] : ["shape:torus"], surface: "gradient", color2: "#ff69b4", surface2: "#75FBFE", surfaceOpacity: 0.6, stems: true, pulse: true, turn: 1 }];
+    render(); renderLayers(); recShow(); }
+  else if (name === "error") toast(d.message);
+  else if (name === "added") {
+    if (!d.added && !d.skipped) toast("Those videos are in the playlist already");
+    else toast(`${d.added} video${d.added === 1 ? "" : "s"} added` + (d.skipped ? ` · ${d.skipped} skipped (only MP4, MOV and M4V play)` : ""));
+  }
+};
+
+// ---- the layers (VideoLayers.swift): the whole list is sent on every change; shown top (in front) first
+const LNAME = { clips: "Video playlist", color: "Colour", gradient: "Gradient", screen: "Phrase DJ's screen", waves: "Waveforms", circle: "Circular waveforms", info: "Track info", spinners: "Spinners", model3d: "3D models", camera: "Camera", skyscapes: "Skyscapes" };
+// the 3D layer's models (video3d.js): Screen Sampler's shapes, its model library and the ones you added (the server's)
+const SHAPES = [["sphere", "Sphere"], ["cube", "Cube"], ["cylinder", "Cylinder"], ["torus", "Torus"], ["pyramid", "Pyramid"], ["cone", "Cone"],
+  ["dodecahedron", "Dodecahedron"], ["icosahedron", "Icosahedron"], ["octahedron", "Octahedron"], ["tetrahedron", "Tetrahedron"], ["torusKnot", "Torus knot"],
+  ["trefoil", "Trefoil"], ["cinquefoil", "Cinquefoil"], ["septafoil", "Septafoil"], ["figure8", "Figure 8"], ["granny", "Granny knot"], ["lissajous", "Lissajous"],
+  ["capsule", "Capsule"], ["ring", "Ring"], ["mobius", "Möbius"], ["tetrakisHexahedron", "Tetrakis hexahedron"], ["greatDodecahedron", "Great dodecahedron"],
+  ["greatIcosahedron", "Great icosahedron"], ["smallStellatedDodecahedron", "Small stellated dodecahedron"], ["greatStellatedDodecahedron", "Great stellated dodecahedron"],
+  ["tripleTwistMobius", "Triple-twist Möbius"], ["verrill", "Verrill surface"], ["doubleTrefoil", "Double trefoil"], ["schwarzP", "Schwarz P"], ["enneper", "Enneper surface"],
+  ["boysSurface", "Boy's surface"], ["cliffordTorus", "Clifford torus"], ["hyperbolicParaboloid", "Saddle"], ["hyperboloidOneSheet", "Hyperboloid"], ["steiner", "Steiner surface"], ["helicoid", "Helicoid"]];
+let MODELS = { library: [], custom: [] };
+const M3D_DEFAULT = "shape:torusKnot", M3D_SAVED = "djay.video3dDefaults";   // (the second: a 3D layer's settings saved as the default)
+// a new 3D layer: these, then the settings saved with "Save as default" over them
+const M3D_BUILTIN = { opacity: 1, scale: 1.05, models: [M3D_DEFAULT, M3D_DEFAULT], surface: "gradient", color2: "#d6d6d6", surface2: "#ffffff", surfaceOpacity: 0.05,
+                      turn: 1, secs: 12, grid: true, gridOpacity: 0.3, beatGrid: true, beatGridOpacity: 1, modelEvery: 16 };
+const loadModels = () => fetch("/api/video/models").then(r => r.json()).then(m => { MODELS = m; renderLayers(); }).catch(() => {});
+loadModels();
+const nice = f => f.replace(/\.(obj|glb|gltf)$/i, "").replace(/[-_]+/g, " ");
+const modelPick = (l, k, label) => {
+  const cur = (l.models || [M3D_DEFAULT])[k] || M3D_DEFAULT;
+  const og = (name, items) => items.length ? `<optgroup label="${name}">${items.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>` : "";
+  return `<label class="mpick">${label} <select data-model="${k}">${og("Shapes", SHAPES.map(([v, t]) => ["shape:" + v, t]))}${og("Library", MODELS.library.map(f => ["library:" + f, nice(f)]))}${
+    og("Yours", MODELS.custom.map(f => ["custom:" + f, nice(f)]))}<option value="+">Add a model…</option></select></label>`;
+};
+let LAYERS = [];
+const sendLayers = () => post({ cmd: "video.layers", layers: LAYERS });
+// the waveform layer's colours: evan-roth.com's twelve
+const WAVE_COLORS = ["#2531F5", "#EF8732", "#75FB4C", "#964B00", "#737F8F", "#FFFFFF", "#E93423", "#000000", "#FFFF55", "#8218F6", "#ED72B1", "#75FBFE"];
+// Random colours (waveforms, colour, gradient): on, and how often: every beat, or every 4 … 32 beats on the bar's 1
+const randomOpts = l => `<label title="A new colour of the twelve now and then"><input type="checkbox" data-f="random"${l.random ? " checked" : ""}> Random colours</label>`
+  + `<label title="How often: every beat, every 4 … 32 beats (on the bar's 1), every phrase change or every song">every <select data-f="every" data-num="1">${[[1, "1 beat"], [4, "4 beats"], [8, "8 beats"], [16, "16 beats"], [32, "32 beats"], [-1, "phrase"], [-2, "song"]].map(([n, t]) => `<option value="${n}"${(l.every || 1) === n ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
+function kindOf(l) { return l.type === "color" && l.color2 ? "gradient" : l.type; }
+function renderLayers() {
+  if (!S || !S.layers) return;
+  LAYERS = S.layers.map(l => ({ ...l }));
+  const box = $("layers"), n = LAYERS.length;
+  box.innerHTML = LAYERS.map((l, i) => ({ l, i })).reverse().map(({ l, i }) => {
+    const k = kindOf(l), opts = [];
+    if (k === "color" || k === "gradient") opts.push(`<label>Colour <input type="color" data-f="color" value="${l.color || "#000000"}"></label>`);
+    if (k === "gradient") opts.push(`<label>to <input type="color" data-f="color2" value="${l.color2 || "#ffffff"}"></label>`, `<label>Angle <input type="range" data-f="angle" min="0" max="360" step="15" value="${l.angle ?? 0}"></label>`);
+    if (k === "waves") opts.push(`<label>${l.vertical ? "Width" : "Height"} <input type="range" data-f="scale" min="0.2" max="1" step="0.05" value="${l.scale ?? 0.85}"></label>`,
+      `<span class="wsw" role="radiogroup" aria-label="Waveform colour"><button type="button" class="wsec" data-c="" aria-pressed="${!l.color}" title="The sections' colours">Sections</button>${
+        WAVE_COLORS.map(c => `<button type="button" data-c="${c}" aria-pressed="${l.color === c}" title="${c}" aria-label="Waveform colour ${c}" style="background:${c}"></button>`).join("")}</span>`,
+      randomOpts(l),
+      `<label title="Side by side: deck 1 on the left, deck 2 on the right, scrolling up the screen"><input type="checkbox" data-f="vertical"${l.vertical ? " checked" : ""}> Vertical</label>`,
+      `<label title="How much of the song the waveform shows, scrolling">Length <select data-f="secs" data-num="1">${[3, 6, 8, 12, 24].map(n => `<option value="${n}"${(l.secs || 8) === n ? " selected" : ""}>${n} s</option>`).join("")}</select></label>`,
+      `<label title="Each deck's four stems (vocals, other, bass, drums) in place of its one waveform"><input type="checkbox" data-f="stems"${l.stems ? " checked" : ""}> Stems</label>`,
+      `<label title="The transition notes from AUTO-MODE and MASHUP on the waveforms, as those screens show them: what comes in and goes out and how, key changes, jumps back (while AUTO-MODE or MASHUP is running)"><input type="checkbox" data-f="autoInfo"${l.autoInfo ? " checked" : ""}> AUTO info</label>`);
+    if (k === "circle") opts.push(`<label title="The outer ring's size (deck 1; deck 2 inside it)">Scale <input type="range" data-f="scale" min="0.2" max="1" step="0.05" value="${l.scale ?? 0.85}"></label>`,
+      `<span class="wsw" role="radiogroup" aria-label="Waveform colour"><button type="button" class="wsec" data-c="" aria-pressed="${!l.color}" title="The sections' colours">Sections</button>${
+        WAVE_COLORS.map(c => `<button type="button" data-c="${c}" aria-pressed="${l.color === c}" title="${c}" aria-label="Waveform colour ${c}" style="background:${c}"></button>`).join("")}</span>`,
+      randomOpts(l),
+      `<label title="Each deck's four stems (vocals, other, bass, drums) as thinner rings in place of its one waveform"><input type="checkbox" data-f="stems"${l.stems ? " checked" : ""}> Stems</label>`,
+      `<label title="Deck 1's ring and deck 2's turn in opposite directions (deck 2's music coming round from the left)"><input type="checkbox" data-f="opposite"${l.opposite ? " checked" : ""}> Opposites</label>`);
+    if (k === "model3d") {
+      const two = (l.models || []).length === 2;
+      opts.push(`<span class="seg" role="radiogroup" aria-label="Models"><button type="button" data-n="1" aria-pressed="${!two}">One model</button><button type="button" data-n="2" aria-pressed="${two}">Two</button></span>`,
+        two ? modelPick(l, 0, "Deck 1") + modelPick(l, 1, "Deck 2") : modelPick(l, 0, "Model"),
+        `<label title="How much of the song the waveform shows, scrolling">Length <select data-f="secs" data-num="1">${[3, 6, 12, 24].map(n => `<option value="${n}"${(l.secs || 12) === n ? " selected" : ""}>${n} s</option>`).join("")}</select></label>`,
+        `<label title="Each deck's four stems (vocals, other, bass, drums) in place of its one waveform"><input type="checkbox" data-f="stems"${l.stems ? " checked" : ""}> Stems</label>`,
+        `<span class="wsw" role="radiogroup" aria-label="Waveform colour"><button type="button" class="wsec" data-c="" aria-pressed="${!l.color}" title="The sections' colours">Sections</button>${
+          WAVE_COLORS.map(c => `<button type="button" data-c="${c}" aria-pressed="${l.color === c}" title="${c}" aria-label="Waveform colour ${c}" style="background:${c}"></button>`).join("")}</span>`,
+        randomOpts(l),
+        `<label title="What's between the waveform's peaks">Surface <select data-f="surface">${[["clear", "Clear"], ["white", "White"], ["black", "Black"], ["color", "Colour"], ["gradient", "Gradient"]].map(([v, t]) => `<option value="${v}"${(l.surface || "gradient") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>`,
+        l.surface === "color" || l.surface === "gradient" ? `<input type="color" data-f="color2" value="${l.color2 || (l.surface === "gradient" ? "#d6d6d6" : "#202020")}" aria-label="${l.surface === "gradient" ? "Gradient top colour" : "Surface colour"}">` : "",
+        l.surface === "gradient" ? `<label>to <input type="color" data-f="surface2" value="${l.surface2 || "#ffffff"}" aria-label="Gradient bottom colour"></label>` : "",
+        l.surface !== "clear" ? `<label title="How see-through the surface is (the waveform stays solid)">Surface opacity <input type="range" data-f="surfaceOpacity" min="0" max="1" step="0.05" value="${l.surfaceOpacity ?? 0.05}"></label>` : "",
+        `<label>Size <input type="range" data-f="scale" min="0.2" max="2" step="0.05" value="${l.scale ?? 1.05}"></label>`,
+        `<label>Turn <input type="range" data-f="turn" min="0" max="3" step="0.1" value="${l.turn ?? 1}"></label>`,
+        `<label title="The models' mesh in thin lines (under the waveform)"><input type="checkbox" data-f="grid"${l.grid ? " checked" : ""}> Grid lines</label>`,
+        l.grid ? `<label><input type="range" data-f="gridOpacity" min="0.05" max="1" step="0.05" value="${l.gridOpacity ?? 0.3}" aria-label="Grid lines opacity"></label>` : "",
+        `<label title="A line on every beat under the waveform, the bar's 1 bolder"><input type="checkbox" data-f="beatGrid"${l.beatGrid ? " checked" : ""}> Beat grid</label>`,
+        l.beatGrid ? `<label><input type="range" data-f="beatGridOpacity" min="0.05" max="1" step="0.05" value="${l.beatGridOpacity ?? 1}" aria-label="Beat grid opacity"></label>` : "",
+        `<label title="The models swell on each beat, more on the bar's 1"><input type="checkbox" data-f="pulse"${l.pulse ? " checked" : ""}> Beat pulse</label>`,
+        `<label title="A new shape now and then"><input type="checkbox" data-f="randomModel"${l.randomModel ? " checked" : ""}> Random shape</label><label>every <select data-f="modelEvery" data-num="1">${
+          [[1, "1 beat"], [4, "4 beats"], [8, "8 beats"], [16, "16 beats"], [32, "32 beats"], [-1, "phrase"], [-2, "song"]].map(([n, t]) => `<option value="${n}"${(l.modelEvery || 16) === n ? " selected" : ""}>${t}</option>`).join("")}</select></label>`,
+        `<button type="button" class="m3save" title="New 3D layers start with these settings">Save as default</button>`);
+    }
+    if (k === "info" || k === "spinners") opts.push(`<label>Scale <input type="range" data-f="scale" min="0.2" max="${k === "spinners" ? 1.6 : 1}" step="0.05" value="${l.scale ?? 0.85}"></label>`);
+    if (k === "info") opts.push(`<label><select data-f="align" aria-label="Alignment">${[["left", "Left"], ["center", "Centre"], ["right", "Right"]].map(([v, t]) => `<option value="${v}"${(l.align || "center") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>`);
+    if (k === "color" || k === "gradient") opts.push(randomOpts(l));
+    if (k === "camera") opts.push(`<label><select data-f="mode"><option value="pip"${l.mode !== "full" ? " selected" : ""}>Corner</option><option value="full"${l.mode === "full" ? " selected" : ""}>Full screen</option></select></label>`,
+      l.mode !== "full" ? `<label><select data-f="corner">${[["br", "Bottom right"], ["bl", "Bottom left"], ["tr", "Top right"], ["tl", "Top left"]].map(([v, t]) => `<option value="${v}"${(l.corner || "br") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label>Size <input type="range" data-f="size" min="0.12" max="0.5" step="0.02" value="${l.size ?? 0.28}"></label>` : "",
+      `<label title="Only the person, on a transparent background (the layers below show around them)"><input type="checkbox" data-f="cutout"${l.cutout ? " checked" : ""}> Cut out</label>`);
+    if (k === "skyscapes") opts.push(   // (Evan Roth's sky videos, streamed from skyscap.es: needs the internet)
+      `<label title="When the next video dissolves in">New video <select data-f="change">${[["phrase", "every phrase"], ["song", "every song"], ["timer", "on a timer"]].map(([v, t]) =>
+        `<option value="${v}"${(l.change || "phrase") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>`,
+      l.change === "timer" ? `<label>every <select data-f="minutes" data-num="1">${[[0.5, "30 s"], [1, "1 min"], [2, "2 min"], [5, "5 min"], [10, "10 min"], [30, "30 min"]].map(([n, t]) =>
+        `<option value="${n}"${(l.minutes ?? 2) === n ? " selected" : ""}>${t}</option>`).join("")}</select></label>` : "",
+      `<label title="How long one video takes to dissolve into the next">Cross dissolve <select data-f="fade" data-num="1">${[[0, "cut"], [1, "1 s"], [2, "2 s"], [5, "5 s"], [10, "10 s"]].map(([n, t]) =>
+        `<option value="${n}"${(l.fade ?? 5) === n ? " selected" : ""}>${t}</option>`).join("")}</select></label>`,
+      `<label title="The videos are tall (9:16): turned 90° they fill a wide screen"><input type="checkbox" data-f="rotate"${l.rotate !== false ? " checked" : ""}> Rotate to fill</label>`,
+      `<span class="hint">Streams from skyscap.es: needs an internet connection</span>`);
+    return `<div class="layer${l.on ? "" : " off"}" role="listitem" data-i="${i}">
+      <div class="lt"><input type="checkbox" data-f="on"${l.on ? " checked" : ""} aria-label="Show ${esc(LNAME[k])}"><b>${esc(LNAME[k])}</b>
+        <button type="button" data-a="up"${i === n - 1 ? " disabled" : ""} aria-label="Move up (in front)">↑</button><button type="button" data-a="down"${i === 0 ? " disabled" : ""} aria-label="Move down (behind)">↓</button>
+        ${l.type === "clips" ? "" : `<button type="button" data-a="del" aria-label="Remove ${esc(LNAME[k])}">✕</button>`}</div>
+      <div class="lp"><label>Opacity <input type="range" data-f="opacity" min="0" max="1" step="0.05" value="${l.opacity ?? 1}"></label>${opts.join("")}</div></div>`;
+  }).join("");
+  box.querySelectorAll(".layer").forEach(row => {
+    const i = +row.dataset.i, l = LAYERS[i];
+    row.querySelectorAll("[data-f]").forEach(inp => {
+      const f = inp.dataset.f, set = () => { l[f] = inp.type === "checkbox" ? inp.checked : inp.type === "range" || inp.dataset.num ? +inp.value : inp.value; sendLayers(); };
+      if (inp.type === "range" || inp.type === "color") inp.onchange = set; else inp.onchange = set;
+    });
+    row.querySelectorAll(".seg button[data-n]").forEach(b => b.onclick = () => {   // (3D: one model or two)
+      const m = l.models || [M3D_DEFAULT]; l.models = b.dataset.n === "2" ? [m[0], m[1] || m[0]] : [m[0]]; sendLayers();
+    });
+    row.querySelectorAll(".m3save").forEach(b => b.onclick = () => {   // (3D: these settings for new 3D layers)
+      const { id, on, ...keep } = l;
+      try { localStorage.setItem(M3D_SAVED, JSON.stringify(keep)); b.textContent = "Saved ✓"; } catch (_) { b.textContent = "Couldn't save"; }
+      setTimeout(() => { b.textContent = "Save as default"; }, 1500);
+    });
+    row.querySelectorAll("select[data-model]").forEach(sel => sel.onchange = () => {
+      const k = +sel.dataset.model, m = [...(l.models || [M3D_DEFAULT])];
+      if (sel.value !== "+") { m[k] = sel.value; l.models = m; sendLayers(); return; }
+      // a model of your own: an .obj / .glb / .gltf file, kept by the server (Application Support), then picked
+      sel.value = m[k] || M3D_DEFAULT;
+      const fi = document.createElement("input"); fi.type = "file"; fi.accept = ".obj,.glb,.gltf";
+      fi.onchange = () => { const f = fi.files[0]; if (!f) return;
+        fetch(`/api/video/models?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f }).then(r => r.json()).then(j => {
+          if (!j.ok) { alert(j.error || "Couldn't add that model"); return; }
+          m[k] = "custom:" + j.name; l.models = m; sendLayers(); loadModels();
+        }).catch(() => alert("Couldn't add that model"));
+      };
+      fi.click();
+    });
+    row.querySelectorAll(".wsw button[data-c]").forEach(b => b.onclick = () => { l.color = b.dataset.c || undefined; l.random = false; sendLayers(); });
+    row.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
+      const a = b.dataset.a;
+      if (a === "del") LAYERS.splice(i, 1);
+      else { const j = a === "up" ? i + 1 : i - 1; [LAYERS[i], LAYERS[j]] = [LAYERS[j], LAYERS[i]]; }
+      sendLayers();
+    });
+  });
+}
+$("add-layer").onchange = e => {
+  const t = e.target.value; e.target.value = ""; if (!t) return;
+  const id = `${t}-${Date.now().toString(36)}`;
+  const l = t === "gradient" ? { id, type: "color", on: true, opacity: 1, color: "#ff00ff", color2: "#00ffff", angle: 45 }
+    : t === "color" ? { id, type: "color", on: true, opacity: 1, color: "#000000" }
+    : t === "waves" || t === "circle" ? { id, type: t, on: true, opacity: 1, scale: 0.85 }
+    : t === "model3d" ? { ...M3D_BUILTIN, ...(() => { try { return JSON.parse(localStorage.getItem(M3D_SAVED) || "{}"); } catch (_) { return {}; } })(), id, type: "model3d", on: true }
+    : t === "info" || t === "spinners" ? { id, type: t, on: true, opacity: 1, scale: 0.85 }
+    : t === "camera" ? { id, type: "camera", on: true, opacity: 1, mode: "pip", corner: "br", size: 0.28, cutout: false }
+    : t === "skyscapes" ? { id, type: "skyscapes", on: true, opacity: 1, change: "phrase", minutes: 2, fade: 5, rotate: true }
+    : { id, type: t, on: true, opacity: 1 };
+  // a background (colour / gradient) goes to the bottom; the rest on top
+  // (Skyscapes, a full-screen picture: above the backgrounds, under the rest)
+  if (t === "color" || t === "gradient") LAYERS.unshift(l);
+  else if (t === "skyscapes") { let j = 0; while (j < LAYERS.length && LAYERS[j].type === "color") j++; LAYERS.splice(j, 0, l); }
+  else LAYERS.push(l);
+  sendLayers();
+};
+// ?selftest=videorec&secs=N: a gradient picture, the output on (a window), a recording of N seconds (the page's own
+// button, as a click would), then the log says what was saved
+if (new URLSearchParams(location.search).get("selftest") === "videorec") {
+  const secs = +(new URLSearchParams(location.search).get("secs") || 6), log = m => post({ cmd: "log", msg: `selftest videorec: ${m}` });
+  const orig = window.__videoEvent; window.__videoEvent = (n, d) => { if (n === "rec") log(JSON.stringify(d)); orig(n, d); };
+  setTimeout(() => { post({ cmd: "video.layers", layers: [{ id: "g", type: "color", on: true, opacity: 1, color: "#2232fb", color2: "#ff69b4", angle: 30 }, { id: "w", type: "waves", on: true, opacity: 0.9, scale: 0.4 }] }); post({ cmd: "video.output", on: true, screen: "" }); }, 500);
+  setTimeout(() => { log(`output on ${S && S.on}; record button ${$("rec").disabled ? "disabled" : "enabled"}`); $("rec").click(); }, 2500);
+  setTimeout(() => { log(`recording ${REC.on}, button says ${$("rec-t").textContent}`); $("rec").click(); $("rec").click(); }, 2500 + secs * 1000);
+  setTimeout(() => log(`after stop: recording ${REC.on}, saved ${REC.last}`), 2500 + secs * 1000 + 4000);
+}
+// ?selftest=layers&a=<song>: a gradient at the bottom, the clips, the waveforms on top; the output on (a window); then
+// TWO DECK plays the song and the output is snapped (?vsnap)
+if (new URLSearchParams(location.search).get("selftest") === "layers") setTimeout(() => {
+  const qa = new URLSearchParams(location.search);
+  post({ cmd: "video.layers", layers: qa.get("with") === "screen"
+    ? [{ id: "clips", type: "clips", on: false, opacity: 1 }, { id: "s", type: "screen", on: true, opacity: 1 }, { id: "w", type: "waves", on: true, opacity: 0.9, scale: 0.4 }]
+    : [{ id: "g", type: "color", on: true, opacity: 1, color: "#2232fb", color2: "#ff69b4", angle: 30 },
+       { id: "clips", type: "clips", on: true, opacity: 0.6 }, { id: "w", type: "waves", on: true, opacity: 1, scale: 0.7 }] });
+  post({ cmd: "video.output", on: true, screen: "" });
+  setTimeout(() => { location.href = `/twodeck?a=${qa.get("a")}&t=40&play=1&vsnap=${encodeURIComponent(qa.get("snap"))}`; }, 3000);
+}, 2000);
+$("power").onclick = () => S && post({ cmd: "video.output", on: !S.on, screen: $("screen-pick").value });
+$("cutnow").onclick = () => post({ cmd: "video.cut" });
+$("screen-pick").onchange = e => post({ cmd: "video.output", screen: e.target.value });
+$("fade").oninput = e => { const v = +e.target.value; $("fade-v").textContent = v ? `${v.toFixed(1)} s` : "cut"; };
+$("fade").onchange = e => post({ cmd: "video.fade", s: +e.target.value });
+document.querySelectorAll('input[name="fill"]').forEach(r => r.onchange = () => post({ cmd: "video.fill", on: r.value === "1" }));
+$("add").onclick = () => post({ cmd: "video.add" });
+// Clear all: a second click within 3 s (no dialog)
+let clearT = 0;
+$("clear").onclick = () => {
+  if ($("clear").dataset.sure) { clearTimeout(clearT); delete $("clear").dataset.sure; $("clear").textContent = "Clear all"; post({ cmd: "video.clear" }); return; }
+  $("clear").dataset.sure = "1"; $("clear").textContent = "Sure? Clear";
+  clearT = setTimeout(() => { delete $("clear").dataset.sure; $("clear").textContent = "Clear all"; }, 3000);
+};
+$("grid").onclick = e => { const b = e.target.closest(".rm"); if (b) post({ cmd: "video.remove", path: b.dataset.path }); };
+
+// ?selftest=video&dir=<folder>&then=<page>: add the folder's clips, start the output (a window), change by hand twice,
+// then open `then` (e.g. TWO DECK playing a song: its phrase changes change the picture; the log shows each)
+const q = new URLSearchParams(location.search);
+if (q.get("selftest") === "video") {
+  const log = m => post({ cmd: "log", msg: `selftest video: ${m}` });
+  const at = (ms, f) => setTimeout(() => { try { f(); } catch (e) { log("error " + e.message); } }, ms);
+  at(500, () => post({ cmd: "video.addPaths", paths: [q.get("dir")] }));
+  at(3000, () => { log(`${S.clips.length} clips, ${S.clips.filter(c => c.ok).length} play`); post({ cmd: "video.output", on: true, screen: "" }); });
+  at(6000, () => { log(`on ${S.on}, showing ${base(S.showing)}, next ${base(S.next)}`); post({ cmd: "video.cut" }); });
+  at(9000, () => { log(`showing ${base(S.showing)}, ${S.cuts} changes`); post({ cmd: "video.cut" }); });
+  at(12000, () => { log(`showing ${base(S.showing)}, ${S.cuts} changes, last ${S.last}`); if (q.get("then")) location.href = q.get("then"); });
+}
+
+// ?selftest=cast&…: BROADCAST's selftest runs in the broadcast window (it stays through page changes): this opens
+// it with the same query, then opens `then` (music to send)
+if (q.get("selftest") === "cast") {
+  post({ cmd: "cast.open", query: location.search });
+  setTimeout(() => { if (q.get("then")) location.href = q.get("then"); }, 3000);
+}
+
+if (!NATIVE) document.querySelector(".body").innerHTML = '<p class="native-only">VIDEO plays in the Phrase DJ app (it needs a second screen and the app\'s video output).</p>';
+else post({ cmd: "video.state" });
+</script>

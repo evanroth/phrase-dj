@@ -1,0 +1,35 @@
+import AppKit
+import WebKit
+
+// The pages' alert / confirm / prompt as sheets on the window: a WKWebView without a UI delegate answers them itself
+// (confirm: false, prompt: nothing), so "Delete…" in the library's sidebar never deleted.
+extension AppDelegate: WKUIDelegate {
+    private func dialog(_ text: String, buttons: [String], field: NSTextField? = nil, _ done: @escaping (Bool) -> Void) {
+        if CommandLine.arguments.contains("--auto-confirm") {   // (testing: OK at once, logged)
+            djLog("dialog (answered OK, --auto-confirm): %@", text); done(true); return
+        }
+        let a = NSAlert()
+        a.messageText = text
+        buttons.forEach { a.addButton(withTitle: $0) }
+        if let field { a.accessoryView = field; a.window.initialFirstResponder = field }
+        guard let w = window, w.isVisible, w.attachedSheet == nil else { done(a.runModal() == .alertFirstButtonReturn); return }
+        a.beginSheetModal(for: w) { done($0 == .alertFirstButtonReturn) }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping () -> Void) {
+        dialog(message, buttons: ["OK"]) { _ in completionHandler() }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (Bool) -> Void) {
+        dialog(message, buttons: ["OK", "Cancel"], completionHandler)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        let f = NSTextField(string: defaultText ?? "")
+        f.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        dialog(prompt, buttons: ["OK", "Cancel"], field: f) { ok in completionHandler(ok ? f.stringValue : nil) }
+    }
+}

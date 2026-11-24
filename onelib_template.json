@@ -1,0 +1,449 @@
+{
+ "_about": "OneLibrary's tables and the rows every library starts with (the players' menus, sort orders and cue colours), as djay Pro 5 wrote them on 2026-11-16; onelibrary.export_drive fills in the rest. djay's own tables (djay_content, djay_migrations) left out.",
+ "schema": {
+  "album": "CREATE TABLE album (album_id integer PRIMARY KEY, name varchar, artist_id integer, image_id integer, isComplation integer, nameForSearch varchar)",
+  "artist": "CREATE TABLE artist (artist_id integer PRIMARY KEY, name varchar, nameForSearch varchar)",
+  "category": "CREATE TABLE category (category_id integer PRIMARY KEY, menuItem_id integer, sequenceNo integer, isVisible integer)",
+  "color": "CREATE TABLE color (color_id integer PRIMARY KEY, name varchar)",
+  "content": "CREATE TABLE content (content_id integer PRIMARY KEY, title varchar, titleForSearch varchar, subtitle varchar, bpmx100 integer, length integer, trackNo integer, discNo integer, artist_id_artist integer, artist_id_remixer integer, artist_id_originalArtist integer, artist_id_composer integer, artist_id_lyricist integer, album_id integer, genre_id integer, label_id integer, key_id integer, color_id integer, image_id integer, djComment varchar, rating integer, releaseYear integer, releaseDate varchar, dateCreated varchar, dateAdded varchar, path varchar, fileName varchar, fileSize integer, fileType integer, bitrate integer, bitDepth integer, samplingRate integer, isrc varchar, djPlayCount integer, isHotCueAutoLoadOn integer, isKuvoDeliverStatusOn integer, kuvoDeliveryComment varchar, masterDbId integer, masterContentId integer, analysisDataFilePath varchar, analysedBits integer, contentLink integer, hasModified integer, cueUpdateCount integer, analysisDataUpdateCount integer, informationUpdateCount integer)",
+  "cue": "CREATE TABLE cue (cue_id integer PRIMARY KEY, content_id integer, kind integer, colorTableIndex integer, cueComment varchar, isActiveLoop integer, beatLoopNumerator integer, beatLoopDenominator integer, inUsec integer, outUsec integer, in150FramePerSec integer, out150FramePerSec integer, inMpegFrameNumber integer, outMpegFrameNumber integer, inMpegAbs integer, outMpegAbs integer, inDecodingStartFramePosition integer, outDecodingStartFramePosition integer, inFileOffsetInBlock integer, OutFileOffsetInBlock integer, inNumberOfSampleInBlock integer, outNumberOfSampleInBlock integer)",
+  "genre": "CREATE TABLE genre (genre_id integer PRIMARY KEY, name varchar)",
+  "history": "CREATE TABLE history (history_id integer PRIMARY KEY, sequenceNo integer, name varchar, attribute integer, history_id_parent integer)",
+  "history_content": "CREATE TABLE history_content (history_id integer, content_id integer, sequenceNo integer)",
+  "hotCueBankList": "CREATE TABLE hotCueBankList (hotCueBankList_id integer PRIMARY KEY, sequenceNo integer, name varchar, image_id integer, attribute integer, hotCueBankList_id_parent integer)",
+  "hotCueBankList_cue": "CREATE TABLE hotCueBankList_cue (hotCueBankList_id integer, cue_id integer, sequenceNo integer)",
+  "image": "CREATE TABLE image (image_id integer PRIMARY KEY, path varchar)",
+  "key": "CREATE TABLE key (key_id integer PRIMARY KEY, name varchar)",
+  "label": "CREATE TABLE label (label_id integer PRIMARY KEY, name varchar)",
+  "menuItem": "CREATE TABLE menuItem (menuItem_id integer PRIMARY KEY, kind integer, name varchar)",
+  "myTag": "CREATE TABLE myTag (myTag_id integer PRIMARY KEY, sequenceNo integer, name varchar, attribute integer, myTag_id_parent integer)",
+  "myTag_content": "CREATE TABLE myTag_content (myTag_id integer, content_id integer)",
+  "playlist": "CREATE TABLE playlist (playlist_id integer PRIMARY KEY, sequenceNo integer, name varchar, image_id integer, attribute integer, playlist_id_parent integer)",
+  "playlist_content": "CREATE TABLE playlist_content (playlist_id integer, content_id integer, sequenceNo integer)",
+  "property": "CREATE TABLE property (deviceName varchar, dbVersion varchar, numberOfContents integer, createdDate varchar, backGroundColorType integer, myTagMasterDBID integer)",
+  "recommendedLike": "CREATE TABLE recommendedLike (content_id_1 integer, content_id_2 integer, rating integer, createdDate integer)",
+  "sort": "CREATE TABLE sort (sort_id integer PRIMARY KEY, menuItem_id integer, sequenceNo integer, isVisible integer, isSelectedAsSubColumn integer)"
+ },
+ "rows": {
+  "menuItem": [
+   {
+    "menuItem_id": 1,
+    "kind": 128,
+    "name": "￺GENRE￻"
+   },
+   {
+    "menuItem_id": 2,
+    "kind": 129,
+    "name": "￺ARTIST￻"
+   },
+   {
+    "menuItem_id": 3,
+    "kind": 130,
+    "name": "￺ALBUM￻"
+   },
+   {
+    "menuItem_id": 4,
+    "kind": 131,
+    "name": "￺TRACK￻"
+   },
+   {
+    "menuItem_id": 5,
+    "kind": 133,
+    "name": "￺BPM￻"
+   },
+   {
+    "menuItem_id": 6,
+    "kind": 134,
+    "name": "￺RATING￻"
+   },
+   {
+    "menuItem_id": 7,
+    "kind": 135,
+    "name": "￺YEAR￻"
+   },
+   {
+    "menuItem_id": 8,
+    "kind": 136,
+    "name": "￺REMIXER￻"
+   },
+   {
+    "menuItem_id": 9,
+    "kind": 137,
+    "name": "￺LABEL￻"
+   },
+   {
+    "menuItem_id": 10,
+    "kind": 138,
+    "name": "￺ORIGINAL ARTIST￻"
+   },
+   {
+    "menuItem_id": 11,
+    "kind": 139,
+    "name": "￺KEY￻"
+   },
+   {
+    "menuItem_id": 12,
+    "kind": 141,
+    "name": "￺CUE￻"
+   },
+   {
+    "menuItem_id": 13,
+    "kind": 142,
+    "name": "￺COLOR￻"
+   },
+   {
+    "menuItem_id": 14,
+    "kind": 146,
+    "name": "￺TIME￻"
+   },
+   {
+    "menuItem_id": 15,
+    "kind": 147,
+    "name": "￺BITRATE￻"
+   },
+   {
+    "menuItem_id": 16,
+    "kind": 148,
+    "name": "￺FILE NAME￻"
+   },
+   {
+    "menuItem_id": 17,
+    "kind": 132,
+    "name": "￺PLAYLIST￻"
+   },
+   {
+    "menuItem_id": 18,
+    "kind": 152,
+    "name": "￺HOT CUE BANK￻"
+   },
+   {
+    "menuItem_id": 19,
+    "kind": 149,
+    "name": "￺HISTORY￻"
+   },
+   {
+    "menuItem_id": 20,
+    "kind": 145,
+    "name": "￺SEARCH￻"
+   },
+   {
+    "menuItem_id": 21,
+    "kind": 150,
+    "name": "￺COMMENTS￻"
+   },
+   {
+    "menuItem_id": 22,
+    "kind": 140,
+    "name": "￺DATE ADDED￻"
+   },
+   {
+    "menuItem_id": 23,
+    "kind": 151,
+    "name": "￺DJ PLAY COUNT￻"
+   },
+   {
+    "menuItem_id": 24,
+    "kind": 144,
+    "name": "￺FOLDER￻"
+   },
+   {
+    "menuItem_id": 25,
+    "kind": 161,
+    "name": "￺DEFAULT￻"
+   },
+   {
+    "menuItem_id": 26,
+    "kind": 162,
+    "name": "￺ALPHABET￻"
+   },
+   {
+    "menuItem_id": 27,
+    "kind": 170,
+    "name": "￺MATCHING￻"
+   }
+  ],
+  "category": [
+   {
+    "category_id": 1,
+    "menuItem_id": 1,
+    "sequenceNo": 0,
+    "isVisible": 0
+   },
+   {
+    "category_id": 2,
+    "menuItem_id": 2,
+    "sequenceNo": 1,
+    "isVisible": 1
+   },
+   {
+    "category_id": 3,
+    "menuItem_id": 3,
+    "sequenceNo": 2,
+    "isVisible": 1
+   },
+   {
+    "category_id": 4,
+    "menuItem_id": 4,
+    "sequenceNo": 3,
+    "isVisible": 1
+   },
+   {
+    "category_id": 5,
+    "menuItem_id": 17,
+    "sequenceNo": 5,
+    "isVisible": 1
+   },
+   {
+    "category_id": 6,
+    "menuItem_id": 5,
+    "sequenceNo": 0,
+    "isVisible": 0
+   },
+   {
+    "category_id": 7,
+    "menuItem_id": 6,
+    "sequenceNo": 0,
+    "isVisible": 0
+   },
+   {
+    "category_id": 8,
+    "menuItem_id": 7,
+    "sequenceNo": 0,
+    "isVisible": 0
+   },
+   {
+    "category_id": 9,
+    "menuItem_id": 8,
+    "sequenceNo": 0,
+    "isVisible": 0
+   },
+   {
+    "category_id": 10,
+    "menuItem_id": 9,
+    "sequenceNo": 0,
+    "isVisible": 0
+   },
+   {
+    "category_id": 11,
+    "menuItem_id": 10,
+    "sequenceNo": 0,
+    "isVisible": 0
+   },
+   {
+    "category_id": 12,
+    "menuItem_id": 11,
+    "sequenceNo": 4,
+    "isVisible": 1
+   },
+   {
+    "category_id": 13,
+    "menuItem_id": 13,
+    "sequenceNo": 0,
+    "isVisible": 0
+   },
+   {
+    "category_id": 14,
+    "menuItem_id": 24,
+    "sequenceNo": 9,
+    "isVisible": 1
+   },
+   {
+    "category_id": 15,
+    "menuItem_id": 20,
+    "sequenceNo": 7,
+    "isVisible": 1
+   },
+   {
+    "category_id": 16,
+    "menuItem_id": 14,
+    "sequenceNo": 0,
+    "isVisible": 0
+   },
+   {
+    "category_id": 17,
+    "menuItem_id": 15,
+    "sequenceNo": 0,
+    "isVisible": 0
+   },
+   {
+    "category_id": 18,
+    "menuItem_id": 16,
+    "sequenceNo": 0,
+    "isVisible": 0
+   },
+   {
+    "category_id": 19,
+    "menuItem_id": 19,
+    "sequenceNo": 6,
+    "isVisible": 1
+   },
+   {
+    "category_id": 20,
+    "menuItem_id": 18,
+    "sequenceNo": 0,
+    "isVisible": 0
+   },
+   {
+    "category_id": 21,
+    "menuItem_id": 27,
+    "sequenceNo": 8,
+    "isVisible": 1
+   }
+  ],
+  "sort": [
+   {
+    "sort_id": 1,
+    "menuItem_id": 25,
+    "sequenceNo": 1,
+    "isVisible": 1,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 2,
+    "menuItem_id": 26,
+    "sequenceNo": 2,
+    "isVisible": 1,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 3,
+    "menuItem_id": 2,
+    "sequenceNo": 3,
+    "isVisible": 1,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 4,
+    "menuItem_id": 3,
+    "sequenceNo": 4,
+    "isVisible": 1,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 5,
+    "menuItem_id": 5,
+    "sequenceNo": 5,
+    "isVisible": 1,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 6,
+    "menuItem_id": 6,
+    "sequenceNo": 6,
+    "isVisible": 1,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 7,
+    "menuItem_id": 1,
+    "sequenceNo": 0,
+    "isVisible": 0,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 8,
+    "menuItem_id": 21,
+    "sequenceNo": 0,
+    "isVisible": 0,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 9,
+    "menuItem_id": 14,
+    "sequenceNo": 0,
+    "isVisible": 0,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 10,
+    "menuItem_id": 8,
+    "sequenceNo": 0,
+    "isVisible": 0,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 11,
+    "menuItem_id": 9,
+    "sequenceNo": 0,
+    "isVisible": 0,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 12,
+    "menuItem_id": 10,
+    "sequenceNo": 0,
+    "isVisible": 0,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 13,
+    "menuItem_id": 11,
+    "sequenceNo": 7,
+    "isVisible": 1,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 14,
+    "menuItem_id": 15,
+    "sequenceNo": 0,
+    "isVisible": 0,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 15,
+    "menuItem_id": 13,
+    "sequenceNo": 0,
+    "isVisible": 0,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 16,
+    "menuItem_id": 23,
+    "sequenceNo": 0,
+    "isVisible": 0,
+    "isSelectedAsSubColumn": 0
+   },
+   {
+    "sort_id": 17,
+    "menuItem_id": 22,
+    "sequenceNo": 0,
+    "isVisible": 0,
+    "isSelectedAsSubColumn": 0
+   }
+  ],
+  "color": [
+   {
+    "color_id": 1,
+    "name": "Pink"
+   },
+   {
+    "color_id": 2,
+    "name": "Red"
+   },
+   {
+    "color_id": 3,
+    "name": "Orange"
+   },
+   {
+    "color_id": 4,
+    "name": "Yellow"
+   },
+   {
+    "color_id": 5,
+    "name": "Green"
+   },
+   {
+    "color_id": 6,
+    "name": "Aqua"
+   },
+   {
+    "color_id": 7,
+    "name": "Blue"
+   },
+   {
+    "color_id": 8,
+    "name": "Purple"
+   }
+  ]
+ }
+}

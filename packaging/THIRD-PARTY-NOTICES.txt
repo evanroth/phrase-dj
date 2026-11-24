@@ -1,0 +1,150 @@
+Phrase DJ: third-party software and data
+========================================
+
+Phrase DJ itself is Copyright (C) 2026 Evan Roth, free software under the GNU General Public License version 3 or
+later: LICENSE.txt and NOTICE.txt in Phrase DJ.app/Contents/Resources/. Its source code for this version:
+Phrase-DJ-<version>-source.zip, offered wherever Phrase DJ is offered for download.
+
+Phrase DJ includes the software and data below. Each part is © its authors and is distributed under its own
+licence, not Phrase DJ's. The full licence texts are:
+  - in the licenses folder: Phrase DJ.app/Contents/Resources/licenses/ (in the Finder: right-click Phrase DJ,
+    Show Package Contents)
+  - for the Python packages, in each package's .dist-info folder in
+    Phrase DJ.app/Contents/Resources/python/lib/python3.14/site-packages/
+
+The LGPL libraries listed below may be modified and reverse engineered for your own use and for debugging such
+modifications. Nothing in Phrase DJ's terms forbids this.
+
+Phrase DJ works alongside djay Pro. djay Pro is a product of Algoriddim; Phrase DJ is not made or endorsed by
+Algoriddim. Other product names mentioned in Phrase DJ belong to their owners.
+
+
+-----------------------------------------------------------------------------------------------------------------
+PROGRAMS PHRASE DJ RUNS (separate programs, in Contents/Resources/bin)
+-----------------------------------------------------------------------------------------------------------------
+FFmpeg 9.0.2 (ffmpeg, ffprobe). Copyright (c) 2000-2026 the FFmpeg developers.
+  GNU Lesser General Public License version 2.1 or later (bin/COPYING.LGPLv2.1).
+  Built with LAME 3.100 (LGPL, bin/COPYING.LAME). No GPL or nonfree parts. bin/README.txt has the versions, the
+  build settings and the only change made to the sources.
+  Source code: ffmpeg-lgpl-source.zip, offered wherever Phrase DJ is offered for download.
+
+
+-----------------------------------------------------------------------------------------------------------------
+PYTHON
+-----------------------------------------------------------------------------------------------------------------
+CPython 3.14.10 (python-build-standalone 20261026, https://github.com/astral-sh/python-build-standalone)
+  Copyright (c) 2001 Python Software Foundation. PSF License Version 2
+  (python/lib/python3.14/LICENSE.txt, which also covers the code included in CPython itself).
+  Built in, texts in licenses/python-build-standalone/:
+    OpenSSL 3.5.9 (Apache License 2.0)          SQLite (public domain)
+    zstd (BSD)                                  xz / liblzma (0BSD)
+    bzip2 (Copyright Julian R Seward)           expat 2.9.0 (MIT)
+    libffi 3.8.0 (MIT)                          mpdecimal 4.0.0 (BSD 2-Clause, Copyright Stefan Krah)
+
+
+-----------------------------------------------------------------------------------------------------------------
+BUILT INTO THE PHRASE DJ APP
+-----------------------------------------------------------------------------------------------------------------
+Signalsmith Stretch 1.3.2. Copyright (c) 2022 Geraint Luff / Signalsmith Audio Ltd. MIT License.
+  licenses/signalsmith-stretch.txt
+Signalsmith Linear. Copyright (c) 2025 Signalsmith Audio. MIT License. licenses/signalsmith-linear.txt
+
+
+-----------------------------------------------------------------------------------------------------------------
+IN THE APP'S PAGES
+-----------------------------------------------------------------------------------------------------------------
+three.js r160 and addons (GLTFLoader, OBJLoader, BufferGeometryUtils). Copyright (c) 2010-2023 three.js authors.
+  MIT License. licenses/three.js.txt
+Archivo (Archivo v25 as Google Fonts serves it). Copyright 2020 The Archivo Project Authors
+  (https://github.com/Omnibus-Type/Archivo). SIL Open Font License 1.1. licenses/OFL-1.1-Archivo.txt
+IBM Plex Mono (v23 as Google Fonts serves it). Copyright © 2017 IBM Corp. with Reserved Font Name "Plex".
+  SIL Open Font License 1.1. licenses/OFL-1.1-IBMPlexMono.txt
+
+
+-----------------------------------------------------------------------------------------------------------------
+MODELS (in Contents/Resources/models)
+-----------------------------------------------------------------------------------------------------------------
+Mel-Band RoFormer vocal model (vocals_mel_band_roformer) by Kimberley Jensen,
+  https://huggingface.co/KimberleyJSN/melbandroformer. MIT License (as given on its model page).
+BS-RoFormer (model_bs_roformer_ep_17_sdr_9.6568), from Music Source Separation Training release v1.0.12,
+  https://github.com/ZFTurbo/Music-Source-Separation-Training. Copyright (c) 2024 Roman Solovyev (ZFTurbo).
+  MIT License. licenses/bs-roformer-msst.txt
+Beat This! (final0), https://github.com/CPJKU/beat_this. Copyright (c) 2024 Institute of Computational
+  Perception, JKU Linz, Austria. MIT License. licenses/beat-this.txt
+Stem separation runs through python-audio-separator (Copyright (c) 2023 karaokenerds, MIT License,
+  licenses/audio-separator.txt), with code and model data (download_checks.json, mdx_model_data.json,
+  vr_model_data.json) from Ultimate Vocal Remover, https://github.com/Anjok07/ultimatevocalremovergui.
+  Thanks to UVR and its developers.
+
+
+-----------------------------------------------------------------------------------------------------------------
+PYTHON PACKAGES (texts in each package's .dist-info folder, unless marked *)
+-----------------------------------------------------------------------------------------------------------------
+GNU GPL version 2 or later:
+  mutagen 1.48.1. Copyright (C) 2005 Michael Urman and others. licenses/GPL-2.0.txt
+  Source: https://github.com/quodlibet/mutagen/releases/tag/release-1.48.1
+
+GNU LGPL:
+  python-soxr 1.1.0 with libsoxr (LGPL 2.1 or later, Copyright (c) 2007-18 Rob Sykes)
+    Source: https://github.com/dofuuz/python-soxr/releases/tag/v1.1.0
+  libsndfile 1.2.2 (LGPL 2.1, Copyright Erik de Castro Lopo and contributors), in soundfile, with LAME
+    (LGPL 2 or later) and mpg123 (LGPL 2.1); also libFLAC, libogg, libopus, libvorbis (BSD). Their copyrights:
+    site-packages/licensing/license_notes.md
+    Source: https://github.com/libsndfile/libsndfile/releases/tag/1.2.2, https://lame.sourceforge.io,
+    https://www.mpg123.de
+  libquadmath (LGPL 2.1 or later), in scipy. Source: https://gcc.gnu.org
+  LGPL 2.1 text: licenses/LGPL-2.1.txt
+
+GCC runtime (libgfortran, libgcc_s), in scipy: GPL 3 or later with the GCC Runtime Library Exception 3.1
+  (text in scipy's LICENSE.txt; GPL 3: licenses/GPL-3.0.txt).
+
+Mozilla Public License 2.0: certifi 2026.7.22; tqdm 4.70.1 (MPL-2.0 and MIT); bidict 0.24.1.
+  licenses/MPL-2.0.txt
+  Source: https://pypi.org/project/certifi/2026.7.22/, https://pypi.org/project/tqdm/4.70.1/,
+  https://pypi.org/project/bidict/0.24.1/
+
+Apache License 2.0 (licenses/Apache-2.0.txt):
+  torch 2.14.1 (with BSD, MIT and BSL-1.0 parts), onnx, onnx2torch, absl-py, ml_collections, ml_dtypes,
+  msgpack, requests, packaging (or BSD 2-Clause),
+  Cython 3.3.0* (licenses/cython.txt),
+  flatbuffers 25.12.19* (Copyright 2014 Google Inc.)
+
+MIT: pyrekordbox 0.5.0 (Copyright (c) 2022-2025, Dylan Jones), SQLAlchemy, construct, audio-separator,
+  beat-this, onnxruntime (Copyright (c) Microsoft Corporation; its own third-party notices:
+  site-packages/onnxruntime/ThirdPartyNotices.txt), audioread, pydub, julius, einops, rotary-embedding-torch,
+  beartype, narwhals, platformdirs, filelock, setuptools, PyYAML, urllib3, charset-normalizer, six,
+  cffi (MIT-0), samplerate 0.1.0* (Copyright (c) 2017 Tino Wagner, licenses/python-samplerate.txt)
+
+Apache 2.0 or BSD 3-Clause: python-dateutil
+
+BSD: psutil, numpy (with 0BSD, MIT, Zlib and CC0 parts), scipy (with OpenBLAS and LAPACK), scikit-learn, torchaudio,
+  torchvision, soundfile, numba, llvmlite (with Apache 2.0 WITH LLVM-exception), protobuf, sympy, mpmath,
+  networkx, Jinja2, MarkupSafe, joblib, threadpoolctl, decorator, pooch, lazy-loader, fsspec, idna, pycparser,
+  cloudpickle
+
+ISC: librosa, resampy
+MIT-CMU: Pillow, with the libraries listed in its LICENSE
+PSF-2.0: typing_extensions, audioop-lts, standard-aifc, standard-chunk, standard-sunau
+zlib: sqlcipher3 (sqlcipher3-wheels 0.5.7, Copyright (c) 2004-2007 Gerhard Häring)
+
+* no licence file in the package; the text is in licenses/.
+
+
+-----------------------------------------------------------------------------------------------------------------
+LIBRARIES INSIDE PYTHON PACKAGES (texts in licenses/)
+-----------------------------------------------------------------------------------------------------------------
+In sqlcipher3:
+  SQLCipher. Copyright (c) 2025 ZETETIC LLC. BSD-style. licenses/sqlcipher.txt
+  OpenSSL 3.6.0. Apache License 2.0. licenses/Apache-2.0.txt
+In samplerate:
+  libsamplerate 0.1.9. Copyright (c) 2012-2016 Erik de Castro Lopo. BSD 2-Clause. licenses/libsamplerate.txt
+In torchvision:
+  libjpeg-turbo (IJG, BSD 3-Clause and zlib licences; this software is based in part on the work of the
+    Independent JPEG Group). licenses/libjpeg-turbo.md, licenses/libjpeg-turbo-README.ijg.txt
+  libpng (PNG Reference Library License version 2). licenses/libpng.txt
+  libwebp and libsharpyuv (BSD 3-Clause, Copyright (c) 2010 Google Inc.). licenses/libwebp.txt,
+    licenses/libwebp-PATENTS.txt
+  zlib (Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler). licenses/zlib.txt
+In torch, torchvision, torchaudio and scikit-learn:
+  LLVM libc++ and OpenMP runtime (libomp). Apache License 2.0 WITH LLVM-exception.
+  licenses/LLVM-Apache-2.0-with-LLVM-exception.txt

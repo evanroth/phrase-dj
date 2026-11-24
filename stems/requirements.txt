@@ -1,0 +1,16 @@
+# Native ARM venv only:  arch -arm64 python3.14 -m venv stems/.venv
+#   arch -arm64 stems/.venv/bin/python -m pip install -r stems/requirements.txt
+#   arch -arm64 stems/.venv/bin/python -m pip install -U "beartype>=0.23"
+# audio-separator pins beartype<0.19, but that version can't read Python 3.14 type hints
+# (Mel-Band RoFormer fails to load); 0.23 works. pip will warn about the pin; that's expected.
+audio-separator[cpu]==0.47.0
+audioread
+mutagen
+# Phrase's estimated grids (estimate_worker.py), no madmom, so dbn stays off. MIT, code and weights. --no-deps: the rest is above.
+#   arch -arm64 stems/.venv/bin/python -m pip install --no-deps torchaudio==2.11.1 https://github.com/CPJKU/beat_this/archive/b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c.zip
+# Its model: beat_this-final0.ckpt in stems/models (https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt)
+# OneLibrary drives (onelib_worker.py reads and writes their SQLCipher database)
+sqlcipher3-wheels==0.5.7
+# their keys come from pyrekordbox (not kept in Phrase DJ's source). --no-deps: only what it imports, numpy and packaging
+# are above
+#   arch -arm64 stems/.venv/bin/python -m pip install --no-deps pyrekordbox==0.5.0 SQLAlchemy==2.1.9 construct==2.10.70 psutil==7.2.2 bidict==0.24.1 python-dateutil==2.9.0.post0

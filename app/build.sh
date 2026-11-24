@@ -1,0 +1,45 @@
+#!/bin/zsh
+# Build DJ Deck as a native arm64 app (this Terminal runs under Rosetta, so force arm64),
+# wrap it in an .app bundle and sign it ad hoc for running on this Mac.
+set -e
+cd "$(dirname "$0")"
+arch -arm64 /usr/bin/swift build -c release --arch arm64
+BIN=.build/arm64-apple-macosx/release
+APP=build/PhraseDJ.app   # (the executable inside keeps its name, DJDeck; the bundle id too, so permissions carry over)
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BIN/DJDeck" "$APP/Contents/MacOS/DJDeck"
+cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"   # (the icon: tools/make_icon.swift draws it)
+cat > "$APP/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Phrase DJ</string>
+  <key>CFBundleDisplayName</key><string>Phrase DJ</string>
+  <key>CFBundleIdentifier</key><string>local.djaypro.djdeck</string>
+  <key>CFBundleExecutable</key><string>DJDeck</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>NSHumanReadableCopyright</key><string>© 2026 Evan Roth. Free software under the GNU GPL v3 or later.</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Recording a DJ session from the Rane ONE MKII reads its master mix from its audio inputs.</string>
+  <key>NSCameraUsageDescription</key><string>VIDEO mode's camera layer shows you on the video output (and in a Twitch broadcast).</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
+</dict></plist>
+PLIST
+# Signed with this Mac's Apple Development certificate when there is one: the app then has a team, which macOS needs
+# to remember "Allow" for reading another app's data (djay's analysis files; it asked again on every read when signed
+# ad hoc), and it keeps every permission across rebuilds (the requirement: this bundle id, signed by this team).
+# PHRASEDJ_SIGN picks another identity; with none, ad hoc as before (the requirement by bundle id, which keeps Screen
+# Recording and Keychain access across rebuilds, but not the other-app's-data answer).
+ID="${PHRASEDJ_SIGN:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development/ {print $2; exit}')}"
+if [[ -n "$ID" ]] && codesign --force --sign "$ID" "$APP" 2>/dev/null; then
+  echo "Signed with $ID"
+else
+  codesign --force --sign - -r='designated => identifier "local.djaypro.djdeck"' "$APP" >/dev/null
+  echo "Signed ad hoc (no Apple Development certificate found)"
+fi
+echo "Built $PWD/$APP"

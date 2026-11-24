@@ -1,0 +1,166 @@
+/* The library, shared by PHRASE EDITOR, TWO DECK and FOUR DECK (library_panel.js) */
+/* ---- library */
+.lib td.stars { white-space: nowrap; letter-spacing: 1px; color: var(--ink-2); }
+/* your own title / artist / rating (Phrase DJ only): a dotted underline; the stars click to rate */
+.lt .mine { text-decoration: underline dotted color-mix(in srgb, var(--seq) 70%, transparent); text-underline-offset: 3px; }
+.lt td.stars.mine .rate { text-decoration: underline dotted color-mix(in srgb, var(--seq) 70%, transparent); text-underline-offset: 3px; }
+.lt .rate { display: inline-flex; }
+.lt .rate button { all: unset; cursor: pointer; padding: 0 1px; color: inherit; line-height: 1; }
+.lt .rate button[aria-pressed="false"] { opacity: 0.35; }
+.lt tr.row:not(:hover) .rate button[aria-pressed="false"] { opacity: 0.18; }
+.lt .rate:hover button { opacity: 1; }
+.lt .rate button:hover ~ button { opacity: 0.35; }
+.lt .rate button:focus-visible { outline: 2px solid var(--seq); border-radius: 2px; }
+/* album art: a small square before the title (blank when the song has none, so the titles line up) */
+.lt .art { display: inline-block; width: 20px; height: 20px; border-radius: 3px; object-fit: cover; vertical-align: middle; margin: -2px 6px 0 0; background: color-mix(in srgb, var(--line) 60%, transparent); }
+.lt input.lt-edit { width: 100%; box-sizing: border-box; font: inherit; padding: 2px 4px; border: 1px solid var(--seq); border-radius: 4px; background: var(--panel); color: var(--ink); }
+.lib { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.lh { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); flex: none; }
+.lh select { flex: none; width: 300px; min-width: 0; }   /* (its width never follows the playlist name) */
+.lh > input { flex: none; }
+.lh #hint { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lh input { width: 14em; font: 13px var(--body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+/* the library opened (Return): it takes the decks' and the mixer's place; songs drag onto the waveforms above */
+body.libopen .console { display: none; }
+/* FOUR DECK: the library only while it's open (Return, or Library ⏎ in the top bar); the decks and the mixer fill
+   the window */
+body.four:not(.libopen) .lib { display: none; }
+body.four:not(.libopen) .console { flex: 1 1 0; min-height: 0; }
+body.four:not(.libopen) .dcol > .deck { flex: 1 1 0; }   /* (the two decks share the column's height, level with the mixer) */
+body.four .sys-center .libt { height: 32px; }
+body.libopen .lib { min-height: 0; }
+.lh .libt { flex: none; padding: 4px 9px; font: 600 11.5px var(--mono); }
+.lh .hint { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* TWO / FOUR DECK: the list's tools in the header, in groups: Hide played · Clear ✓ | Hide songs in… (what's hidden,
+   ✕, Save) ……… Select all (or the selection's Exclude / Include / ✕) | Export for djay… */
+.lh .lbar { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+.lh .lbar .lm-bar, .lh .lbar .hb { display: contents; }
+.lh .lbar button { font: 500 12px var(--body); padding: 3px 9px; flex: none; }
+.lh .lbar label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; flex: none; }
+.lh .lbar input[type="checkbox"] { width: auto; margin: 0; padding: 0; }
+.lh .lbar .lsep { flex: none; width: 1px; height: 18px; background: var(--line); margin: 0 6px; }
+.lh .lbar .lm-sp { display: none; }
+.lh .lbar .s1 { order: 0; } .lh .lbar label { order: 1; } .lh .lbar .lm-clear { order: 2; }
+.lh .lbar .s2 { order: 3; } .lh .lbar .hb-pick { order: 4; } .lh .lbar .hb-on, .lh .lbar .hb-off, .lh .lbar .hb-save { order: 5; }
+.lh .lbar .hb-on { min-width: 0; flex: 0 1 auto; }
+.lh .lbar .hb-sp { order: 6; flex: 1 1 0; min-width: 8px; }
+.lh .lbar .lm-n, .lh .lbar .lm-ex, .lh .lbar .lm-in, .lh .lbar .lm-none, .lh .lbar .lm-all { order: 7; flex: none; }
+.lh .lbar .s3 { order: 8; } .lh .lbar .hb-exp { order: 9; }
+.lt { overflow-y: auto; flex: 1 1 0; min-height: 0; min-width: 0; }
+/* the sidebar: Music, All Stems, then the folders and playlists (djay's and our own) in the order you drag them into */
+.lbody { display: flex; flex: 1 1 0; min-height: 0; }
+.lh .lname { flex: none; max-width: 22em; font: 600 13px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lh .lname .c { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.side { flex: none; width: 230px; overflow-y: auto; border-right: 1px solid var(--line); padding: 4px 4px 12px; font-size: 13px; }
+.side .sh { display: flex; align-items: center; justify-content: space-between; padding: 8px 6px 4px 8px; font: 600 10px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.side .sh .sbtns { display: flex; gap: 2px; }
+.side .sh button { width: 22px; height: 22px; padding: 0; display: grid; place-items: center; font: 500 16px/1 var(--body); color: var(--ink-2); }
+.srow { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 calc(6px + var(--lv, 0) * 14px); border-radius: 5px; cursor: pointer; color: var(--ink); white-space: nowrap; position: relative; }
+.srow:hover { background: var(--select); }
+.srow[aria-selected="true"] { background: var(--ink); color: var(--panel); }
+.srow[aria-selected="true"] .cnt { color: inherit; opacity: 0.7; }
+/* the controller's knob in the playlists (BACK from the songs): where it is */
+.srow.kcur { box-shadow: inset 0 0 0 2px var(--seq); }
+.srow:focus-visible { outline: 2px solid var(--seq); outline-offset: -2px; }
+.srow .chev { flex: none; width: 12px; height: 12px; display: grid; place-items: center; transition: transform 0.12s; }
+.srow .chev.none { visibility: hidden; }
+.srow[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.srow svg { width: 14px; height: 14px; flex: none; display: block; }
+.srow .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.srow .cnt { flex: none; font: 11px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.srow input { flex: 1 1 auto; min-width: 0; font: 13px var(--body); padding: 1px 4px; border: 1px solid var(--seq); border-radius: 4px; background: var(--panel); color: var(--ink); }
+.side .gap { height: 6px; }
+/* dragging: a line where it lands, or the folder it goes into, or the playlist a song goes into */
+.srow.d-before::before, .srow.d-after::after { content: ""; position: absolute; left: calc(6px + var(--lv, 0) * 14px); right: 4px; height: 2px; background: var(--seq); border-radius: 1px; pointer-events: none; }
+.srow.d-before::before { top: -1px; } .srow.d-after::after { bottom: -1px; }
+.srow.d-into { box-shadow: inset 0 0 0 2px var(--seq); }
+.srow.dragging { opacity: 0.4; }
+.srow.msel:not([aria-selected="true"]) { background: var(--select); }
+.smenu { position: fixed; z-index: 50; min-width: 180px; padding: 4px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
+.smenu button { all: unset; display: block; box-sizing: border-box; width: 100%; padding: 6px 10px; border-radius: 5px; font: 13px var(--body); cursor: pointer; }
+.smenu button:hover, .smenu button:focus-visible { background: var(--select); }
+.smenu button[aria-disabled="true"] { color: var(--muted); cursor: default; background: none; }
+.smenu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+#lt tr.row { -webkit-user-select: none; user-select: none; }   /* (shift-click picks songs, not text) */
+.hb { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); padding: 0 2px 4px; }
+.hb button { font: 500 12px inherit; padding: 2px 8px; }
+.hb .hb-on { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
+.hb .hb-off { padding: 2px 6px; } .hb .hb-sp { flex: 1; }
+.hpick { position: fixed; z-index: 50; width: 340px; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px var(--body); }
+.hpick[hidden] { display: none; }
+.hpick .hp-q { width: 100%; box-sizing: border-box; }
+.hpick .hp-list { max-height: min(52vh, 420px); overflow: auto; }
+.hpick .hp-row { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px calc(4px + var(--lv) * 14px); border-radius: 5px; cursor: pointer; }
+.hpick .hp-row:hover { background: var(--select); }
+.hpick .hp-row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hpick .hp-row .cnt { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.hpick .hp-h { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding: 8px 4px 2px; }
+.hpick .hp-note { color: var(--muted); padding: 2px 4px; margin: 0; }
+.hpick .hp-more { all: unset; color: var(--ink-2); padding: 3px 4px; cursor: pointer; text-decoration: underline; }
+.hpick .hp-foot { display: flex; align-items: center; gap: 6px; } .hpick .hp-n { flex: 1; color: var(--muted); font-size: 12px; }
+.lt table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lt th { position: sticky; top: 0; background: var(--panel); text-align: left; font: 600 10px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0; border-bottom: 1px solid var(--line); z-index: 1; }
+.lt th button { all: unset; display: block; padding: 6px 8px; cursor: pointer; width: 100%; box-sizing: border-box; }
+.lt th button:hover { color: var(--ink); }
+.lt th button:focus-visible { outline: 2px solid var(--seq); outline-offset: -2px; }
+.lt th[aria-sort] button { color: var(--ink); }
+.lt td { padding: 4px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; }
+.lt td.n { font: 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+.lt td.num { color: var(--muted); text-align: right; width: 1%; white-space: nowrap; max-width: none; }
+.lt td.lmc { width: 1%; padding-right: 0; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.lt td.ld { width: 76px; max-width: none; text-align: right; }
+.lt td.ld button { padding: 2px 9px; font: 600 11.5px var(--mono); }
+.lt tr.row { cursor: grab; }
+.lt tr.row:hover td { background: var(--select); }
+.lt tr.cur td:first-child { font-weight: 700; }
+.tag { font: 500 10.5px var(--mono); color: var(--muted); }
+.empty { padding: 12px; color: var(--muted); }
+.native-only { padding: 40px; color: var(--ink-2); }
+.toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 60; pointer-events: none; }
+.toast[hidden] { display: none; }
+#lt tr.row.sel td { box-shadow: inset 0 2px 0 var(--seq), inset 0 -2px 0 var(--seq); }
+/* a song playing on a deck: its row's outline pulses until it stops (TWO / FOUR DECK: markPlaying) */
+#lt tr.row.playing td { --pc: var(--on, #1a9e5c); animation: lt-playing 1.6s ease-in-out infinite; }
+#lt tr.row.playing td:first-child { --pl: 1; } #lt tr.row.playing td:last-child { --pr: 1; }
+@keyframes lt-playing {
+  0%, 100% { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--pc) 35%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--pc) 35%, transparent),
+    inset calc(var(--pl, 0) * 1px) 0 0 color-mix(in srgb, var(--pc) 35%, transparent), inset calc(var(--pr, 0) * -1px) 0 0 color-mix(in srgb, var(--pc) 35%, transparent); }
+  50% { box-shadow: inset 0 2px 0 var(--pc), inset 0 -2px 0 var(--pc), inset calc(var(--pl, 0) * 2px) 0 0 var(--pc), inset calc(var(--pr, 0) * -2px) 0 0 var(--pc); } }
+@media (prefers-reduced-motion: reduce) { #lt tr.row.playing td { animation: none; box-shadow: inset 0 2px 0 var(--pc), inset 0 -2px 0 var(--pc), inset calc(var(--pl, 0) * 2px) 0 0 var(--pc), inset calc(var(--pr, 0) * -2px) 0 0 var(--pc); } }
+
+/* dividers in a playlist (library_panel.js): not songs, a line to group them, with a note if you like */
+.lt tr.divrow td { padding: 0 8px; border-bottom: 0; height: 22px; max-width: none; }
+.lt tr.divrow .dv { display: flex; align-items: center; gap: 10px; min-height: 22px; color: var(--muted); font: 600 11px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
+.lt tr.divrow .dv::before, .lt tr.divrow .dv::after { content: ""; flex: 1 1 0; border-top: 1px solid var(--muted); opacity: 0.6; }
+.lt tr.divrow .dv:not(.has-t)::after { display: none; }
+.lt tr.divrow .dvt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt tr.divrow .dv-thick::before, .lt tr.divrow .dv-thick::after { border-top: 3px solid var(--seq); opacity: 1; }
+.lt tr.divrow .dv-thick { color: var(--ink); }
+.lt tr.divrow .dv-dashed::before, .lt tr.divrow .dv-dashed::after { border-top: 2px dashed var(--muted); }
+.lt tr.divrow .dv-band { background: color-mix(in srgb, var(--seq) 18%, transparent); color: var(--ink); border-radius: 4px; padding: 0 10px; margin: 3px 0; justify-content: center; }
+.lt tr.divrow .dv-band::before, .lt tr.divrow .dv-band::after { display: none; }
+.lt tr.divrow .dv-stars { justify-content: center; color: var(--seq); }
+.lt tr.divrow .dv-stars::before, .lt tr.divrow .dv-stars::after { display: none; }
+.lt tr.divrow .dv-stars i { font-style: normal; letter-spacing: 0.4em; opacity: 0.8; }
+.lt tr.divrow .dv-stars .dvt { color: var(--ink); }
+.lt tr.divrow .dv-heading { color: var(--ink); font: 700 13px var(--body); letter-spacing: 0; text-transform: none; padding-top: 10px; border-bottom: 1px solid var(--line); }
+.lt tr.divrow .dv-heading::before, .lt tr.divrow .dv-heading::after { display: none; }
+.lt tr.divrow .dv-heading:not(.has-t)::before { display: block; content: "—"; border: 0; flex: 0 0 auto; color: var(--muted); }
+.lt tr.divrow .dvin { flex: 1 1 auto; font: 13px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--seq); border-radius: 4px; padding: 2px 6px; text-transform: none; letter-spacing: 0; }
+.lt tr.divrow { cursor: grab; }
+.lt tr.divrow td { cursor: inherit; }
+.lt tr.divrow.dragging { opacity: 0.35; }
+.lt tr.dropbefore td { box-shadow: inset 0 2px 0 var(--seq); }
+.lt tr.dropafter td { box-shadow: inset 0 -2px 0 var(--seq); }
+/* patterned dividers: a fill each side of the note (or the whole width) */
+.lt tr.divrow .dv-fill::before, .lt tr.divrow .dv-fill::after { display: none; }
+.lt tr.divrow .dv-fill .fill { position: relative; flex: 1 1 0; min-width: 0; height: 18px; overflow: hidden; font-style: normal; letter-spacing: 0; text-transform: none; line-height: 18px; }
+/* (out of the flow, so the noise never widens the table) */
+.lt tr.divrow .dv-fill .fill b { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: inherit; }
+.lt tr.divrow .dv-fill.has-t .fill:first-child b { left: auto; right: 0; }
+.lt tr.divrow .dv-fill .dvt { color: var(--ink); }
+.lt tr.divrow .dv-palestine .fill { font: 13px/18px system-ui; letter-spacing: 0.15em; }
+.lt tr.divrow .dv-glitch .fill { color: var(--seq); font: 12px/18px var(--mono); text-shadow: 1px 0 rgba(255, 0, 90, 0.55), -1px 0 rgba(0, 220, 255, 0.55); }
+.lt tr.divrow .dv-g-flags .fill, .lt tr.divrow .dv-g-dizzy .fill { font-family: system-ui; text-shadow: none; }
+.lt tr.divrow .dv-glitch .dvt { text-shadow: 1px 0 rgba(255, 0, 90, 0.4), -1px 0 rgba(0, 220, 255, 0.4); }

@@ -1,0 +1,272 @@
+<title>Welcome to Phrase DJ</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+/* the onboarding (first launch, and Settings ▸ Library ▸ Run setup again): Phrase DJ on its own, or (only when djay is on this Mac) with
+   djay Pro's library (read only); macOS's permission; where Phrase keeps its own files. rekordbox / Serato on this Mac: a hint that
+   their libraries can be imported. Same tokens as settings.html */
+:root {
+  --bg: #f4f6f9; --panel: #ffffff; --ink: #12161d; --ink-2: #4a5261; --muted: #6b7382; --line: #dfe3ea;
+  --seq: #2a78d6; --play: #d03b3b; --on: #1a9e5c; --warn: #b87a00;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif; --body: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #0f1216; --panel: #171b21; --ink: #eceff4; --ink-2: #b8bfcb; --muted: #8d95a3; --line: #2a3039; --seq: #3987e5; --play: #e66767; --on: #2fbf75; --warn: #f0b429; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #0f1216; --panel: #171b21; --ink: #eceff4; --ink-2: #b8bfcb; --muted: #8d95a3; --line: #2a3039; --seq: #3987e5; --play: #e66767; --on: #2fbf75; --warn: #f0b429; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); display: grid; place-items: center; padding: 24px; }
+.card { width: min(640px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 28px 32px 24px; }
+.steps { display: flex; gap: 6px; margin-bottom: 18px; }
+.steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.steps i.on { background: var(--seq); }
+h1 { margin: 0 0 6px; font: 750 26px/1.2 var(--display); }
+h2 { margin: 0 0 6px; font: 700 20px/1.25 var(--display); }
+p { margin: 0 0 12px; color: var(--ink-2); }
+.beta { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 4px; background: var(--seq); color: #fff; font: 600 12px var(--mono); vertical-align: 4px; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 0 6px; }
+.choices.one { grid-template-columns: 1fr; }   /* (no djay on this Mac: on its own only) */
+@media (max-width: 560px) { .choices { grid-template-columns: 1fr; } }
+.choice { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 4px; }
+.choice h3 { margin: 0 0 4px; font: 700 16px/1.3 var(--display); }
+.choice p { font-size: 14px; }
+.choice .status { margin-bottom: 10px; font-size: 13px; }
+ul.reads { margin: 4px 0 14px; padding-left: 20px; color: var(--ink-2); columns: 2; column-gap: 28px; }
+.promise { margin: 6px 0 16px; padding: 12px 14px; border-left: 3px solid var(--on); background: color-mix(in srgb, var(--on) 9%, transparent); border-radius: 0 8px 8px 0; color: var(--ink); }
+.status { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+.status b { font-weight: 650; }
+.status .ok { color: var(--on); } .status .bad { color: var(--play); } .status .warn { color: var(--warn); }
+.path { font: 12.5px var(--mono); color: var(--muted); word-break: break-all; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; }
+.row .grow { flex: 1; }
+button { font: 600 14px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 8px 14px; cursor: pointer; }
+button.primary { background: var(--seq); border-color: var(--seq); color: #fff; }
+button:hover:not(:disabled) { filter: brightness(1.06); border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--seq); outline-offset: 2px; }
+a { color: var(--seq); }
+.err { color: var(--play); font-size: 14px; margin-top: 10px; }
+.small { font-size: 13px; color: var(--muted); }
+</style>
+<div class="card" role="main">
+  <div class="steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+
+  <section data-step="0">
+    <h1>Welcome to Phrase DJ<span class="beta">BETA</span></h1>
+    <p>Phrase DJ mixes by phrase: it knows where every verse, chorus and break starts, and lines your transitions up with them, by hand on two or four decks or with AUTO-MODE.</p>
+    <p>This is a beta. Things will change, and some will break: your notes on what you find are the point of it.</p>
+    <p id="intro-setup">Setting up takes a minute: how you'll add your music, then where Phrase DJ keeps its own files.</p>
+    <div class="row"><span class="grow"></span><button type="button" class="primary" data-next>Get started</button></div>
+  </section>
+
+  <section data-step="1" hidden>
+    <h2 id="music-title">Adding your music</h2>
+    <p id="music-intro" hidden>Phrase DJ works on its own, or with your djay Pro library. You can change this any time in Settings ▸ Library.</p>
+    <div class="choices one" id="choices">
+      <div class="choice">
+        <h3 id="own-title">Phrase DJ's own library</h3>
+        <p>Drag music files or folders onto Phrase DJ to add them, or have it watch your music folder (Settings ▸ Library). It finds each song's beat grid, tempo and key, and lists the grids worth a look, so you can fix them by hand. Your playlists, hot cues and loops are kept in Phrase DJ.</p>
+      </div>
+      <div class="choice" id="djay-choice" hidden>
+        <h3>With djay Pro</h3>
+        <p>Phrase DJ also reads your djay Pro library: songs, playlists, hot cues, and djay's beat grids, the most accurate, flexible enough to follow live drummers. <b>Read only:</b> it never changes anything in djay Pro.</p>
+        <div class="status" id="djay-status">Looking for djay Pro…</div>
+      </div>
+    </div>
+    <div class="status" id="others-hint" hidden></div>
+    <div class="err" id="djay-err" hidden></div>
+    <div class="row">
+      <button type="button" data-back>Back</button><span class="grow"></span>
+      <button type="button" class="primary" id="djay-none">Continue</button>
+      <button type="button" id="djay-use" hidden>Use my djay Pro library</button>
+    </div>
+    <div class="row small" id="djay-more" hidden>
+      <button type="button" id="djay-again">Look again</button>
+      <button type="button" id="djay-choose">Its library is somewhere else…</button>
+    </div>
+  </section>
+
+  <section data-step="2" hidden>
+    <h2>Allow access to djay Pro's analysis</h2>
+    <p>djay keeps each song's analysis (beat grid, song structure, waveform) in its own app data. The first time Phrase DJ reads it, macOS asks whether to let Phrase DJ <b>access data from other apps</b>. Choose <b>Allow</b>: Phrase DJ only reads it.</p>
+    <div class="status" id="perm-status">Not checked yet.</div>
+    <div class="row">
+      <button type="button" data-back>Back</button><span class="grow"></span>
+      <button type="button" id="perm-check">Check access</button>
+      <button type="button" class="primary" data-next id="perm-next" disabled>Continue</button>
+    </div>
+  </section>
+
+  <section data-step="3" hidden>
+    <h2>Where Phrase DJ keeps its own files</h2>
+    <p>Phrase DJ separates songs into stems (vocals, drums, bass, other) to mix them, and keeps your section and grid fixes here.</p>
+    <p><b>You choose which songs get stems</b>, as you need them: a song, a playlist, or (only if you ask for it) your whole library. Nothing is separated in bulk on its own. Stems take about 40 MB a song: an external drive is fine for a large library.</p>
+    <div class="status" id="data-status"></div>
+    <div class="err" id="data-err" hidden></div>
+    <div class="row">
+      <button type="button" data-back>Back</button><span class="grow"></span>
+      <button type="button" id="data-choose">Choose another folder…</button>
+      <button type="button" class="primary" id="data-use">Use this folder</button>
+    </div>
+  </section>
+
+  <section data-step="4" hidden>
+    <h2>You're set up</h2>
+    <div class="status" id="done-status"></div>
+    <div class="status" id="serato-status" hidden></div>
+    <p>Separate a song's stems from its page or the library, then mix: TWO DECK and FOUR DECK by hand, AUTO-MODE by itself. You can change any of this in Settings ▸ Library.</p>
+    <div class="row"><button type="button" data-back>Back</button><span class="grow"></span><button type="button" class="primary" id="done-go">Open TWO DECK</button></div>
+  </section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine);
+const post = m => { if (NATIVE) window.webkit.messageHandlers.engine.postMessage(m); };
+try { const th = localStorage.getItem("djay.theme"); if (th === "light" || th === "dark") document.documentElement.dataset.theme = th; } catch (_) {}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const gb = n => n == null ? "?" : n >= 1e12 ? `${(n / 1e12).toFixed(1)} TB` : `${Math.round(n / 1e9)} GB`;
+const n0 = n => (n || 0).toLocaleString();
+// djay Pro on this Mac (the app, or its library where it was looked for): only then is it offered, or named at all
+// (?as=<djay,rekordbox,serato or none>: as if only those were on this Mac, for screenshots)
+const AS = new URLSearchParams(location.search).get("as"), asHas = k => AS.split(",").includes(k);
+const djayHere = () => AS != null ? asHas("djay") : !!(ST && ST.djay && (ST.djay.app || ST.djay.libraryFound));
+let ST = null, step = 0, DATA = null;   // (the server's setup status; the step shown; the data folder picked here)
+
+async function status() { ST = await (await fetch("/api/setup", { cache: "no-store" })).json(); return ST; }
+async function save(body) {
+  const r = await fetch("/api/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+  if (j.restart) await serverBack(); else ST = j.status;
+  return j;
+}
+// a new data folder restarts the server: wait for it
+async function serverBack() {
+  await new Promise(r => setTimeout(r, 900));
+  for (let i = 0; i < 60; i++) { try { await status(); return; } catch (_) { await new Promise(r => setTimeout(r, 500)); } }
+}
+function show(n) {
+  step = n;
+  document.querySelectorAll("section").forEach(s => { s.hidden = +s.dataset.step !== n; });
+  document.querySelectorAll(".steps i").forEach((b, i) => b.classList.toggle("on", i <= n));
+  const s = document.querySelector(`section[data-step="${n}"]`); const f = s.querySelector("button.primary:not(:disabled)") || s.querySelector("button"); if (f) f.focus();
+  if (n === 1) djayStep(); if (n === 3) dataStep(); if (n === 4) doneStep();
+  post({ cmd: "log", msg: `welcome: step ${n}` });
+}
+// skipping the permission step when djay isn't used
+const next = () => show(step === 1 && ST && !ST.djay.enabled ? 3 : step + 1);
+const back = () => show(step === 3 && ST && !ST.djay.enabled ? 1 : Math.max(0, step - 1));
+document.querySelectorAll("[data-next]").forEach(b => b.onclick = next);
+document.querySelectorAll("[data-back]").forEach(b => b.onclick = back);
+
+// ---- djay Pro
+async function djayStep() {
+  const s = (await status()).djay, el = $("djay-status"), here = djayHere();
+  $("djay-err").hidden = true;
+  othersHint();
+  // no djay here: Phrase DJ's own library only, nothing about djay
+  $("djay-choice").hidden = !here; $("choices").classList.toggle("one", !here); $("music-intro").hidden = !here; $("djay-use").hidden = !here;
+  $("music-title").textContent = here ? "Where your music comes from" : "Adding your music";
+  $("own-title").textContent = here ? "On its own" : "Phrase DJ's own library";
+  $("djay-none").textContent = here ? "Use Phrase DJ on its own" : "Continue";
+  if (!here) { $("djay-more").hidden = true; $("djay-none").classList.add("primary"); $("djay-use").classList.remove("primary"); return; }
+  if (s.libraryFound) {
+    el.innerHTML = `<b class="ok">Found djay Pro${s.app && s.app.version ? ` ${esc(s.app.version)}` : ""}</b> and its library.` +
+      `<div class="path">${esc(s.library)}</div>` + (s.running ? `<div class="small">djay Pro is open: that's fine, Phrase DJ only reads it.</div>` : "");
+    $("djay-use").disabled = false; $("djay-more").hidden = true;
+    $("djay-use").classList.add("primary"); $("djay-none").classList.remove("primary");
+  } else {
+    el.innerHTML = `<b>No djay Pro library yet</b> (djay ${esc(s.app.version || "")} is installed: open it once and add your music, then look again).` +
+      `<div class="path">Looked in ${esc(s.library)}</div>`;
+    $("djay-use").disabled = true; $("djay-more").hidden = false;
+    $("djay-use").classList.remove("primary"); $("djay-none").classList.add("primary");   // (no djay here: on its own is the way on)
+  }
+  if (step === 1) document.querySelector('section[data-step="1"] button.primary:not(:disabled)').focus();   // (the way on, now it's known)
+}
+$("djay-use").onclick = async () => {
+  try { await save({ djay: { enabled: true, library: ST.djay.library } }); next(); }
+  catch (e) { $("djay-err").textContent = e.message; $("djay-err").hidden = false; }
+};
+$("djay-none").onclick = async () => {
+  try { await save({ djay: { enabled: false } }); next(); } catch (e) { $("djay-err").textContent = e.message; $("djay-err").hidden = false; }
+};
+$("djay-again").onclick = djayStep;
+// rekordbox / Serato on this Mac: their libraries can be imported (offered at the end of setup, or Settings ▸ Library)
+function othersHint() {
+  const o = AS != null ? { rekordbox: asHas("rekordbox"), serato: asHas("serato") } : (ST && ST.otherDJs) || {}, found = [o.rekordbox && "rekordbox", o.serato && "Serato DJ"].filter(Boolean), box = $("others-hint");
+  box.hidden = !found.length; if (!found.length) return;
+  box.innerHTML = `<b>Found ${found.join(" and ")} on this Mac.</b> ${found.length > 1 ? "Their libraries" : "Its library"} can be imported into Phrase DJ later: at the end of setup, or any time in Settings ▸ Library. ` +
+    `${o.serato && o.rekordbox ? "Playlists and crates" : o.serato ? "Crates" : "Playlists"}, beat grids, keys and hot cues; the songs stay where they are, and nothing in ${found.join(" or ")} changes.`;
+}
+$("djay-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "djay", files: true, prompt: "Use this library", start: ST && ST.djay.library });
+
+// ---- the permission (reading djay's analysis files: macOS asks the first time)
+$("perm-check").onclick = async () => {
+  $("perm-status").textContent = "Reading djay Pro's analysis…";
+  const s = (await status()).djay, el = $("perm-status");
+  if (!s.metadataFound) el.innerHTML = `<b class="warn">djay Pro's analysis folder isn't there yet.</b> Add a song to a playlist in djay Pro, then load it onto a deck: that's when the free version analyses it. Then check again. You can carry on meanwhile.<div class="path">${esc(s.metadata)}</div>`;
+  else if (!s.metadataAllowed) el.innerHTML = `<b class="bad">macOS didn't allow it.</b> Open System Settings ▸ Privacy &amp; Security, allow Phrase DJ to access other apps' data, then check again.`;
+  else el.innerHTML = `<b class="ok">All good:</b> ${n0(s.tracks)} songs, ${n0(s.playlists)} playlists, ${n0(s.analysed)} of them analysed by djay.` + (s.tracks > s.analysed ? `<div>${n0(s.tracks - s.analysed)} not analysed yet: until they are, those songs have no waveform, beat grid or sections here, and AUTO-MODE and MASHUP can't use them. In free djay each song takes two steps: add it to a playlist, so Phrase DJ lists it, then load it from there onto a deck, so djay analyses it. Dragging a song from Finder straight onto a deck skips the first step, and adding it to a playlist alone skips the second. Analysing a group of songs at once needs djay's full version.</div>` : "");
+  $("perm-next").disabled = false; $("perm-next").focus();
+};
+
+// ---- Phrase's own folder
+async function dataStep() {
+  const d = (await status()).data; if (DATA == null) DATA = d.root;
+  const same = DATA === d.root, free = same ? d.free : null;
+  $("data-status").innerHTML = `<b>${esc(DATA)}</b>` + (same ? `<div class="small">${d.exists ? "" : "Made when you continue. "}${free != null ? `${gb(free)} free: room for stems of about ${n0(Math.floor(free / 40e6))} songs.` : ""}</div>` : `<div class="small">Chosen here: checked when you continue.</div>`);
+  $("data-err").hidden = true;
+}
+$("data-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "data", prompt: "Use this folder", start: DATA });
+$("data-use").onclick = async () => {
+  $("data-use").disabled = true;
+  try { await save({ dataRoot: DATA, onboarded: true }); next(); }
+  catch (e) { $("data-err").textContent = e.message; $("data-err").hidden = false; }
+  $("data-use").disabled = false;
+};
+
+// ---- done
+async function doneStep() {
+  const s = await status(), dj = s.djay;
+  $("done-status").innerHTML = (dj.enabled ? `<b class="ok">djay Pro library:</b> ${n0(dj.tracks)} songs, ${n0(dj.playlists)} playlists (read only).` : `<b class="ok">${djayHere() ? "Phrase DJ on its own." : "Phrase DJ's own library."}</b> Drag music files or folders onto any Phrase DJ window to add them${s.ownSongs ? ` (${n0(s.ownSongs)} added so far)` : ""}.${djayHere() ? " You can connect your djay Pro library later in Settings ▸ Library." : ""}`) +
+    `<div><b>Phrase DJ's files:</b> <span class="path">${esc(s.data.root)}</span></div>`;
+  seratoOffer().catch(() => {});
+}
+// rekordbox's and Serato's libraries: offered here, once Phrase DJ's files have a place (an import keeps its grids there)
+let srT = 0;
+const LABEL = { serato: "Serato DJ", rekordbox: "rekordbox" };
+async function seratoOffer() {
+  const j = await (await fetch("/api/onelibrary", { cache: "no-store" })).json(), job = j.job || {}, box = $("serato-status");
+  const libs = [...(j.rekordbox || []).map(l => ({ ...l, app: "rekordbox" })), ...(j.serato || []).map(l => ({ ...l, app: "serato" }))];
+  if (!libs.length) { box.hidden = true; return; }
+  box.hidden = false;
+  clearTimeout(srT);
+  if (LABEL[job.source] && (job.running || job.result || job.error)) {
+    const r = job.result;
+    box.innerHTML = job.running ? `<b>Importing ${LABEL[job.source]}'s library:</b> ${esc(job.phase)}…` : job.error ? `<b>${LABEL[job.source]} import stopped:</b> ${esc(job.error)}`
+      : `<b class="ok">${LABEL[job.source]} library imported:</b> ${n0(r.added)} songs (${n0(r.grids)} with its grid), ${n0(r.playlists)} ${job.source === "serato" ? "crates" : "playlists"}, under “${esc(job.folderName)}”.`;
+    if (job.running) srT = setTimeout(seratoOffer, 1000);
+    return;
+  }
+  box.innerHTML = libs.map(l => `<div><b>Found ${LABEL[l.app]}:</b> ${esc(l.name)}${l.songs != null ? ` (${n0(l.songs)} songs, ${n0(l.crates)} crates)` : l.version ? ` ${esc(l.version)}` : ""} <button type="button" data-app="${l.app}" data-root="${esc(l.root)}">Import</button></div>`).join("") +
+    `<div class="small">Playlists or crates, beat grids, keys and hot cues; the songs stay where they are. Read only: nothing in rekordbox or Serato changes. Later: Settings ▸ Library.</div>`;
+  box.querySelectorAll("[data-app]").forEach(b => b.onclick = async () => {
+    box.querySelectorAll("[data-app]").forEach(x => x.disabled = true);
+    try { const r = await fetch(`/api/${b.dataset.app}/import`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root: b.dataset.root }) }); const k = await r.json(); if (!r.ok) throw new Error(k.error || r.status); }
+    catch (e) { box.innerHTML = `<b>Couldn't import:</b> ${esc(e.message)}`; return; }
+    seratoOffer();
+  });
+}
+$("done-go").onclick = () => { location.href = "/twodeck"; };
+
+// the app's folder chooser answers here
+window.__adjEvent = (name, d) => {
+  if (name !== "chosenFolder" || !d.path) return;
+  if (d.id === "data") { DATA = d.path; dataStep(); }
+  if (d.id === "djay") save({ djay: { enabled: true, library: d.path } }).then(djayStep).catch(e => { $("djay-err").textContent = e.message; $("djay-err").hidden = false; });
+};
+addEventListener("keydown", e => { if (e.key === "Escape" && step > 0) back(); });
+// (?step=N: open at that step, for screenshots)
+const first = Math.max(0, Math.min(4, +new URLSearchParams(location.search).get("step") || 0));
+status().then(() => { if (djayHere()) $("intro-setup").textContent = "Setting up takes a minute: choosing where your music comes from (Phrase DJ on its own, or with your djay Pro library), then where Phrase DJ keeps its own files."; show(first); }).catch(() => show(first));
+</script>

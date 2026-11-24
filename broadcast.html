@@ -1,0 +1,333 @@
+<title>Broadcast</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+/* same tokens as the other pages */
+:root {
+  --bg: #f4f6f9; --panel: #ffffff; --ink: #12161d; --ink-2: #4a5261; --muted: #6b7382; --line: #dfe3ea; --grid: #e9ecf1;
+  --seq: #2a78d6; --live: #d03b3b; --on: #1a9e5c; --warn: #b87a00; --tw: #8a54e8;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif; --body: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1216; --panel: #171b21; --ink: #eceff4; --ink-2: #b8bfcb; --muted: #8d95a3; --line: #2a3039; --grid: #222831;
+    --seq: #3987e5; --live: #e66767; --on: #2fbf75; --warn: #f0b429; --tw: #a77cf2; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1216; --panel: #171b21; --ink: #eceff4; --ink-2: #b8bfcb; --muted: #8d95a3; --line: #2a3039; --grid: #222831;
+  --seq: #3987e5; --live: #e66767; --on: #2fbf75; --warn: #f0b429; --tw: #a77cf2; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 var(--body); }
+.wrap { max-width: 860px; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 14px; }
+button, select, input, textarea { font: 500 13px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+button, select { padding: 6px 11px; cursor: pointer; white-space: nowrap; }
+input, textarea { padding: 6px 8px; width: 100%; min-width: 0; }
+textarea { resize: vertical; min-height: 54px; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, .seg input:focus-visible + label { outline: 2px solid var(--seq); outline-offset: 2px; }
+button:disabled { opacity: 0.4; cursor: default; }
+button.go { width: 11.5em; height: 38px; font-weight: 700; background: var(--ink); color: var(--panel); border-color: var(--ink); flex: none; }
+button.go.tw { background: var(--tw); border-color: var(--tw); color: #fff; }
+button.go.live { background: var(--live); border-color: var(--live); color: #fff; }
+/* the header: on air or not, what's playing */
+header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+header h1 { margin: 0; font: 700 18px var(--display); letter-spacing: 0.03em; }
+.pill { font: 600 11px var(--mono); letter-spacing: 0.08em; padding: 4px 9px; border-radius: 999px; background: var(--grid); color: var(--muted); width: 236px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill.on { background: var(--live); color: #fff; }
+.np { min-width: 0; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.np b { font: 600 10.5px var(--mono); letter-spacing: 0.08em; color: var(--muted); margin-right: 6px; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+section h2 { margin: 0; font: 700 15px var(--display); display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+section h2 small { font: 500 11px var(--mono); letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.f.wide { grid-column: 1 / -1; }
+.lab { font: 600 11px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.chk input { width: auto; }
+.bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.stat { font: 500 12.5px var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 0; }
+.link { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.link .lab { white-space: nowrap; }
+.link input { font: 500 12.5px var(--mono); color: var(--ink-2); }
+.msg { font-size: 12.5px; color: var(--ink-2); border-left: 3px solid var(--line); padding: 2px 0 2px 10px; }
+.msg.ok { border-color: var(--on); }
+.msg.warn { border-color: var(--warn); }
+.msg.err { border-color: var(--live); color: var(--live); }
+.help { color: var(--muted); font-size: 12.5px; margin: 0; }
+.seg { display: inline-flex; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; width: auto; }
+.seg label { font: 500 12.5px var(--mono); background: var(--panel); border: 1px solid var(--line); padding: 6px 11px; cursor: pointer; margin-left: -1px; white-space: nowrap; }
+.seg label:first-of-type { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg label:last-of-type { border-radius: 0 6px 6px 0; }
+.seg input:checked + label { background: var(--ink); color: var(--panel); border-color: var(--ink); position: relative; }
+.opts { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: end; }
+.opts .f { flex: none; }
+#port { width: 6.5em; font-family: var(--mono); }
+.key { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.key .saved { font: 500 12.5px var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+a { color: var(--seq); cursor: pointer; }
+/* friends live now */
+.add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.fl { display: flex; flex-direction: column; gap: 8px; }
+.fr { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.fr .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--grid); }
+.fr.live .dot { background: var(--live); }
+.fr .who { min-width: 0; }
+.fr .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fr .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fr button.listen { width: 6.6em; }
+.fr button.listen.on { background: var(--live); border-color: var(--live); color: #fff; }
+.fr .rm { width: 30px; padding: 6px 0; }
+.empty { color: var(--muted); font-size: 13px; }
+@media (max-width: 620px) { .grid2 { grid-template-columns: minmax(0, 1fr); } .link { grid-template-columns: minmax(0, 1fr) auto auto; } .link .lab { grid-column: 1 / -1; } header { grid-template-columns: auto auto; } .np { grid-column: 1 / -1; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>BROADCAST</h1>
+    <div class="np" id="np"><b>NOW PLAYING</b><span id="np-t">–</span></div>
+    <div class="pill" id="pill">OFF AIR</div>
+  </header>
+
+  <section aria-labelledby="h-show">
+    <h2 id="h-show">Your show <small>shown to listeners</small></h2>
+    <div class="grid2">
+      <label class="f"><span class="lab">Name</span><input id="i-name" maxlength="120" placeholder="DJ name or show"></label>
+      <label class="f"><span class="lab">Location</span><input id="i-location" maxlength="120" placeholder="City"></label>
+      <label class="f"><span class="lab">Genre</span><input id="i-genre" maxlength="120" placeholder="e.g. Hip-hop, house"></label>
+      <label class="f"><span class="lab">Website</span><input id="i-website" maxlength="120" placeholder="https://…"></label>
+      <label class="f wide"><span class="lab">Notes</span><textarea id="i-notes" maxlength="600" placeholder="Anything for your listeners"></textarea></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="i-playing"> Show listeners what's playing (artist and title)</label>
+  </section>
+
+  <section aria-labelledby="h-fr">
+    <h2 id="h-fr">Friends <small>private link · from this Mac</small></h2>
+    <div class="bar">
+      <button type="button" class="go" id="fr-go">Go live to friends</button>
+      <span class="stat" id="fr-stat">Off</span>
+    </div>
+    <div class="link"><span class="lab">Link</span><input id="fr-link" readonly placeholder="(go live to get it)"><button type="button" id="fr-copy">Copy</button><button type="button" id="fr-open" title="Open your listening page in your browser">Open</button></div>
+    <div class="link"><span class="lab">Same Wi-Fi</span><input id="fr-lan" readonly placeholder="(go live to get it)"><button type="button" id="fr-copy2">Copy</button><button type="button" id="fr-open2">Open</button></div>
+    <div class="msg" id="fr-msg" hidden></div>
+    <div class="opts">
+      <label class="f"><span class="lab">Port</span><input id="port" type="number" min="1024" max="65535"></label>
+      <label class="f"><span class="lab">Listeners at most</span><select id="max"><option>5</option><option>10</option><option>20</option><option>50</option></select></label>
+      <button type="button" id="fr-new" title="A new link: the old one stops working">New link</button>
+    </div>
+    <p class="help">Only people with the link can listen: send it to friends. They open it in a browser (phone or computer) and press Listen; they hear you a few seconds late. Your Mac sends the stream to each listener itself, so your upload speed limits how many can listen (about 0.2 Mbps each). The link contains your home internet address, and it changes if your address does. "New link" stops old links working.</p>
+  </section>
+
+  <section aria-labelledby="h-tw">
+    <h2 id="h-tw">Twitch <small>public · live with a picture</small></h2>
+    <div class="key" id="key-saved" hidden><span class="saved" id="key-hint"></span><button type="button" id="key-change">Change</button><button type="button" id="key-remove">Remove</button></div>
+    <div class="key" id="key-new"><input id="key" type="password" autocomplete="off" placeholder="Stream key (Twitch: Creator Dashboard ▸ Settings ▸ Stream)"><button type="button" id="key-save">Save</button><button type="button" id="key-find">Find it</button></div>
+    <div class="opts">
+      <div class="f"><span class="lab">Picture</span>
+        <div class="seg" role="radiogroup" aria-label="Picture">
+          <input type="radio" name="pic" id="pic-app" value="app"><label for="pic-app" title="The Phrase DJ window, as you see it">Phrase DJ</label>
+          <input type="radio" name="pic" id="pic-video" value="video"><label for="pic-video" title="The VIDEO output (turn it on in VIDEO)">VIDEO</label>
+          <input type="radio" name="pic" id="pic-card" value="card"><label for="pic-card" title="Your show's name and what's playing">Card</label>
+        </div></div>
+      <div class="f"><span class="lab">Quality</span>
+        <div class="seg" role="radiogroup" aria-label="Quality">
+          <input type="radio" name="ql" id="ql-720" value="720p"><label for="ql-720" title="1280 × 720, about 3.2 Mbps upload">720p</label>
+          <input type="radio" name="ql" id="ql-1080" value="1080p"><label for="ql-1080" title="1920 × 1080, about 5.7 Mbps upload">1080p</label>
+        </div></div>
+      <label class="chk"><input type="checkbox" id="tw-test"> Test only (not shown on your channel)</label>
+    </div>
+    <div class="bar">
+      <button type="button" class="go tw" id="tw-go">Go live on Twitch</button>
+      <span class="stat" id="tw-stat">Off</span>
+    </div>
+    <div class="msg" id="tw-msg" hidden></div>
+    <p class="help">The stream title and category are set on Twitch (Creator Dashboard). Showing the Phrase DJ or VIDEO window needs the Screen Recording permission the first time (macOS asks); the card needs none. Playing commercial music on Twitch needs the Twitch DJ Program, otherwise Twitch may take streams down and strike your channel.</p>
+  </section>
+
+  <section aria-labelledby="h-rec">
+    <h2 id="h-rec">Recording</h2>
+    <div class="bar">
+      <label class="chk"><input type="checkbox" id="rec"> Save a recording of what goes out</label>
+      <span class="stat" id="rec-stat"></span>
+      <button type="button" id="rec-show">Show in Finder</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-live">
+    <h2 id="h-live">Friends live now</h2>
+    <div class="add"><input id="add-url" placeholder="Paste a friend's link (http://…/listen/…)"><button type="button" id="add">Add friend</button></div>
+    <div class="fl" id="fl"></div>
+    <p class="help">Friends' streams play on your Mac's own sound output (not through Phrase DJ).</p>
+  </section>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine);
+const post = m => { if (NATIVE) window.webkit.messageHandlers.engine.postMessage(m); };
+try { const th = localStorage.getItem("djay.theme"); if (!window.__djayInvert && (th === "light" || th === "dark")) document.documentElement.dataset.theme = th; } catch (_) {}   // (in the app its theme script sets it)
+window.addEventListener("error", e => post({ cmd: "log", msg: `broadcast page: ${e.message} (${e.lineno})` }));
+const clock = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? `${h}:${String(m).padStart(2, "0")}` : `${m}`) + `:${String(x).padStart(2, "0")}`; };
+const setMsg = (id, text, kind) => { const e = $(id); e.hidden = !text; e.textContent = text || ""; e.className = "msg" + (kind ? " " + kind : ""); };
+
+let S = null, infoShown = false;
+const FIELDS = ["name", "location", "genre", "website", "notes"];
+let PREF = { pic: "app", ql: "720p", test: false };
+try { Object.assign(PREF, JSON.parse(localStorage.getItem("djay.castPref") || "{}")); } catch (_) {}
+const savePref = () => { try { localStorage.setItem("djay.castPref", JSON.stringify(PREF)); } catch (_) {} };
+
+function render() {
+  if (!S) return;
+  const F = S.friends, T = S.twitch, R = S.record;
+  // the show's details: once (then they're the page's, sent as you type)
+  if (!infoShown) { infoShown = true; for (const k of FIELDS) $("i-" + k).value = S.info[k] || ""; $("i-playing").checked = S.info.showPlaying; }
+  const live = F.on || T.on;
+  $("pill").textContent = live ? "● LIVE · " + [F.on && "FRIENDS", T.on && "TWITCH"].filter(Boolean).join(" + ") : "OFF AIR";
+  $("pill").className = "pill" + (live ? " on" : "");
+  $("np-t").textContent = S.nowPlaying || "–"; $("np").title = S.nowPlaying || "";
+  // friends
+  $("fr-go").textContent = F.on ? "Stop friends stream" : "Go live to friends";
+  $("fr-go").className = "go" + (F.on ? " live" : "");
+  $("fr-stat").textContent = F.on ? `Live ${clock(F.seconds)} · ${F.listeners} listening${F.peak > F.listeners ? ` (most ${F.peak})` : ""}` : "Off";
+  $("fr-link").value = F.on ? (F.link || (F.busy ? "Opening your router…" : "")) : "";
+  $("fr-lan").value = F.on ? (F.lanLink || "") : "";
+  for (const id of ["fr-copy", "fr-open"]) $(id).disabled = !(F.on && F.link);
+  for (const id of ["fr-copy2", "fr-open2"]) $(id).disabled = !(F.on && F.lanLink);
+  $("port").disabled = F.on; $("fr-new").disabled = F.on;
+  if (document.activeElement !== $("port")) $("port").value = F.port;
+  $("max").value = String(F.max);
+  // (when the router doesn't give its internet address, the app asks api.ipify.org: BroadcastUI.swift mapPort)
+  const IPIFY = F.link ? " The internet address in the link came from api.ipify.org, a free service Phrase DJ asks only when your router doesn't say: it sees this Mac's internet address, nothing else." : "";
+  if (F.error) setMsg("fr-msg", F.error, "err");
+  else if (!F.on) setMsg("fr-msg", "");
+  else if (F.busy) setMsg("fr-msg", "Asking your router to let friends in…");
+  else if (F.cgnat) setMsg("fr-msg", `Your router's internet address (${F.cgnat}) is shared or behind another router, so friends outside your home probably can't connect. The same-Wi-Fi link works; for others, your internet provider can give you a public address, or a second router can be set to pass port ${F.port} on.${IPIFY}`, "warn");
+  else if (F.routerError) setMsg("fr-msg", `Your router didn't open port ${F.port} by itself (${F.routerError}). Friends on your Wi-Fi can use the same-Wi-Fi link. For friends elsewhere, forward TCP port ${F.port} to this Mac${F.lanLink ? ` (${F.lanLink.split("/")[2].split(":")[0]})` : ""} in your router's settings${F.link ? "; then the link above works" : ""}.${IPIFY}`, "warn");
+  else setMsg("fr-msg", `Port ${F.port} is open on your router (${F.method}): the link works from anywhere.`, "ok");
+  // Twitch
+  $("key-saved").hidden = !T.keySaved; $("key-new").hidden = T.keySaved;
+  $("key-hint").textContent = T.keySaved ? `Stream key saved (${T.keyHint})` : "";
+  $("tw-go").disabled = !T.on && !T.keySaved;
+  $("tw-go").title = T.keySaved ? "" : "Save your stream key first";
+  $("tw-go").textContent = T.on ? "Stop Twitch" : "Go live on Twitch";
+  $("tw-go").className = "go tw" + (T.on ? " live" : "");
+  $("tw-stat").textContent = T.on ? `${T.status} · ${clock(T.seconds)} · ${T.kbps.toLocaleString()} kbps${T.reconnects ? ` · ${T.reconnects} reconnect${T.reconnects === 1 ? "" : "s"}` : ""}${T.dropped ? ` · ${T.dropped} dropped` : ""}` : "Off";
+  for (const r of document.querySelectorAll('input[name="pic"], input[name="ql"], #tw-test')) r.disabled = T.on;
+  const pic = T.on ? T.picture : PREF.pic;
+  $("pic-" + pic).checked = true; $(PREF.ql === "1080p" ? "ql-1080" : "ql-720").checked = true; $("tw-test").checked = PREF.test;
+  if (T.on && T.error) setMsg("tw-msg", T.error, "err");
+  else if (T.on && T.warning) setMsg("tw-msg", T.warning, "warn");
+  else if (!T.on && PREF.pic === "video" && !S.videoOn) setMsg("tw-msg", "The VIDEO output is off: turn it on in VIDEO (mode menu), or the card shows instead.", "warn");
+  else setMsg("tw-msg", "");
+  // recording
+  $("rec").checked = R.on;
+  $("rec-stat").textContent = R.on ? `${(R.path || "").split("/").pop()} · ${(R.bytes / 1048576).toFixed(1)} MB` : "";
+  $("rec-stat").title = R.path || "";
+}
+
+window.__castEvent = (name, d) => { if (name === "state") { S = d; render(); } };
+
+// your show: sent a moment after you stop typing
+let infoT = 0;
+const sendInfo = () => { clearTimeout(infoT); infoT = setTimeout(() => { const m = { cmd: "cast.info", showPlaying: $("i-playing").checked }; for (const k of FIELDS) m[k] = $("i-" + k).value.trim(); post(m); }, 400); };
+for (const k of FIELDS) $("i-" + k).addEventListener("input", sendInfo);
+$("i-playing").onchange = sendInfo;
+
+// friends
+$("fr-go").onclick = () => S && post({ cmd: "cast.friends", on: !S.friends.on, port: +$("port").value || undefined });
+$("port").onchange = () => post({ cmd: "cast.friends", port: +$("port").value });
+$("max").onchange = () => post({ cmd: "cast.friends", max: +$("max").value });
+$("fr-new").onclick = () => post({ cmd: "cast.newLink" });
+$("fr-copy").onclick = () => { post({ cmd: "cast.copy", text: $("fr-link").value }); flash("fr-copy"); };
+$("fr-copy2").onclick = () => { post({ cmd: "cast.copy", text: $("fr-lan").value }); flash("fr-copy2"); };
+$("fr-open").onclick = () => post({ cmd: "cast.openURL", url: $("fr-link").value });
+$("fr-open2").onclick = () => post({ cmd: "cast.openURL", url: $("fr-lan").value });
+const flash = id => { const b = $(id); b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1400); };
+$("fr-copy").style.width = $("fr-copy2").style.width = "5.4em";
+
+// Twitch
+$("key-save").onclick = () => { const k = $("key").value.trim(); if (k) { post({ cmd: "cast.twitchKey", key: k }); $("key").value = ""; } };
+$("key").onkeydown = e => { if (e.key === "Enter") $("key-save").click(); };
+$("key-change").onclick = () => { $("key-saved").hidden = true; $("key-new").hidden = false; $("key").focus(); };
+$("key-remove").onclick = () => post({ cmd: "cast.twitchKey", key: "" });
+$("key-find").onclick = () => post({ cmd: "cast.openURL", url: "https://dashboard.twitch.tv/settings/stream" });
+document.querySelectorAll('input[name="pic"]').forEach(r => r.onchange = () => { PREF.pic = r.value; savePref(); render(); });
+document.querySelectorAll('input[name="ql"]').forEach(r => r.onchange = () => { PREF.ql = r.value; savePref(); });
+$("tw-test").onchange = e => { PREF.test = e.target.checked; savePref(); };
+$("tw-go").onclick = () => S && post(S.twitch.on ? { cmd: "cast.twitch", on: false } : { cmd: "cast.twitch", on: true, picture: PREF.pic, quality: PREF.ql, test: PREF.test });
+
+// recording
+$("rec").onchange = e => post({ cmd: "cast.record", on: e.target.checked });
+$("rec-show").onclick = () => post({ cmd: "cast.reveal" });
+
+// ---- friends live now: their links (kept here), each asked every 15 s whether it's on
+let FR = [];
+try { FR = JSON.parse(localStorage.getItem("djay.castFriends") || "[]"); } catch (_) {}
+const saveFR = () => { try { localStorage.setItem("djay.castFriends", JSON.stringify(FR.map(f => ({ base: f.base, key: f.key })))); } catch (_) {} };
+const NOW = {};             // base|key → their /now (or null: off air / unreachable)
+const au = new Audio(); let playing = null;
+function parseLink(s) {
+  try { const u = new URL(s.trim()); const p = u.pathname.split("/").filter(Boolean);
+    if (!/^https?:$/.test(u.protocol) || p.length !== 2 || !["listen", "live", "now"].includes(p[0])) return null;
+    return { base: `${u.protocol}//${u.host}`, key: p[1] }; } catch (_) { return null; }
+}
+const id = f => f.base + "|" + f.key;
+$("add").onclick = () => {
+  const f = parseLink($("add-url").value);
+  if (!f) { $("add-url").setCustomValidity("That isn't a Phrase DJ listening link"); $("add-url").reportValidity(); return; }
+  $("add-url").setCustomValidity("");
+  if (!FR.some(x => id(x) === id(f))) { FR.push(f); saveFR(); }
+  $("add-url").value = ""; poll(f); drawFR();
+};
+$("add-url").onkeydown = e => { if (e.key === "Enter") $("add").click(); };
+async function poll(f) {
+  try { const r = await fetch(`${f.base}/now/${f.key}`, { cache: "no-store", signal: AbortSignal.timeout(6000) }); NOW[id(f)] = r.ok ? await r.json() : null; }
+  catch (_) { NOW[id(f)] = null; }
+  drawFR();
+}
+function drawFR() {
+  if (!FR.length) { $("fl").innerHTML = '<div class="empty">No friends added yet. When a friend goes live, they can send you their link.</div>'; return; }
+  $("fl").innerHTML = "";
+  for (const f of FR) {
+    const d = NOW[id(f)], on = !!(d && d.live), me = playing === id(f);
+    const row = document.createElement("div"); row.className = "fr" + (on ? " live" : "");
+    row.innerHTML = '<span class="dot"></span><div class="who"><div class="nm"></div><div class="sub"></div></div><button type="button" class="listen"></button><button type="button" class="rm" title="Remove">×</button>';
+    row.querySelector(".nm").textContent = (d && d.name) || f.base.replace(/^https?:\/\//, "");
+    const sub = on ? [d.genre, d.location, d.nowPlaying && "▶ " + d.nowPlaying, d.listeners + " listening"].filter(Boolean).join(" · ") : (d === undefined ? "Checking…" : "Off air");
+    row.querySelector(".sub").textContent = sub; row.querySelector(".sub").title = sub;
+    const b = row.querySelector(".listen"); b.textContent = me ? "■ Stop" : "▶ Listen"; b.disabled = !on && !me; if (me) b.classList.add("on");
+    b.onclick = () => { if (me) { au.pause(); au.removeAttribute("src"); au.load(); playing = null; } else { au.src = `${f.base}/live/${f.key}?t=${Date.now()}`; au.play().catch(() => {}); playing = id(f); } drawFR(); };
+    row.querySelector(".rm").onclick = () => { if (me) b.click(); FR = FR.filter(x => id(x) !== id(f)); saveFR(); drawFR(); };
+    $("fl").append(row);
+  }
+}
+au.addEventListener("error", () => { if (playing) { const f = FR.find(x => id(x) === playing); setTimeout(() => { if (f && playing === id(f)) { au.src = `${f.base}/live/${f.key}?t=${Date.now()}`; au.play().catch(() => {}); } }, 3000); } });
+drawFR(); FR.forEach(poll); setInterval(() => FR.forEach(poll), 15000);
+
+// ?selftest=cast&twkey=rtmp://127.0.0.1…&pic=card|app&secs=N[&friends=1]: Twitch to that (local) server, recording,
+// friends if asked; after `secs`, all off. Each step goes to the log. Saved settings and the stream key aren't touched.
+const Q = new URLSearchParams(location.search);
+if (Q.get("selftest") === "cast") {
+  const log = m => post({ cmd: "log", msg: `selftest cast: ${m}` });
+  // (nothing saved is touched: not the show's details, not the stream key; friends only if asked)
+  if (Q.get("friends")) post({ cmd: "cast.friends", on: true });
+  post({ cmd: "cast.record", on: true });
+  if (Q.get("twkey")) post({ cmd: "cast.twitch", on: true, picture: Q.get("pic") || "card", quality: "720p", testURL: Q.get("twkey") });
+  log("on");
+  const every = setInterval(() => log(JSON.stringify({ friends: S && S.friends, twitch: S && S.twitch, record: S && S.record, now: S && S.nowPlaying })), 10000);
+  setTimeout(() => {
+    clearInterval(every);
+    if (Q.get("friends")) post({ cmd: "cast.friends", on: false });
+    post({ cmd: "cast.twitch", on: false }); post({ cmd: "cast.record", on: false });
+    log("off");
+  }, 1000 * +(Q.get("secs") || 40));
+}
+
+if (!NATIVE) document.querySelector(".wrap").insertAdjacentHTML("afterbegin", '<p class="help">BROADCAST runs in the Phrase DJ app.</p>');
+else post({ cmd: "cast.state" });
+
+</script>

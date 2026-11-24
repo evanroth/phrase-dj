@@ -1,0 +1,76 @@
+# The packaged app's one Python environment (tools/package.sh): the server and every helper, pinned to what the
+# development venvs run (stems/.venv: a superset of phrasing/.venv's numpy + scipy). beartype 0.23: see
+# stems/requirements.txt. No diffq (CC BY-NC): only audio-separator's Demucs code imports it, and the app doesn't run
+# Demucs since 2026-11-24 (--no-deps, so audio-separator's requirement of it is skipped).
+absl-py==2.5.1
+audio-separator==0.47.0
+audioop-lts==0.2.2
+audioread==3.1.0
+beartype==0.23.1
+bidict==0.24.1
+certifi==2026.7.22
+cffi==2.1.1
+charset-normalizer==3.5.2
+cloudpickle==3.1.2
+construct==2.10.70
+Cython==3.3.0
+decorator==5.3.1
+einops==0.8.2
+filelock==4.2.0
+flatbuffers==25.12.19
+fsspec==2026.9.0
+idna==3.20
+Jinja2==3.1.6
+joblib==1.6.0
+julius==0.2.8
+lazy-loader==0.6
+librosa==1.0.0
+llvmlite==0.50.0
+MarkupSafe==3.0.4
+ml_collections==1.1.0
+ml_dtypes==0.6.0
+mpmath==1.3.0
+msgpack==1.2.3
+mutagen==1.48.1
+narwhals==2.27.1
+networkx==3.7
+numba==0.68.0
+numpy==2.5.4
+onnx-weekly==1.24.0.dev20261012
+onnx2torch-py313==1.6.0
+onnxruntime==1.31.0
+packaging==26.3
+pillow==12.3.0
+platformdirs==4.13.0
+pooch==1.9.0
+protobuf==7.36.2
+psutil==7.2.2
+pycparser==3.11
+pydub==0.25.1
+pyrekordbox==0.5.0   # the OneLibrary and master.db keys (onelib_worker.py): MIT
+python-dateutil==2.9.0.post0
+PyYAML==6.0.3
+requests==2.34.2
+resampy==0.4.3
+rotary-embedding-torch==0.6.5
+samplerate==0.1.0
+scikit-learn==1.9.1
+scipy==1.18.1
+setuptools==84.0.0
+six==1.17.0
+SQLAlchemy==2.1.9
+soundfile==0.14.0
+soxr==1.1.0
+sqlcipher3-wheels==0.5.7   # OneLibrary drives (onelib_worker.py): zlib licence; SQLCipher BSD-style
+standard-aifc==3.13.0
+standard-chunk==3.13.0
+standard-sunau==3.13.0
+sympy==1.14.0
+threadpoolctl==3.7.0
+torch==2.14.1
+torchvision==0.29.1
+torchaudio==2.11.1
+beat-this @ https://github.com/CPJKU/beat_this/archive/b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c.zip#sha256=b01cb9f5001080f577394b502de487fcb57b3fe755c0603d543afc46cd8cc5cf
+tqdm==4.70.1
+typing_extensions==4.16.0
+urllib3==2.8.0

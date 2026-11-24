@@ -1,0 +1,33 @@
+#define SIGNALSMITH_USE_ACCELERATE 1
+#include "signalsmith-stretch/signalsmith-stretch.h"
+#include "cstretch.h"
+
+struct CStretch {
+    signalsmith::stretch::SignalsmithStretch<float> s;
+};
+
+extern "C" {
+
+CStretch *cstretch_create(int channels, float sampleRate) {
+    auto *p = new CStretch;
+    p->s.presetDefault(channels, sampleRate);
+    return p;
+}
+void cstretch_destroy(CStretch *s) { delete s; }
+void cstretch_process(CStretch *s, float *const *in, int inFrames, float *const *out, int outFrames) {
+    s->s.process(in, inFrames, out, outFrames);
+}
+void cstretch_seek(CStretch *s, float *const *in, int inFrames, double rate) { s->s.seek(in, inFrames, rate); }
+// From a new place with nothing to fade from (after a reset): `in` is the audio from that place on, `inFrames` of it
+// (cstretch_output_seek_length for the rate); the next output starts exactly there. No allocation after setup.
+void cstretch_output_seek(CStretch *s, float *const *in, int inFrames) { s->s.outputSeek(in, inFrames); }
+int cstretch_output_seek_length(const CStretch *s, double rate) { return s->s.outputSeekLength(rate); }
+int cstretch_input_latency(const CStretch *s) { return s->s.inputLatency(); }
+int cstretch_output_latency(const CStretch *s) { return s->s.outputLatency(); }
+void cstretch_reset(CStretch *s) { s->s.reset(); }
+void cstretch_set_transpose(CStretch *s, float semitones, int keepFormants) {
+    s->s.setTransposeSemitones(semitones);
+    s->s.setFormantFactor(1, keepFormants != 0);
+}
+
+}

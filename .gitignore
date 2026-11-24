@@ -1,0 +1,23 @@
+# generated audio and caches
+stems/.venv/
+stems/models/
+audio_cache/
+work/
+phrasing/.venv/
+phrasing/cache/
+phrasing/out/
+autodj/.venv/
+**/__pycache__/
+*.pyc
+
+# builds (app/build.sh recreates them)
+app/.build/
+app/build/
+
+# local settings and macOS
+.claude/settings.local.json
+.DS_Store
+
+# the icon set make_icon.swift draws (iconutil packs it into app/AppIcon.icns)
+app/AppIcon.iconset/
+dist/

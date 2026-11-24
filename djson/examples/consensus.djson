@@ -1,0 +1,62 @@
+{
+  "djson": "0.1",
+  "kind": "consensus",
+  "audio": {
+    "hashes": [{ "alg": "packets-sha256-v1", "value": "60c763b58c66556a5000000000000000000000000000000000000000000000ab" }],
+    "fingerprint": { "alg": "chromaprint", "version": 2, "value": "AQAAexample", "seconds": 214 },
+    "tags": { "title": "Example Song", "artist": "Example Artist" }
+  },
+  "timeline": {
+    "sampleRate": 44100,
+    "frames": 9460800,
+    "decoder": { "name": "ffmpeg", "version": "8.0" },
+    "calibration": "measured"
+  },
+  "alignment": {
+    "alg": "onset-v0",
+    "hz": 200,
+    "windows": [{ "t": 30.0, "data": "AAECAwQFBgcICQ==" }]
+  },
+  "claims": [
+    {
+      "type": "beatgrid",
+      "value": {
+        "markers": [],
+        "last": { "t": 0.412, "bpm": 174.0 },
+        "meter": [{ "fromBeat": 0, "beatsPerBar": 4, "downbeat": 0 }],
+        "bpm": 174.0
+      },
+      "provenance": { "kind": "consensus", "method": "weighted-v1", "computedAt": "2026-11-07T12:00:00Z" },
+      "status": "supported",
+      "confidence": { "overall": 0.86, "tempo": 0.82, "beats": 0.9, "downbeat": 0.88, "basis": "consensus" },
+      "support": { "submissions": 3, "independentSources": 3, "humanConfirmed": 0, "humanEdited": 3, "share": 0.87 },
+      "alternatives": [
+        {
+          "value": {
+            "markers": [],
+            "last": { "t": 0.412, "bpm": 87.0 },
+            "meter": [{ "fromBeat": 0, "beatsPerBar": 4, "downbeat": 0 }],
+            "bpm": 87.0
+          },
+          "share": 0.13,
+          "support": { "submissions": 7, "independentSources": 1, "humanConfirmed": 0, "humanEdited": 0, "share": 0.13 }
+        }
+      ],
+      "visibility": "public"
+    },
+    {
+      "type": "sections",
+      "value": {
+        "items": [
+          { "t": 0.412, "label": "intro", "confidence": { "boundary": 0.95, "label": 0.9 } },
+          { "t": 44.550, "label": "drop", "confidence": { "boundary": 0.9, "label": 0.7 } }
+        ],
+        "end": 214.5
+      },
+      "provenance": { "kind": "consensus", "method": "weighted-v1", "computedAt": "2026-11-07T12:00:00Z" },
+      "status": "unverified",
+      "support": { "submissions": 1, "independentSources": 1, "humanConfirmed": 1, "humanEdited": 0, "share": 1.0 },
+      "visibility": "public"
+    }
+  ]
+}

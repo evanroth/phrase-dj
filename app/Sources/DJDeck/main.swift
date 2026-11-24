@@ -1,0 +1,413 @@
+// DJ Deck (test build): one deck on the native engine, with today's track page in a web view.
+// The page sends commands (load, play, pause, seek, quantized jump, stem levels) through the "engine"
+// message handler; the app sends back events and the playhead ~60 times a second.
+// The Python server (djay_server.py on 127.0.0.1:8777) still provides the page, library, analysis and stems.
+import AppKit
+import DeckEngine
+import WebKit
+
+// Each account on the Mac has its own port, as 127.0.0.1's ports are shared by them all: the first account (uid 501) keeps
+// 8777, the next 8778, and so on, so one user's app never finds another's server (or their library).
+let userPort = 8777 + (Int(getuid()) - 501 >= 0 ? (Int(getuid()) - 501) % 200 : 0)
+let server = ProcessInfo.processInfo.environment["PHRASEDJ_SERVER"] ?? "http://127.0.0.1:\(userPort)"   // (PHRASEDJ_SERVER: a test copy on its own server)
+
+final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+    var window: NSWindow!
+    var web: WKWebView!
+    let deck = DeckEngine()
+    // the Auto-DJ's and two- / four-deck mode's mixer: four decks (the Auto-DJ and two-deck mode use 0 and 1; see AutoDJ.swift)
+    let mixer = Mixer(deckCount: 4)
+    lazy var stemPause = StemPause()   // (stem separation waits while music plays: StemPause.swift)
+    var mixerOn = false, adjLoadSeq = [0, 0, 0, 0]
+    var controllers: Controllers?   // DJ controllers over MIDI (Controllers.swift)
+    var recorder: SessionRecorder?   // TWO / FOUR DECK's record button (SessionRecorder.swift)
+    var adjUUID: [String?] = [nil, nil, nil, nil]
+    var adjTickAt: [Int] = [], adjIdleTicks = 0   // the decks' places at the last tick, and the ticks since anything moved (adjTick)
+    var autoGain = true, adjLevel: [(lufs: Double, peak: Double)?] = [nil, nil, nil, nil]   // auto gain: each deck's song loudness
+    // measured songs, by uuid (kept between launches: a song's level is measured once, from all of it, which a load
+    // no longer waits for; see AutoDJ.swift adj.load)
+    var adjLevels: [String: (lufs: Double, peak: Double)] = AppDelegate.savedLevels() {
+        didSet { UserDefaults.standard.set(adjLevels.mapValues { [$0.lufs, $0.peak] }, forKey: "songLevels") }
+    }
+    static func savedLevels() -> [String: (lufs: Double, peak: Double)] {
+        ((UserDefaults.standard.dictionary(forKey: "songLevels") as? [String: [Double]]) ?? [:])
+            .compactMapValues { $0.count == 2 ? (lufs: $0[0], peak: $0[1]) : nil }
+    }
+    var singleLevel: (lufs: Double, peak: Double)?
+    var adjCancel: [DecodeCancel?] = [nil, nil, nil, nil]   // each deck's load in progress (a newer load cancels it)
+    var letGoAligns = [0, 0, 0, 0]   // (the log: each deck's line-ups at a let-go seen, Deck.letGoAligns)
+    /// A hot cue / CUE preview on a synced deck (or its master): lined up with the other deck's beat only once the cue's
+    /// let go with the deck playing on (dd.cueUp; the value: BAR on). Meanwhile it plays from the cue (Mixer.setPhaseFree)
+    var cueAlign: [Int: Bool] = [:]
+    var singleCancel: DecodeCancel?                 // the single player's load in progress
+    var singleUUID: String?                         // the single player's song
+    var handoff: PendingHandoff?                    // music carrying on through a mode switch (Handoff.swift)
+    var fadingOut = Set<Int>()                      // mixer decks fading out after their song moved to another
+    var exporter: MixExport?   // an Auto-DJ export in progress (Export.swift)
+    lazy var cueOutput = CueOutput(ring: mixer.cueRing)   // the headphones in two-deck mode (TwoDeck.swift)
+    var cueLogAt = Date.distantPast
+    lazy var video = VideoOutput()                  // VIDEO: clips on a second screen, changing at phrase changes (Video.swift)
+    let phraseWatch = PhraseWatch()
+    var videoStatePending = false
+    var wavesTick = 0                                // (the VIDEO waveform layer's feed: every other tick)
+    let cast = CastState()                          // BROADCAST (Broadcast.swift, BroadcastUI.swift)
+    var cachedTwitchKey: String?
+    var scratchClockOffset = Double.infinity         // the page's clock → this one, while scratching (TwoDeck.swift)
+    var scratchArrivals: [CFTimeInterval] = []     // when the last scratch's moves arrived (TwoDeck.swift, for the log)
+    var timer: Timer?
+    var lagAsked = 0.0, lagCached = 0.0   // the single player's output latency, as last asked (emit)
+    var beats: [Double] = [], fd = 0
+    var lastFired = 0, wasPlaying = false, loadSeq = 0
+    let firstTrack: String?
+
+    init(track: String?) { firstTrack = track }
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        buildMenu()
+        // the same I/O size as the mixer: two outputs on one device asking for different sizes left this one stalled
+        // (running, but never called) once the mixer started
+        do { try deck.startOutput(bufferFrames: 256, deviceUID: mainOutputUID) } catch { NSLog("audio output failed: \(error)") }
+        watchOutputDevices { [weak self] in MainActor.assumeIsolated { self?.outputsChanged() } }
+        // (--no-controllers: a test copy run beside the app leaves the controller to it)
+        controllers = CommandLine.arguments.contains("--no-controllers") ? nil : Controllers(app: self)
+        // (--log-main-stalls, a test: the main thread's hold-ups over 60 ms, to set against the page's)
+        if CommandLine.arguments.contains("--log-main-stalls") {
+            var last = CACurrentMediaTime()
+            Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { _ in
+                let n = CACurrentMediaTime(); if n - last > 0.08 { djLog("main thread held up ~%.0f ms", (n - last - 0.02) * 1000) }; last = n
+            }
+        }
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController.add(self, name: "engine")
+        cfg.userContentController.addUserScript(WKUserScript(source: "window.__NATIVE_ENGINE = true;", injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        cfg.userContentController.addUserScript(WKUserScript(source: AppDelegate.highlightScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        cfg.userContentController.addUserScript(WKUserScript(source: AppDelegate.settingsOverlayScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        cfg.userContentController.addUserScript(WKUserScript(source: AppDelegate.castButtonScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        cfg.userContentController.addUserScript(WKUserScript(source: AppDelegate.brandScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))   // (the logo, top bar's left: Brand.swift)
+        cfg.mediaTypesRequiringUserActionForPlayback = []
+        web = DragWebView(frame: .zero, configuration: cfg)
+        web.isInspectable = true  // Safari ▸ Develop ▸ DJ Deck, for debugging the page
+        web.navigationDelegate = self
+        web.uiDelegate = self   // (the pages' alert / confirm / prompt: JSDialogs.swift)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 960),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.title = "Phrase DJ"
+        window.isReleasedWhenClosed = false   // (closing it quits; if that's cancelled, it opens again)
+        window.contentView = web
+        window.center(); window.setFrameAutosaveName("DJDeckMain")
+        window.makeKeyAndOrderFront(nil)
+        setUpVideo()
+        setUpCast()
+        // --page <path>: open another page of the server (e.g. an Auto-DJ export) instead of the track
+        let args = CommandLine.arguments, page = args.firstIndex(of: "--page").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        // a song id on the command line: SINGLE with it; otherwise /start: the onboarding until it's done (first launch),
+        // then TWO DECK (the default mode)
+        let start = page ?? firstTrack.map { "/track/\($0)" } ?? "/start"
+        loadWhenServerUp(URL(string: "\(server)\(start.hasPrefix("/") ? "" : "/")\(start)")!)   // (starting the server if it isn't running: ServerLaunch.swift)
+        // --shot <file.png> [--shot-after <seconds>] (testing): the page as it looks, to a PNG, after that long (6 s)
+        if let i = args.firstIndex(of: "--shot"), i + 1 < args.count {
+            let path = args[i + 1], after = args.firstIndex(of: "--shot-after").flatMap { $0 + 1 < args.count ? Double(args[$0 + 1]) : nil } ?? 6
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
+                self?.web.takeSnapshot(with: nil) { img, err in
+                    guard let img, let tiff = img.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { djLog("shot failed: %@", "\(String(describing: err))"); return }
+                    do { try png.write(to: URL(fileURLWithPath: path)); djLog("shot: %@", path) } catch { djLog("shot failed: %@", "\(error)") }
+                }
+            }
+        }
+        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+        NSApp.activate()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+
+    // Quitting: with music playing, ask first; then every output fades to silence before its engine stops and the app
+    // goes (it ended on a cut, sometimes a glitch)
+    private var quitting = false
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if quitting { return .terminateLater }
+        if deck.isPlaying || mixer.decks.contains(where: { $0.isPlayingOrCoasting }) {
+            let a = NSAlert()
+            a.messageText = "Music is playing. Quit Phrase DJ?"
+            a.informativeText = "The music stops when Phrase DJ quits."
+            a.addButton(withTitle: "Quit"); a.addButton(withTitle: "Cancel")
+            if a.runModal() != .alertFirstButtonReturn {
+                if !window.isVisible { window.makeKeyAndOrderFront(nil) }   // (the window was closed: back, the music still playing)
+                return .terminateCancel
+            }
+        }
+        quitting = true
+        QuitFade.begin()
+        DispatchQueue.main.asyncAfter(deadline: .now() + QuitFade.seconds + 0.06) { [self] in   // (the fade, and a block or two of silence)
+            // (a recording: its MP3 closed properly, the fade in it, before the engines stop)
+            stopSessionRecording { [self] in
+                cueOutput.stop()
+                mixer.engine.stop(); deck.engine.stop()
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
+        }
+        return .terminateLater
+    }
+
+    func applicationWillTerminate(_ note: Notification) {
+        // BROADCAST: close the router's port (it would run out in an hour anyway) and end the Twitch stream cleanly
+        if let m = cast.mapping, m.error == nil { PortMapper.remove(m, port: castPort) }
+        cast.twitch?.stop()
+        if let r = cast.videoRec {   // (a recording of VIDEO is finished: a file left open is missing its end)
+            let done = DispatchSemaphore(value: 0)
+            cast.videoRec = nil; r.stop { _ in done.signal() }
+            _ = done.wait(timeout: .now() + 4)
+        }
+        stemPause.quitting()
+        stopBundledServer()   // (the packaged app's own server goes with it)
+    }
+
+    // VIDEO's page (video.html): the app serves it from the project folder, beside the server's pages, so it opens
+    // without restarting the server (which may be separating stems); it talks to the server as the other pages do
+    var videoPageLoading = false
+    /// Edit ▸ Select All (⌘A): the page selects every song in the library list when it's showing one; otherwise the usual text select
+    @objc func selectAllMenu() {
+        web.evaluateJavaScript("window.__libSelectAll ? window.__libSelectAll() : false") { r, _ in
+            if (r as? Bool) != true { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
+        }
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        // a file dropped where the page takes none (a song dragged from the library carries its file, for djay): WebKit
+        // would open it in place of the page. Pages are never files: the drop does nothing
+        if action.targetFrame?.isMainFrame != false, action.request.url?.isFileURL == true {
+            djLog("navigation to a file refused (a dropped file?): %@", action.request.url?.lastPathComponent ?? "")
+            decisionHandler(.cancel); return
+        }
+        guard action.targetFrame?.isMainFrame != false, let url = action.request.url, url.path == "/video",
+              url.absoluteString.hasPrefix(server) else { decisionHandler(.allow); return }
+        if videoPageLoading { videoPageLoading = false; decisionHandler(.allow); return }
+        // from a mode's page: VIDEO opens over it instead (the overlay script), so its music plays on
+        if let cur = webView.url, cur.absoluteString.hasPrefix(server), ["/twodeck", "/fourdeck", "/autodj", "/mashup", "/single"].contains(cur.path) || cur.path.hasPrefix("/track/") {
+            decisionHandler(.cancel)
+            webView.evaluateJavaScript("window.__openVideo ? (window.__openVideo(), 1) : 0") { [weak self] r, _ in
+                if (r as? Int) != 1, let self { self.videoPageLoading = true; webView.load(URLRequest(url: url)) }   // (no overlay script: as before)
+            }
+            return
+        }
+        let home = AppDelegate.serverHome
+        guard let page = try? String(contentsOf: home.appendingPathComponent("video.html"), encoding: .utf8) else { decisionHandler(.allow); return }
+        decisionHandler(.cancel)
+        videoPageLoading = true
+        webView.loadHTMLString("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">"
+                               + "<style>body{margin:0;font-size:14px}[hidden]{display:none!important}</style></head><body>" + page + "</body></html>", baseURL: url)
+    }
+
+    // a new track page: stop the old track
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        // a mode switch hands its music on (Handoff.swift): that keeps playing; everything else stops
+        let h = handoff.flatMap { -$0.at.timeIntervalSinceNow < 5 ? $0 : nil }
+        if h == nil { handoff = nil }
+        deck.setClicks(beats: nil)   // (Grid mode's click belongs to the page that set it)
+        if h?.single == nil { deck.pause() }
+        // the mixer stops too (the Auto-DJ or two- / four-deck mode was on the page being left); an export carries on
+        if mixerOn {
+            mixer.clearMoves()
+            if h == nil { mixer.unlock() }
+            for (i, d) in mixer.decks.enumerated() where !(h?.keep.contains(i) ?? false) && !fadingOut.contains(i) { d.stop() }
+            mixer.decks.forEach { $0.independent.store(false, ordering: .releasing); $0.matchTempo.store(false, ordering: .releasing) }   // (a scratch deck is AUTO-MODE's page's own)
+            // the effects and the FX paddles are TWO / FOUR DECK's (it sends them again when it opens): off, so a song
+            // carried on into AUTO-MODE or MASHUP doesn't keep an echo nothing there can turn off
+            mixer.decks.forEach { $0.effects.forEach { $0.off() } }
+            for k in 0..<2 { mixer.setPaddle(k, false) }
+            for k in 0..<2 { controllers?.assign(k, deck: nil) }; mixer.indepPair.store(-1, ordering: .releasing)   // (the scratch deck's controller deck back to its own)
+            controllers?.s3?.pageLeft()   // (the S3's crossfader off the decks until the next page says which)
+        }
+        stopCue()   // the headphones are two-deck mode's; the page turns them back on when it opens
+    }
+
+    // MARK: page -> engine
+
+    func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let m = message.body as? [String: Any], let cmd = m["cmd"] as? String else { return }
+        let num = { (k: String) in (m[k] as? NSNumber)?.doubleValue }
+        switch cmd {
+        case "server.stopOther":   // (the button on the "development server already running" page: ServerLaunch.swift)
+            stopOtherServer()
+        case "load":
+            guard let uuid = m["uuid"] as? String, uuid.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil else { return }
+            beats = (m["beats"] as? [NSNumber])?.map(\.doubleValue) ?? []
+            fd = (m["fd"] as? NSNumber)?.intValue ?? 0
+            load(uuid)
+        case "play":
+            deck.play(); emit("play")
+        case "pause":
+            let pending = deck.pendingJump
+            deck.pause(); emit("pause")
+            if pending { emit("jumped", ["exact": false]) }
+        case "seek":
+            if let t = num("t") { deck.seek(t); emit("seeked") }
+        case "qjump":
+            guard let t = num("t") else { return }
+            let n = (m["n"] as? NSNumber)?.intValue ?? 1
+            if let line = deck.quantizedJump(to: t, beats: beats, fd: fd, every: n) { emit("pending", ["at": line, "to": t]) }
+            else { emit("seeked") }
+        case "loop":
+            if m["off"] as? Bool == true { deck.setLoop(start: nil, end: nil) }
+            else { deck.setLoop(start: num("start"), end: num("end")) }
+        case "autogain":   // {on}: one switch for both pages (the Auto-DJ page sends adj.autogain)
+            autoGain = (m["on"] as? Bool) ?? true
+            deck.setTrim(singleTrim(singleLevel))
+            for d in activeMixer.decks.indices { activeMixer.decks[d].setTrim(trim(adjLevel[d])) }
+            emitGain()
+        case "gridclick":   // PHRASE EDITOR's Grid mode: {beats, fd, bpb} clicks on that grid; no beats: off
+            deck.setClicks(beats: (m["beats"] as? [NSNumber])?.map(\.doubleValue), fd: (m["fd"] as? NSNumber)?.intValue ?? 0,
+                           beatsPerBar: (m["bpb"] as? NSNumber)?.intValue ?? 4)
+        case "gains":
+            if let g = m["gains"] as? [NSNumber], g.count == 4 { deck.setGains(g.map(\.floatValue)) }
+        case let c where c.hasPrefix("adj.") || c.hasPrefix("mash."):
+            handleAutoDJ(c, m)
+        case "app.resync":   // Settings ▸ Resync with djay Pro, while the server is one without /api/resync: the Auto-DJ
+            // helper (the server's child) starts over, re-reading every song's analysis on its next use
+            let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/pkill"); p.arguments = ["-f", "autodj/service.py"]
+            try? p.run(); p.waitUntilExit()
+            djLog("resync: the Auto-DJ helper was restarted")
+        case "app.chooseFolder":   // {id, start, prompt}: a folder chosen (the onboarding's / Settings' data folder, djay's
+            // library somewhere else); the page gets "chosenFolder" {id, path} (path: null if cancelled)
+            let p = NSOpenPanel()
+            p.canChooseFiles = (m["files"] as? Bool) == true; p.canChooseDirectories = true; p.canCreateDirectories = true; p.allowsMultipleSelection = false   // (files: djay's library is a package, shown as one)
+            p.prompt = (m["prompt"] as? String) ?? "Choose"
+            if let start = m["start"] as? String { p.directoryURL = URL(fileURLWithPath: start) }
+            let id = m["id"] ?? NSNull()
+            p.beginSheetModal(for: window) { [weak self] r in
+                self?.emitADJ("chosenFolder", ["id": id, "path": r == .OK ? (p.url?.path ?? NSNull()) : NSNull()])
+            }
+        case "app.reveal":   // {path}: shown in the Finder (Settings ▸ Library's "Show in Finder")
+            if let path = m["path"] as? String, FileManager.default.fileExists(atPath: path) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+        case "handoff":   // a mode switch: what's playing carries on (Handoff.swift)
+            beginHandoff(m)
+        case "saveFile":   // a playlist file for djay (the library's Export): asks where (LibraryDrag.swift)
+            saveFile(m)
+        case "dragFiles":   // a library row's drag starting: its songs' files go with it
+            (web as? DragWebView)?.dragFiles((m["paths"] as? [String]) ?? [])
+        case "log":   // a page's script errors (and notes), into the system log: log show --predicate 'process == "DJDeck"'
+            djLog("page: %@", (m["msg"] as? String) ?? "")
+        case let c where c.hasPrefix("dd.") || c.hasPrefix("audio."):
+            handleTwoDeck(c, m)
+        case let c where c.hasPrefix("video."):
+            handleVideo(c, m)
+        case let c where c.hasPrefix("cast."):
+            handleCast(c, m)
+        default: break
+        }
+    }
+
+    /// Decode in the background: the 4 stems from the STEM file when there is one (sample-locked),
+    /// otherwise the original file. Paths come from the server's stem status for this track.
+    func load(_ uuid: String) {
+        if moveToSingle(uuid) { return }   // playing on a mixer deck the last page handed on: it moves here
+        singleUUID = uuid
+        loadSeq += 1
+        let seq = loadSeq
+        singleCancel?.cancel()   // the song this one replaces stops decoding
+        let cancel = DecodeCancel(); singleCancel = cancel
+        deck.pause()
+        Task {
+            do {
+                let (data, _) = try await URLSession.shared.data(from: URL(string: "\(server)/api/stems/\(uuid)")!)
+                let st = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+                let started = Date()
+                var stems: [PCM]? = nil, mix: PCM? = nil
+                if st["state"] as? String == "done", let file = st["file"] as? String {
+                    let tr = try await decodeTracks(URL(fileURLWithPath: file), only: [1, 2, 3, 4], cancel: cancel)
+                    if tr.count == 4 { stems = (1...4).map { tr[$0]! } }
+                }
+                if stems == nil {
+                    guard let src = st["source"] as? String else { throw DecodeError.noAudio(URL(fileURLWithPath: "/")) }
+                    mix = try await decodeTracks(URL(fileURLWithPath: src), only: [0], cancel: cancel)[0]
+                }
+                let known = await MainActor.run { self.adjLevels[uuid] }
+                await MainActor.run {
+                    guard seq == self.loadSeq else { return }
+                    self.singleLevel = known
+                    self.deck.setAudio(mix: mix, stems: stems, trim: self.singleTrim(known))
+                    self.emit("loaded", ["duration": self.deck.duration, "stems": self.deck.hasStems, "loop": true,
+                                         "decodeSeconds": -started.timeIntervalSinceNow,
+                                         "latencyMs": self.deck.outputLatencySeconds * 1000, "bufferFrames": Int(self.deck.bufferFrames)])
+                    if known != nil { self.emitGain() }
+                }
+                // auto gain: measure the song (a fraction of a second, once per song) while it's ready to play
+                if known == nil, let level = await withCheckedContinuation({ c in DispatchQueue.global(qos: .userInitiated).async { c.resume(returning: integratedLoudness(stems ?? [mix!])) } }) {
+                    await MainActor.run {
+                        self.adjLevels[uuid] = level
+                        guard seq == self.loadSeq else { return }
+                        self.singleLevel = level
+                        self.deck.setTrim(self.singleTrim(level))   // glides there, if it's already playing
+                        self.emitGain()
+                    }
+                }
+            } catch is CancellationError {   // a newer song replaced it: nothing to say
+            } catch {
+                await MainActor.run { self.emit("error", ["message": "\(error)"]) }
+            }
+        }
+    }
+
+    // MARK: engine -> page
+
+    func tick() {
+        adjTick()
+        videoTick()
+        let fired = deck.jumpsFired.load(ordering: .relaxed)
+        if fired != lastFired {
+            lastFired = fired
+            emit("jumped", ["exact": deck.lastJumpFrom.load(ordering: .relaxed) == deck.lastJumpLine.load(ordering: .relaxed)])
+        }
+        if deck.didEnd && wasPlaying { emit("ended") }
+        let playing = deck.isPlaying
+        stemPause.update(playing: playing || mixer.decks.contains { $0.isPlaying })
+        if playing || playing != wasPlaying { emit("tick") }
+        wasPlaying = playing
+    }
+
+    func emit(_ name: String, _ extra: [String: Any] = [:]) {
+        var d = extra
+        d["t"] = deck.position; d["playing"] = deck.isPlaying
+        // (heard that long after `t`: the page draws the playhead that much later. Asked of CoreAudio once a second, as
+        // the mixer's is: each ask is a round trip to the audio system, and a tick comes 60 times a second)
+        let now = CACurrentMediaTime()
+        if now - lagAsked > 1 || lagAsked == 0 { lagCached = deck.outputLatencySeconds; lagAsked = now }
+        d["lag"] = lagCached
+        guard let json = try? JSONSerialization.data(withJSONObject: d), let s = String(data: json, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.__engineEvent && window.__engineEvent(\"\(name)\", \(s))")
+    }
+
+    func buildMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem(); main.addItem(appItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Quit Phrase DJ", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+        let editItem = NSMenuItem(); main.addItem(editItem)
+        let edit = NSMenu(title: "Edit")  // so ⌘C / ⌘V / ⌘A work in the page's text fields
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(selectAllMenu), keyEquivalent: "a").target = self   // (the page's song list first: its ⌘A)
+        editItem.submenu = edit
+        let viewItem = NSMenuItem(); main.addItem(viewItem)
+        let view = NSMenu(title: "View")
+        view.addItem(withTitle: "Reload Page", action: #selector(reloadPage), keyEquivalent: "r").target = self
+        view.addItem(withTitle: "Back", action: #selector(goBack), keyEquivalent: "[").target = self
+        view.addItem(withTitle: "Forward", action: #selector(goForward), keyEquivalent: "]").target = self
+        viewItem.submenu = view
+        NSApp.mainMenu = main
+    }
+
+    @objc func reloadPage() { web.reload() }
+    @objc func goBack() { if web.canGoBack { web.goBack() } }
+    @objc func goForward() { if web.canGoForward { web.goForward() } }
+}
+
+let track = CommandLine.arguments.dropFirst().first { $0.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil }
+signal(SIGPIPE, SIG_IGN)   // an export's encoder may exit early: a write error, not a crash
+let app = NSApplication.shared
+let delegate = AppDelegate(track: track)
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.run()

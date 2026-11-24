@@ -1,0 +1,91 @@
+{
+  "djson": "0.1",
+  "kind": "submission",
+  "audio": {
+    "hashes": [{ "alg": "packets-sha256-v1", "value": "60c763b58c66556a5000000000000000000000000000000000000000000000ab" }],
+    "codec": "mp3",
+    "tags": { "title": "Example Song", "artist": "Example Artist" }
+  },
+  "timeline": {
+    "sampleRate": 44100,
+    "frames": 9460800,
+    "decoder": { "name": "ffmpeg", "version": "8.0" },
+    "calibration": "assumed"
+  },
+  "claims": [
+    {
+      "type": "beatgrid",
+      "value": {
+        "markers": [],
+        "last": { "t": 0.412, "bpm": 174.0 },
+        "meter": [{ "fromBeat": 0, "beatsPerBar": 4, "downbeat": 0 }],
+        "bpm": 174.0
+      },
+      "provenance": {
+        "kind": "human-edited",
+        "tool": { "name": "Phrase DJ", "version": "0.1.0-beta.1" },
+        "analyzer": { "name": "djay Pro", "version": null },
+        "createdAt": "2026-11-07T08:33:00Z"
+      },
+      "visibility": "public"
+    },
+    {
+      "type": "key",
+      "value": { "key": "Bb minor", "tuningHz": 440.0 },
+      "provenance": {
+        "kind": "machine",
+        "tool": { "name": "Phrase DJ", "version": "0.1.0-beta.1" },
+        "analyzer": { "name": "djay Pro", "version": null },
+        "createdAt": "2026-11-07T08:33:00Z"
+      },
+      "confidence": { "overall": 0.81, "basis": "self-reported" },
+      "alternatives": [{ "value": { "key": "Db major" } }]
+    },
+    {
+      "type": "sections",
+      "value": {
+        "items": [
+          { "t": 0.412, "label": "intro", "bar": 1, "beat": 1 },
+          { "t": 22.481, "label": "break", "bar": 17, "beat": 1, "confidence": { "boundary": 0.8, "label": 0.5, "basis": "self-reported" } },
+          { "t": 44.550, "label": "drop", "bar": 33, "beat": 1, "note": "Bass comes in" },
+          { "t": 199.033, "label": "outro", "bar": 145, "beat": 1 }
+        ],
+        "end": 214.5
+      },
+      "provenance": {
+        "kind": "human-confirmed",
+        "tool": { "name": "Phrase DJ", "version": "0.1.0-beta.1" },
+        "analyzer": { "name": "Phrase DJ phrasing", "version": null },
+        "createdAt": "2026-11-07T08:40:00Z"
+      },
+      "visibility": "public"
+    },
+    {
+      "type": "events",
+      "value": { "items": [{ "t": 8.687, "what": "drums", "change": "in" }, { "t": 44.550, "what": "bass", "change": "in" }] },
+      "provenance": {
+        "kind": "machine",
+        "tool": { "name": "Phrase DJ", "version": "0.1.0-beta.1" },
+        "analyzer": { "name": "Phrase DJ phrasing", "version": null }
+      }
+    },
+    {
+      "type": "cues",
+      "value": {
+        "items": [
+          { "t": 22.481, "kind": "hotcue", "index": 0, "label": "Break", "color": "#FF8C00" },
+          { "t": 44.550, "kind": "hotcue", "index": 1, "label": "Drop" }
+        ]
+      },
+      "provenance": {
+        "kind": "human-edited",
+        "tool": { "name": "Phrase DJ", "version": "0.1.0-beta.1" },
+        "createdAt": "2026-11-07T08:41:00Z"
+      },
+      "visibility": "private"
+    }
+  ],
+  "ext": {
+    "org.phrasedj": { "uuid": "00000000000000000000000000000000" }
+  }
+}

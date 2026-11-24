@@ -1,0 +1,784 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DJSON 0.1",
+  "description": "Structure of a DJSON document. See SPEC.md. Unknown fields are allowed, since readers must ignore and keep them.",
+  "type": "object",
+  "required": [
+    "djson",
+    "kind",
+    "audio",
+    "timeline",
+    "claims"
+  ],
+  "properties": {
+    "djson": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$"
+    },
+    "kind": {
+      "enum": [
+        "submission",
+        "consensus"
+      ]
+    },
+    "audio": {
+      "$ref": "#/$defs/audio"
+    },
+    "timeline": {
+      "$ref": "#/$defs/timeline"
+    },
+    "alignment": {
+      "$ref": "#/$defs/alignment"
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/claim"
+      }
+    },
+    "ext": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "seconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "customName": {
+      "type": "string",
+      "pattern": "^x-[a-z0-9-]+$"
+    },
+    "software": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "properties": {
+        "hashes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "alg",
+              "value"
+            ],
+            "properties": {
+              "alg": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "fingerprint": {
+          "type": "object",
+          "required": [
+            "alg",
+            "value"
+          ],
+          "properties": {
+            "alg": {
+              "type": "string"
+            },
+            "version": {
+              "type": "integer"
+            },
+            "value": {
+              "type": "string"
+            },
+            "seconds": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "externalIds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "codec": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "object"
+        }
+      }
+    },
+    "timeline": {
+      "type": "object",
+      "required": [
+        "decoder",
+        "calibration"
+      ],
+      "properties": {
+        "sampleRate": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "decoder": {
+          "$ref": "#/$defs/software"
+        },
+        "calibration": {
+          "enum": [
+            "measured",
+            "assumed"
+          ]
+        }
+      }
+    },
+    "alignment": {
+      "type": "object",
+      "required": [
+        "alg",
+        "hz",
+        "windows"
+      ],
+      "properties": {
+        "alg": {
+          "type": "string"
+        },
+        "hz": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "t",
+              "data"
+            ],
+            "properties": {
+              "t": {
+                "$ref": "#/$defs/seconds"
+              },
+              "data": {
+                "type": "string",
+                "contentEncoding": "base64"
+              }
+            }
+          }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "machine",
+            "imported",
+            "human-confirmed",
+            "human-edited",
+            "consensus"
+          ]
+        },
+        "tool": {
+          "$ref": "#/$defs/software"
+        },
+        "analyzer": {
+          "$ref": "#/$defs/software"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "computedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "method": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "machine"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "analyzer"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "consensus"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "method"
+            ]
+          }
+        }
+      ]
+    },
+    "confidence": {
+      "type": "object",
+      "properties": {
+        "basis": {
+          "enum": [
+            "self-reported",
+            "calibrated",
+            "consensus"
+          ]
+        },
+        "overall": {
+          "$ref": "#/$defs/score"
+        },
+        "tempo": {
+          "$ref": "#/$defs/score"
+        },
+        "beats": {
+          "$ref": "#/$defs/score"
+        },
+        "downbeat": {
+          "$ref": "#/$defs/score"
+        },
+        "boundary": {
+          "$ref": "#/$defs/score"
+        },
+        "label": {
+          "$ref": "#/$defs/score"
+        }
+      }
+    },
+    "support": {
+      "type": "object",
+      "required": [
+        "submissions",
+        "independentSources"
+      ],
+      "properties": {
+        "submissions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "independentSources": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "humanConfirmed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "humanEdited": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "share": {
+          "$ref": "#/$defs/score"
+        }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "required": [
+        "type",
+        "value",
+        "provenance"
+      ],
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "value": {
+          "type": "object"
+        },
+        "provenance": {
+          "$ref": "#/$defs/provenance"
+        },
+        "confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "visibility": {
+          "enum": [
+            "private",
+            "public"
+          ],
+          "default": "private"
+        },
+        "status": {
+          "enum": [
+            "unverified",
+            "supported",
+            "disputed"
+          ]
+        },
+        "support": {
+          "$ref": "#/$defs/support"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "value"
+            ],
+            "properties": {
+              "value": {
+                "type": "object"
+              },
+              "share": {
+                "$ref": "#/$defs/score"
+              },
+              "support": {
+                "$ref": "#/$defs/support"
+              }
+            }
+          }
+        },
+        "verification": {
+          "type": "object",
+          "required": [
+            "alg",
+            "score"
+          ],
+          "properties": {
+            "alg": {
+              "type": "string"
+            },
+            "score": {
+              "$ref": "#/$defs/score"
+            },
+            "offset": {
+              "type": "number"
+            },
+            "rate": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "beatgrid"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "$ref": "#/$defs/beatgrid"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "key"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "$ref": "#/$defs/key"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "sections"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "$ref": "#/$defs/sections"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "events"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "$ref": "#/$defs/events"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "cues"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "$ref": "#/$defs/cues"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "beatgrid": {
+      "type": "object",
+      "required": [
+        "last"
+      ],
+      "properties": {
+        "markers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "t",
+              "beatsToNext"
+            ],
+            "properties": {
+              "t": {
+                "type": "number"
+              },
+              "beatsToNext": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "last": {
+          "type": "object",
+          "required": [
+            "t",
+            "bpm"
+          ],
+          "properties": {
+            "t": {
+              "type": "number"
+            },
+            "bpm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "meter": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "fromBeat",
+              "beatsPerBar",
+              "downbeat"
+            ],
+            "properties": {
+              "fromBeat": {
+                "type": "integer"
+              },
+              "beatsPerBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "downbeat": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "bpm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "keyName": {
+      "enum": [
+        "C major",
+        "Db major",
+        "D major",
+        "Eb major",
+        "E major",
+        "F major",
+        "F# major",
+        "G major",
+        "Ab major",
+        "A major",
+        "Bb major",
+        "B major",
+        "C minor",
+        "C# minor",
+        "D minor",
+        "Eb minor",
+        "E minor",
+        "F minor",
+        "F# minor",
+        "G minor",
+        "G# minor",
+        "A minor",
+        "Bb minor",
+        "B minor"
+      ]
+    },
+    "key": {
+      "type": "object",
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/keyName"
+        },
+        "tuningHz": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "t",
+              "key"
+            ],
+            "properties": {
+              "t": {
+                "$ref": "#/$defs/seconds"
+              },
+              "key": {
+                "$ref": "#/$defs/keyName"
+              }
+            }
+          }
+        }
+      }
+    },
+    "sections": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "t",
+              "label"
+            ],
+            "properties": {
+              "t": {
+                "$ref": "#/$defs/seconds"
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "intro",
+                      "verse",
+                      "prechorus",
+                      "chorus",
+                      "bridge",
+                      "break",
+                      "buildup",
+                      "drop",
+                      "instrumental",
+                      "outro",
+                      "other",
+                      null
+                    ]
+                  },
+                  {
+                    "$ref": "#/$defs/customName"
+                  }
+                ]
+              },
+              "bar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "beat": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "note": {
+                "type": "string"
+              },
+              "confidence": {
+                "$ref": "#/$defs/confidence"
+              }
+            }
+          }
+        },
+        "end": {
+          "$ref": "#/$defs/seconds"
+        }
+      }
+    },
+    "events": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "t",
+              "what",
+              "change"
+            ],
+            "properties": {
+              "t": {
+                "$ref": "#/$defs/seconds"
+              },
+              "what": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "drums",
+                      "bass",
+                      "vocals",
+                      "melody"
+                    ]
+                  },
+                  {
+                    "$ref": "#/$defs/customName"
+                  }
+                ]
+              },
+              "change": {
+                "enum": [
+                  "in",
+                  "out"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "cues": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "t",
+              "kind"
+            ],
+            "properties": {
+              "t": {
+                "$ref": "#/$defs/seconds"
+              },
+              "end": {
+                "$ref": "#/$defs/seconds"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "hotcue",
+                      "main",
+                      "loop",
+                      "jump",
+                      "intro",
+                      "outro",
+                      "marker"
+                    ]
+                  },
+                  {
+                    "$ref": "#/$defs/customName"
+                  }
+                ]
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "label": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

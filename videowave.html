@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waveforms</title>
+<style>
+/* VIDEO's waveform layer: only the waveforms and playheads of the decks you hear, scrolling, on a transparent page
+   (the layers below show through). ?scale=0.2…1: the share of the height they fill. The app sends the decks'
+   positions (window.__waves) about 30 times a second. */
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+</style>
+</head>
+<body>
+<canvas id="cv" aria-hidden="true"></canvas>
+<script>
+// (testing, ?demo: drawn on a timer, as a test window out of sight gets no animation frames)
+if (new URLSearchParams(location.search).get("demo")) window.requestAnimationFrame = f => setTimeout(f, 33);
+// (and its errors shown on the page, top left)
+if (new URLSearchParams(location.search).get("demo")) {
+  const say = m => { let e = document.getElementById("err"); if (!e) { e = document.createElement("pre"); e.id = "err"; e.style.cssText = "position:fixed;left:8px;top:8px;margin:0;color:#fff;font:12px monospace;z-index:9;white-space:pre-wrap"; document.body.appendChild(e); } e.textContent += m + "\n"; };
+  addEventListener("error", e => say("error: " + (e.message || (e.target && (e.target.src || e.target.href)) || e)), true);
+  addEventListener("unhandledrejection", e => say("rejected: " + (e.reason && (e.reason.stack || e.reason))));
+  window.__say = say;
+}
+const q = new URLSearchParams(location.search), SCALE = Math.max(0.2, Math.min(1, +(q.get("scale") || 0.85)));
+// colour: ?color=#rrggbb (one colour), ?random=1 (a new one of the twelve on every beat), else the sections' colours
+const TWELVE = ["#2531F5", "#EF8732", "#75FB4C", "#964B00", "#737F8F", "#FFFFFF", "#E93423", "#000000", "#FFFF55", "#8218F6", "#ED72B1", "#75FBFE"];
+const FIXED = /^#[0-9a-fA-F]{6}$/.test(q.get("color") || "") ? q.get("color") : null, RANDOM = q.get("random") === "1";
+const EVERY = [1, 4, 8, 16, 32, -1, -2].includes(+q.get("every")) ? +q.get("every") : 1;   // (random: every beat, every N beats on the bar's 1, -1 every phrase, -2 every song)
+// how often each is dealt: brown 6×, violet 3× less often than the others, as everywhere in the app (weights tuned by
+// simulation for this dealer: never the same colour twice in a row)
+const W_RAND = { "#964B00": 0.15, "#8218F6": 0.30 };
+const drawColour = from => { const w = from.map(c => W_RAND[c] ?? 1); let r = Math.random() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < from.length; i++) { r -= w[i]; if (r < 0) return from[i]; } return from[from.length - 1]; };
+let beatColour = drawColour(TWELVE), lastBeat = null;
+// ?kind=info: the songs heard, title over artist, centred in the lower part; ?kind=spin: their records turning (as the
+// decks' platters: a black disc, a tick turning with it, the twelve-colour label at half size turning the other way),
+// large and centred side by side; `scale`: their size. Default (waves): the waveforms
+const KIND = q.get("kind") || "waves", RPM_SECS = 60 / (100 / 3);
+// (info: ?align=left|center|right; ?lanes=<the waveform layer's height>: each song's title at the foot of its deck's
+// lane there, else stacked in the lower part of the picture)
+// (waves: ?stems=1 each deck's four stems side by side, vocals, other, bass, drums, in place of the one waveform (a
+// stem the mix has turned down faint; a song without stems: its one waveform)
+const STEMS = q.get("stems") === "1", STEM_KEYS = ["vocals", "other", "bass", "drums"], STEM_GROUP = [0, 2, 2, 1];
+// (waves: ?vertical=1 side by side, deck 1 on the left and deck 2 on the right, what's coming below and scrolling up
+// to a playhead across the middle; `scale` then their width. info: ?cols=1 each title at the foot of its deck's column)
+const VERTICAL = q.get("vertical") === "1", COLS = q.get("cols") === "1";
+// (waves: ?auto=1 "AUTO info": AUTO-MODE's or MASHUP's notes on the waveforms, as their pages draw them: what comes in
+// and goes out and how, key changes, jumps back. Those pages keep them in localStorage, "djay.autoNotes" {at, decks:
+// {uuid: [{t (the song's seconds), kind, txt, done?}]}}; none fresher than 3 s (the page closed): none shown)
+const AUTO = q.get("auto") === "1";
+let NOTES = null;
+const readNotes = () => { try { NOTES = JSON.parse(localStorage.getItem("djay.autoNotes") || "null"); } catch (_) { NOTES = null; }
+  if (q.get("notes")) try { NOTES = { at: Date.now(), decks: JSON.parse(q.get("notes")) }; } catch (_) {} };   // (?notes=<json {uuid: notes}>: a test)
+if (AUTO) { readNotes(); setInterval(readNotes, 500); addEventListener("storage", e => { if (e.key === "djay.autoNotes") readNotes(); }); }
+const notesOf = d => (AUTO && NOTES && NOTES.decks && Date.now() - NOTES.at < 3000 && NOTES.decks[d.uuid]) || [];
+// a note's colours: comes in, goes out, a key change, a jump (and where it lands)
+const NOTE_C = { in: ["#75FB4C", "#000000"], out: ["#FFFFFF", "#000000"], key: ["#8218F6", "#FFFFFF"], jump: ["#FFFF55", "#000000"], land: ["#FFFF55", "#000000"] };
+// one deck's notes: a line where each happens across its waveform, and a tag (comes in: after the line; goes out:
+// before it), tags close together stacked. Horizontal: `x0..x0+w` × `y0..y0+lane`, time across; vertical: a column,
+// time down
+function drawNotes(ctx, d, dt, { vertical, x0, y0, w, lane, mid, pps, size }) {
+  const ns = notesOf(d); if (!ns.length) return;
+  const t = d.t + Math.min(0.2, dt) * (d.rate || 1), fs = Math.round(Math.max(11, Math.min(22, size))), ph = fs + 8;
+  ctx.font = `700 ${fs}px "Helvetica Neue", Helvetica, Arial, sans-serif`; ctx.textBaseline = "middle";
+  let last = -1e9, row = 0;
+  for (const n of [...ns].sort((a, b) => a.t - b.t)) {
+    const p = mid + (n.t - t) * pps, span = vertical ? lane : w; if (p < -400 || p > (vertical ? innerHeight : w) + 400) continue;
+    const [bg, ink] = NOTE_C[n.kind] || NOTE_C.out, tw = ctx.measureText(n.txt).width + 12;
+    row = Math.abs(p - last) < (vertical ? ph : tw * 0.6) ? row + 1 : 0; last = p;
+    ctx.globalAlpha = n.done ? 0.45 : 0.95; ctx.fillStyle = bg;
+    if (vertical) {
+      if (n.kind === "land") for (let x = x0; x < x0 + span; x += 10) ctx.fillRect(x, Math.round(p) - 1, 6, 2); else ctx.fillRect(x0, Math.round(p) - 1, span, 2);
+      const ty = n.kind === "in" || n.kind === "land" ? p + 3 + row * (ph + 2) : p - 3 - ph - row * (ph + 2);
+      ctx.beginPath(); ctx.roundRect(x0 + 4, ty, tw, ph, 4); ctx.fill();
+      ctx.fillStyle = ink; ctx.textAlign = "left"; ctx.fillText(n.txt, x0 + 10, ty + ph / 2 + 1);
+    } else {
+      if (n.kind === "land") for (let y = y0; y < y0 + lane; y += 10) ctx.fillRect(Math.round(p) - 1, y, 2, 6); else ctx.fillRect(Math.round(p) - 1, y0, 2, lane);
+      const after = n.kind !== "out", tx = after ? p + 3 : p - 3 - tw, ty = y0 + 4 + row * (ph + 3);
+      ctx.beginPath(); ctx.roundRect(tx, ty, tw, ph, 4); ctx.fill();
+      ctx.fillStyle = ink; ctx.textAlign = "left"; ctx.fillText(n.txt, tx + 6, ty + ph / 2 + 1);
+    }
+  }
+  ctx.globalAlpha = 1; ctx.textBaseline = "alphabetic";
+}
+// (waves: ?foot=<the track info layer's scale> leaves room under each lane for its titles; info, with ?lanes, sets them
+// there: both from footOf, so they agree. Without, a small gap between the decks' lanes)
+const FOOT = +q.get("foot") || 0;
+const footOf = (h, lane, scale) => {
+  const big = Math.round(Math.min(h * 0.055, lane * 0.2) * (scale / 0.85)), small = Math.round(big * 0.6);
+  return { big, small, room: big * 0.9 + small * 1.35 + small * 0.5 + 6 };   // (cap height, the artist line, its descenders, a margin)
+};
+const ALIGN = ["left", "center", "right"].includes(q.get("align")) ? q.get("align") : "center", LANES = +q.get("lanes") || 0;
+function drawInfo(ctx, w, h, live) {
+  const rows = live.map(d => TRACKS.get(d.uuid).info);
+  const n = rows.length, H = h * LANES, top = (h - H) / 2, lane = LANES ? H / n : 0;
+  const { big, small } = footOf(h, LANES ? lane : Infinity, SCALE), gap = big * 0.5;
+  const x0 = ALIGN === "left" ? w * 0.04 : ALIGN === "right" ? w * 0.96 : w / 2;
+  ctx.textAlign = ALIGN; ctx.textBaseline = "alphabetic";
+  ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = big * 0.25;
+  rows.forEach((I, k) => {
+    // columns: each at the foot of its deck's column, aligned within it
+    const nc = COLS ? Math.max(2, ...live.map(d => colOf(d) + 1)) : 1, kc = COLS ? colOf(live[k]) : 0;
+    const cw = w / nc, x = COLS ? kc * cw + (ALIGN === "left" ? cw * 0.04 : ALIGN === "right" ? cw * 0.96 : cw / 2) : x0, mw = cw * 0.92;
+    // its baseline: the foot of its lane (title over artist), or a stack in the lower part
+    const y = COLS ? h * 0.92 - small * 1.35 : LANES ? top + (k + 1) * lane - small * 0.5 - 4 - small * 1.35 : h * 0.86 - (n - 1 - k) * (big + small + gap);
+    ctx.fillStyle = "#FFFFFF"; ctx.font = `700 ${big}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+    ctx.fillText(I.title || "", x, y, mw);
+    ctx.font = `400 ${small}px "Helvetica Neue", Helvetica, Arial, sans-serif`; ctx.globalAlpha = 0.85;
+    ctx.fillText(I.artist || "", x, y + small * 1.35, mw); ctx.globalAlpha = 1;
+  });
+  ctx.shadowBlur = 0;
+}
+function drawSpin(ctx, w, h, live, dt) {
+  const n = live.length, size = Math.min(h * 0.75 * (SCALE / 0.85), (w * 0.9) / n - 30), r = size / 2, gap = 30;
+  const x0 = w / 2 - (n * size + (n - 1) * gap) / 2 + r, cy = h / 2;
+  live.forEach((d, i) => {
+    const cx = x0 + i * (size + gap), t = d.t + Math.min(0.2, dt) * (d.rate || 1), a = (t / RPM_SECS) * 2 * Math.PI;
+    ctx.fillStyle = "#000000"; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.fill();
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(a);   // the tick, from the rim to the label
+    ctx.fillStyle = "#FFFFFF"; ctx.fillRect(-r * 0.028, -r, r * 0.056, r * 0.5); ctx.restore();
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-a);   // the label, the other way
+    // (black, on the black disc: dark grey, as the decks' platters)
+    TWELVE.forEach((c, k) => { ctx.fillStyle = c === "#000000" ? "#3A3A3A" : c; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r / 2, k * Math.PI / 6 - Math.PI / 2, (k + 1) * Math.PI / 6 - Math.PI / 2); ctx.closePath(); ctx.fill(); });
+    ctx.fillStyle = "#000000"; ctx.beginPath(); ctx.arc(0, 0, r * 0.036, 0, 2 * Math.PI); ctx.fill(); ctx.restore();
+  });
+}
+const SECS = [3, 6, 8, 12, 24].includes(+q.get("secs")) ? +q.get("secs") : 8;   // seconds across the screen (?secs: the layer's Length)
+const TYPES = ["Verse", "Chorus", "Bridge", "Break", "Instrumental", "Intro", "Outro"];
+const DEF = [[30, 144, 255], [255, 140, 0], [0, 160, 60], [186, 85, 211], [184, 134, 11], [106, 90, 205], [107, 142, 35]];
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const TRACKS = new Map();   // uuid → {info, peaks} (fetched once)
+let DECKS = [], at = performance.now();
+function track(u) {
+  if (TRACKS.has(u)) return TRACKS.get(u);
+  const t = { info: null, peaks: null, stems: null }; TRACKS.set(u, t);
+  if (STEMS) fetch(`/api/stems/${u}/peaks`).then(r => r.json()).then(p => {
+    if (p.stems && STEM_KEYS.every(n => p.stems[n])) t.stems = STEM_KEYS.map(n => ({ rate: p.rate, max: b64(p.stems[n].max) }));
+  }).catch(() => {});
+  fetch(`/api/autodj/track/${u}`).then(r => r.json()).then(j => { if (!j.error) t.info = j; }).catch(() => {});
+  fetch(`/api/peaks/${u}`).then(r => r.json()).then(p => { if (p.max) t.peaks = { rate: p.rate, max: b64(p.max), rms: p.rms ? b64(p.rms) : null }; }).catch(() => {});
+  return t;
+}
+window.__waves = decks => { DECKS = decks; at = performance.now(); decks.forEach(d => track(d.uuid)); };
+const envAt = (env, rate, t0, t1) => {
+  let m = 0;
+  for (let i = Math.max(0, Math.floor(t0 * rate)), e = Math.min(env.max.length - 1, Math.ceil(t1 * rate)); i <= e; i++) if (env.max[i] > m) m = env.max[i];
+  return m / 255;
+};
+// (a colour set for the type in Settings ▸ Display, "djay.sectionColors": that, over the song's own; read again now and then)
+let SEC_FIXED = {}, LIVE = null;
+// (and the theme's section colours as the app's pages have them now, "djay.liveSections": Fiber Optics' and Gradient's
+// dealt colours (over a song's own), Gradient's second colours, each section going from the one to the other)
+const readFixed = () => { try { SEC_FIXED = JSON.parse(localStorage.getItem("djay.sectionColors") || "{}") || {}; } catch (_) { SEC_FIXED = {}; }
+  try { LIVE = JSON.parse(q.get("live") || localStorage.getItem("djay.liveSections") || "null"); } catch (_) { LIVE = null; } };   // (?live=<json>: a test)
+readFixed(); setInterval(readFixed, 2000); addEventListener("storage", readFixed);
+const zf = (z, t) => Math.max(0, Math.min(1, (t - z.start) / Math.max(1e-6, z.end - z.start)));   // (how far into its section)
+const colorOf = (I, type, f = null) => {
+  if (/^#[0-9a-fA-F]{6}$/.test(SEC_FIXED[type] || "")) return SEC_FIXED[type];
+  const i = TYPES.indexOf(type), a = LIVE && LIVE.dealt && LIVE.sec && LIVE.sec[i], b = a && f != null && LIVE.sec2 && LIVE.sec2[i];
+  if (a) {
+    const A = a.split(",").map(Number);
+    if (!b) return `rgb(${A.join(",")})`;
+    const B = b.split(",").map(Number), q = Math.round(f * 48) / 48;
+    return `rgb(${A.map((v, j) => Math.round(v + (B[j] - v) * q)).join(",")})`;
+  }
+  const nm = I.colors && I.colors[type]; if (nm) return nm;
+  const c = DEF[TYPES.indexOf(type)] || [200, 200, 200]; return `rgb(${c[0]},${c[1]},${c[2]})`;
+};
+const beatTime = (I, b) => { const bs = I.beats; if (b <= 0) return bs[0] + b * (bs[1] - bs[0]); if (b >= bs.length - 1) return bs[bs.length - 1] + (b - bs.length + 1) * (bs[bs.length - 1] - bs[bs.length - 2]); const i = Math.floor(b); return bs[i] + (b - i) * (bs[i + 1] - bs[i]); };
+const beatAt = (I, t) => { const bs = I.beats; let lo = 0, hi = bs.length - 1; if (t <= bs[0]) return 0; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (bs[m] <= t) lo = m; else hi = m; } return lo + (t - bs[lo]) / Math.max(1e-6, bs[hi] - bs[lo]); };
+// a new colour on each beat of the first deck playing (never the same twice in a row)
+function tickRandom(live, dt) {
+  if (!RANDOM || !live.length) return;
+  const d0 = live[0], I0 = TRACKS.get(d0.uuid).info, beat = Math.floor(beatAt(I0, d0.t + Math.min(0.2, dt) * (d0.rate || 1)));
+  // which stretch of EVERY beats it's in, counted from the song's first downbeat (so a change lands on a bar's 1)
+  // (every phrase / song: the app's counts of phrase changes and songs heard, sent with the decks)
+  const b = EVERY === -1 ? d0.pc : EVERY === -2 ? d0.sc : EVERY === 1 ? beat : Math.floor((beat - (I0.firstDownBeatIndex || 0)) / EVERY);
+  if (b !== lastBeat) { lastBeat = b; beatColour = drawColour(TWELVE.filter(c => c !== beatColour)); }
+}
+// one deck's lane, `secs` across `w` with now in the middle: its bar lines, then its waveform (or each stem, one over
+// the other) tinted by section, what has played dimmer; `room` left empty at the foot; `ink` the bar lines' colour
+// (the waveform layer and the 3D layer's textures both draw with this); `beats`: a beat grid instead of the faint bar
+// lines, a line on every beat at that opacity, the bar's 1 bolder (0: no lines)
+function drawLane(ctx, d, dt, w, y0, lane, room, secs, ink = "#ffffff", beats = null) {
+  const T = TRACKS.get(d.uuid), I = T.info, t = d.t + Math.min(0.2, dt) * (d.rate || 1), bands = bandsOf(T, d);
+  const X0 = w / 2, pps = w / secs, band = (lane - room) / bands.length;
+  const amp = band / 2 - (bands.length > 1 ? 2 : 4), alpha = Math.max(0.25, Math.min(1, d.level ?? 1));
+  ctx.fillStyle = ink;
+  const b0 = Math.floor(beatAt(I, t - secs / 2)), b1 = Math.ceil(beatAt(I, t + secs / 2)), fd = I.firstDownBeatIndex || 0, bpb = I.beatsPerBar || 4;
+  for (let b = b0; b <= b1; b++) {
+    const one = ((b - fd) % bpb + bpb) % bpb === 0, x = Math.round(X0 + (beatTime(I, b) - t) * pps);
+    if (beats === null) { if (one) { ctx.globalAlpha = 0.35 * alpha; ctx.fillRect(x, y0 + 2, 1, lane - room - 4); } }
+    else if (beats > 0) { ctx.globalAlpha = beats * (one ? 1 : 0.6); ctx.fillRect(x, y0, one ? 2 : 1, lane); }
+  }
+  bands.forEach(({ env, gain }, j) => {
+    const mid = y0 + (j + 0.5) * band;
+    for (let px = 0; px < w; px++) {
+      const t0 = t + (px - X0) / pps; if (t0 < 0 || t0 > I.duration) continue;
+      const pk = envAt(env, env.rate, t0, t0 + 1 / pps), z = (I.sections || []).find(s => t0 >= s.start && t0 < s.end);
+      ctx.fillStyle = RANDOM ? beatColour : FIXED || (z ? colorOf(I, z.type, zf(z, t0)) : "#bbbbbb"); ctx.globalAlpha = (t0 < t ? 0.5 : 0.95) * alpha * gain;
+      ctx.fillRect(px, mid - pk * amp, 1, Math.max(1, pk * amp * 2));
+    }
+  });
+  ctx.globalAlpha = 1;
+}
+function frame() {
+  const cv = document.getElementById("cv"), dpr = devicePixelRatio || 1, w = innerWidth, h = innerHeight;
+  // (the app sends every loaded deck, "playing" the ones heard: the 3D layer shows them all, the rest only those)
+  const loaded = DECKS.filter(d => { const t = TRACKS.get(d.uuid); return t && t.info && t.peaks; }), live = loaded.filter(d => d.playing !== false), dt = (performance.now() - at) / 1000;
+  if (KIND === "3d") { tickRandom(live, dt); if (window.__frame3d) window.__frame3d(loaded, dt, live); requestAnimationFrame(frame); return; }   // (video3d.js)
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  const n = live.length; if (!n) { requestAnimationFrame(frame); return; }
+  const H = h * SCALE, top = (h - H) / 2, lane = H / n;
+  if (KIND === "info") { drawInfo(ctx, w, h, live); requestAnimationFrame(frame); return; }
+  if (KIND === "spin") { drawSpin(ctx, w, h, live, dt); requestAnimationFrame(frame); return; }
+  tickRandom(live, dt);
+  if (VERTICAL) { drawColumns(ctx, w, h, live, dt); requestAnimationFrame(frame); return; }
+  if (KIND === "circle") { drawRings(ctx, w, h, live, dt); requestAnimationFrame(frame); return; }
+  // each deck's lane, less the room for the titles under it (or a gap before the next deck's)
+  const room = FOOT ? Math.min(lane * 0.45, footOf(h, lane, FOOT).room) : lane * 0.06;
+  live.forEach((d, k) => drawLane(ctx, d, dt, w, top + k * lane, lane, room, SECS));
+  live.forEach((d, k) => drawNotes(ctx, d, dt, { vertical: false, x0: 0, y0: top + k * lane, w, lane: lane - room, mid: w / 2, pps: w / SECS, size: (lane - room) * 0.07 }));
+  ctx.globalAlpha = 1; ctx.fillStyle = "#FFFFFF"; ctx.fillRect(Math.round(w / 2), 0, 1, h);   // the playhead: a thin white line, the screen's full height
+requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+// vertical: each deck its own column (deck 1 left), time running down the screen so the waveform scrolls up to a
+// playhead across the middle; `scale` the share of its column the waveform's width takes
+// what to draw for a deck: its one waveform, or its four stems (each with how far the mix has it up: d.g, the
+// vocals / drums / other + bass groups' levels)
+const bandsOf = (T, d) => STEMS && T.stems ? T.stems.map((e, j) => ({ env: e, gain: Math.max(0.12, Math.min(1, d.g ? d.g[STEM_GROUP[j]] : 1)) }))
+  : [{ env: T.peaks, gain: 1 }];
+const colOf = d => d.deck >= 0 && d.deck < 4 ? d.deck : 0;   // (deck 10, the PHRASE EDITOR's song: the first column)
+function drawColumns(ctx, w, h, live, dt) {
+  // (split down the middle: deck 1's column on the left, deck 2's on the right, whichever is playing; four decks: four columns)
+  const n = Math.max(2, ...live.map(d => colOf(d) + 1)), col = w / n, Y0 = h / 2, pps = h / SECS;
+  live.forEach(d => { const k = colOf(d);
+    const T = TRACKS.get(d.uuid), I = T.info, t = d.t + Math.min(0.2, dt) * (d.rate || 1), bands = bandsOf(T, d), band = (col * SCALE) / bands.length;
+    const x0 = k * col, left = x0 + (col - col * SCALE) / 2, amp = band / 2 - (bands.length > 1 ? 2 : 0), alpha = Math.max(0.25, Math.min(1, d.level ?? 1));
+    ctx.globalAlpha = 0.35 * alpha; ctx.fillStyle = "#ffffff";
+    const span = h / pps / 2, b0 = Math.floor(beatAt(I, t - span)), b1 = Math.ceil(beatAt(I, t + span)), fd = I.firstDownBeatIndex || 0, bpb = I.beatsPerBar || 4;
+    for (let b = b0; b <= b1; b++) if (((b - fd) % bpb + bpb) % bpb === 0) ctx.fillRect(x0 + 2, Math.round(Y0 + (beatTime(I, b) - t) * pps), col - 4, 1);
+    bands.forEach(({ env, gain }, j) => {   // (the stems side by side within the column)
+      const mid = left + (j + 0.5) * band;
+      for (let py = 0; py < h; py++) {
+        const t0 = t + (py - Y0) / pps; if (t0 < 0 || t0 > I.duration) continue;
+        const pk = envAt(env, env.rate, t0, t0 + 1 / pps), z = (I.sections || []).find(s => t0 >= s.start && t0 < s.end);
+        ctx.fillStyle = RANDOM ? beatColour : FIXED || (z ? colorOf(I, z.type, zf(z, t0)) : "#bbbbbb"); ctx.globalAlpha = (t0 < t ? 0.5 : 0.95) * alpha * gain;
+        ctx.fillRect(mid - pk * amp, py, Math.max(1, pk * amp * 2), 1);
+      }
+    });
+  });
+  live.forEach(d => { const k = colOf(d); drawNotes(ctx, d, dt, { vertical: true, x0: k * col + (col - col * SCALE) / 2, y0: 0, w, lane: col * SCALE, mid: Y0, pps, size: col * 0.035 }); });
+  ctx.globalAlpha = 1; ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, Math.round(Y0), w, 1);   // the playhead: a thin white line across
+}
+// ?kind=circle: each deck a ring at the centre of the screen, deck 1 the outer, deck 2 inside it (four decks: four
+// rings). Time runs round the ring: now at the top (the playhead, a short white line), what's coming clockwise on the
+// right, scrolling anticlockwise up to it, what has played on the left, dimmer; past and future meet at the bottom.
+// `scale`: the outer ring's size, a share of the screen's height. Stems: four thinner rings within the deck's.
+const RING_SECS = 16;   // seconds round a ring
+// ?opp=1 (Opposites): deck 2's ring (and deck 4's) the other way round: what's coming on the left, turning clockwise up
+// to the playhead, against deck 1's
+const OPP = q.get("opp") === "1";
+function drawRings(ctx, w, h, live, dt) {
+  const n = Math.max(2, ...live.map(d => colOf(d) + 1)), cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 * SCALE;
+  const hole = R * 0.18, ring = (R - hole) / n, gap = ring * 0.08, TAU = Math.PI * 2, top = -Math.PI / 2;
+  const steps = Math.max(180, Math.min(1440, Math.round(TAU * R / 2))), da = TAU / steps, sps = RING_SECS / steps;
+  live.forEach(d => { const k = colOf(d);
+    const T = TRACKS.get(d.uuid), I = T.info, t = d.t + Math.min(0.2, dt) * (d.rate || 1), bands = bandsOf(T, d);
+    const r1 = R - k * ring, r0 = r1 - ring + gap, band = (r1 - r0) / bands.length, alpha = Math.max(0.25, Math.min(1, d.level ?? 1));
+    const dir = OPP && k % 2 ? -1 : 1;   // (+1: the future clockwise from the top; -1: anticlockwise)
+    // the bar lines: faint spokes across the deck's ring
+    ctx.globalAlpha = 0.35 * alpha; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1; ctx.beginPath();
+    const b0 = Math.floor(beatAt(I, t - RING_SECS / 2)), b1 = Math.ceil(beatAt(I, t + RING_SECS / 2)), fd = I.firstDownBeatIndex || 0, bpb = I.beatsPerBar || 4;
+    for (let b = b0; b <= b1; b++) if (((b - fd) % bpb + bpb) % bpb === 0) {
+      const a = top + dir * (beatTime(I, b) - t) / RING_SECS * TAU, c = Math.cos(a), s = Math.sin(a);
+      ctx.moveTo(cx + c * r0, cy + s * r0); ctx.lineTo(cx + c * r1, cy + s * r1);
+    }
+    ctx.stroke();
+    bands.forEach(({ env, gain }, j) => {   // (stems: vocals outermost)
+      const mid = r1 - (j + 0.5) * band, amp = band / 2 - (bands.length > 1 ? 1 : 2);
+      for (let i = 0; i < steps; i++) {
+        const dtt = (i - steps / 2) * sps, t0 = t + dtt; if (t0 < 0 || t0 > I.duration) continue;
+        const pk = envAt(env, env.rate, t0, t0 + sps), z = (I.sections || []).find(s => t0 >= s.start && t0 < s.end), e = Math.max(0.5, pk * amp);
+        const a0 = top + dir * dtt / RING_SECS * TAU - (dir < 0 ? da * 1.02 : 0), a1 = a0 + da * 1.02;   // (a hair over, so no seams between wedges)
+        ctx.fillStyle = RANDOM ? beatColour : FIXED || (z ? colorOf(I, z.type, zf(z, t0)) : "#bbbbbb"); ctx.globalAlpha = (t0 < t ? 0.5 : 0.95) * alpha * gain;
+        ctx.beginPath(); ctx.arc(cx, cy, mid + e, a0, a1); ctx.arc(cx, cy, Math.max(0, mid - e), a1, a0, true); ctx.fill();
+      }
+    });
+  });
+  // the playhead: a thin white line straight up through the rings, from the hole to the outside
+  ctx.globalAlpha = 1; ctx.fillStyle = "#FFFFFF"; ctx.fillRect(Math.round(cx), cy - R - 4, 1, R + 4 - hole + ring * 0.08);
+}
+// testing: ?demo=<uuid>[,<uuid>] feeds decks playing those songs (from 60 s); ?bg=<css colour> a backdrop to see it on
+if (q.get("bg")) document.body.style.background = q.get("bg");
+if (q.get("demo")) { const us = q.get("demo").split(","), t0 = performance.now();
+  setInterval(() => window.__waves(us.map((u, i) => { const stop = i && q.get("paused") === "1";   // (&paused=1: deck 2 stopped)
+    return { deck: i, uuid: u, t: 60 + i * 7 + (stop ? 0 : (performance.now() - t0) / 1000), rate: stop ? 0 : 1, playing: !stop, level: 1, g: i ? [1, 0, 1] : [1, 1, 1] }; })), 33); }
+// (and ?shade=1 a test of both together: the info page over this one, as the layers stack)
+if (q.get("shade") === "1") { const f = document.createElement("iframe"); f.src = location.href.replace("kind=waves", "kind=info").replace("shade=1", "lanes=" + SCALE).replace(/&bg=[^&]*/, "");
+  f.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:transparent"; document.body.appendChild(f); }
+</script>
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/addons/" } }</script>
+<script>if (KIND === "3d") { const m = document.createElement("script"); m.type = "module"; m.src = "/video3d.js"; document.body.appendChild(m); }</script>
+</body>
+</html>

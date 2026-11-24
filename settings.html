@@ -1,0 +1,1665 @@
+<title>Settings</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+/* same tokens as the track viewer (viz_template.html), the Auto-DJ (autodj.html) and two-deck mode (twodeck.html) */
+:root {
+  --bg: #f4f6f9; --panel: #ffffff; --ink: #12161d; --ink-2: #4a5261; --muted: #6b7382; --line: #dfe3ea; --grid: #e9ecf1;
+  --wave-free: #1a9e97; --wave-free-soft: rgba(32, 178, 170, 0.32); --select: rgba(18, 22, 29, 0.07);
+  --loop: rgba(232, 120, 20, 0.22); --loop-edge: rgba(200, 95, 0, 0.9); --chip-ink: #0d1014;
+  --cue-1: RoyalBlue; --cue-2: DarkOrange; --cue-3: MediumSeaGreen; --cue-4: Goldenrod; --cue-5: Orchid; --cue-6: Green; --cue-7: SlateBlue; --cue-8: DarkTurquoise;
+  --seq: #2a78d6; --play: #d03b3b; --on: #1a9e5c;
+  --g-V: #d63a8a; --g-B: #1a8f88; --g-D: #b87a00;
+  --vu-g: #1fae5b; --vu-y: #e0a400; --vu-r: #e0402f; --vu-off: #e3e7ed;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif; --body: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1216; --panel: #171b21; --ink: #eceff4; --ink-2: #b8bfcb; --muted: #8d95a3; --line: #2a3039; --grid: #222831;
+    --wave-free: #48d1cc; --wave-free-soft: rgba(72, 209, 204, 0.3); --select: rgba(236, 239, 244, 0.08);
+    --loop: rgba(255, 160, 60, 0.22); --loop-edge: rgba(255, 170, 80, 0.95);
+    --cue-1: RoyalBlue; --cue-2: DarkOrange; --cue-3: MediumSeaGreen; --cue-4: Goldenrod; --cue-5: Orchid; --cue-6: Green; --cue-7: SlateBlue; --cue-8: DarkTurquoise;
+    --seq: #3987e5; --play: #e66767; --on: #2fbf75; color-scheme: dark;
+    --g-V: #ff7ab8; --g-B: #48d1cc; --g-D: #f0b429;
+    --vu-g: #2fbf75; --vu-y: #f0b429; --vu-r: #ff5a4a; --vu-off: #252b34;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1216; --panel: #171b21; --ink: #eceff4; --ink-2: #b8bfcb; --muted: #8d95a3; --line: #2a3039; --grid: #222831;
+  --wave-free: #48d1cc; --wave-free-soft: rgba(72, 209, 204, 0.3); --select: rgba(236, 239, 244, 0.08);
+  --loop: rgba(255, 160, 60, 0.22); --loop-edge: rgba(255, 170, 80, 0.95);
+  --cue-1: RoyalBlue; --cue-2: DarkOrange; --cue-3: MediumSeaGreen; --cue-4: Goldenrod; --cue-5: Orchid; --cue-6: Green; --cue-7: SlateBlue; --cue-8: DarkTurquoise;
+  --seq: #3987e5; --play: #e66767; --on: #2fbf75; color-scheme: dark;
+  --g-V: #ff7ab8; --g-B: #48d1cc; --g-D: #f0b429;
+  --vu-g: #2fbf75; --vu-y: #f0b429; --vu-r: #ff5a4a; --vu-off: #252b34;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 var(--body); }
+.wrap { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto; }
+button, select { font: 500 13px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 11px; cursor: pointer; }
+select { padding: 5px 6px; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:focus-visible, select:focus-visible, .seg input:focus-visible + label { outline: 2px solid var(--seq); outline-offset: 2px; }
+/* the system bar, as on the other pages: back on the left, the modes (and settings) on the right */
+.sysbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.sysbar h1 { margin: 0; font: 700 17px var(--display); }
+/* the mode menu (SINGLE / TWO DECK / AUTO-MODE) and the settings gear, right; the same on every page */
+.overlay .modes { display: none; }   /* (over another page: that page has the mode menu) */
+.modes { justify-self: end; display: inline-flex; align-items: center; gap: 6px; grid-column: 3; }
+.modes .modesel { width: 11.4em; height: 32px; font: 600 13px var(--body); letter-spacing: 0.02em; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; cursor: pointer; }
+.modes .gear { height: 32px; padding: 0 8px; line-height: 0; border-radius: 6px; display: inline-grid; place-items: center; }
+.modes .gear svg { width: 18px; height: 18px; display: block; }
+.modes .gear[aria-current="page"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.back { justify-self: start; }
+/* sections with their navigation on the left (a row on top when narrow) */
+.layout { width: min(940px, 100%); margin: 0 auto; display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px; align-items: start; }
+.layout > * { min-width: 0; }
+.toc { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
+.toc .grp { font: 600 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 10px 0 2px 8px; }
+.toc .grp:first-child { margin-top: 0; }
+.toc a { color: var(--ink-2); text-decoration: none; padding: 5px 8px; border-radius: 6px; font-size: 13.5px; border-left: 2px solid transparent; }
+.toc a:hover { background: var(--panel); color: var(--ink); }
+.toc a[aria-current="true"] { color: var(--ink); background: var(--panel); border-left-color: var(--seq); font-weight: 600; }
+.toc a:focus-visible { outline: 2px solid var(--seq); outline-offset: 1px; }
+.body { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+section { scroll-margin-top: 8px; }
+@media (max-width: 760px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .toc { flex-direction: row; overflow-x: auto; gap: 4px; background: var(--bg); z-index: 2; padding: 4px 0; }
+  .toc .grp { display: none; }
+  .toc a { white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }
+  .toc a[aria-current="true"] { border-bottom-color: var(--seq); }
+}
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+section h2 { margin: 0; font: 700 15px var(--display); }
+section h2 small { font: 500 11px var(--mono); letter-spacing: 0.06em; color: var(--muted); margin-left: 8px; text-transform: uppercase; }
+.row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 6px 16px; align-items: center; }
+.row > label, .row > .lab { font-weight: 600; }
+.row .help { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+.row select { width: 100%; max-width: 420px; }
+.seg { display: inline-flex; }
+.looks { display: flex; flex-direction: column; gap: 6px; max-width: 560px; }
+.looks .lk { display: flex; align-items: center; gap: 8px; }
+.looks .sw { display: inline-flex; flex: none; border: 1px solid var(--line); }
+.looks .sw i { width: 14px; height: 22px; display: block; }
+.looks .nm { flex: 1; min-width: 0; font: 500 13px var(--body); color: var(--ink); background: transparent; border: 1px solid transparent; padding: 4px 6px; }
+.looks .nm:hover, .looks .nm:focus { border-color: var(--line); background: var(--bg); }
+.looks .def { font: 600 10.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--seq); padding: 0 6px; }
+.looks .none { color: var(--muted); font-size: 13px; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { font: 500 13px var(--mono); background: var(--panel); border: 1px solid var(--line); padding: 6px 12px; cursor: pointer; margin-left: -1px; }
+.seg label:first-of-type { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg label:last-of-type { border-radius: 0 6px 6px 0; }
+.seg input:checked + label { background: var(--ink); color: var(--panel); border-color: var(--ink); position: relative; }
+@media (max-width: 560px) { .row { grid-template-columns: minmax(0, 1fr); } .row .help { grid-column: 1; } .sysbar h1 { display: none; } }
+/* AUTO-MODE & MASHUP: the mix settings (shared), with what each means in MASHUP */
+section.mix .intro { margin: -4px 0 0; color: var(--ink-2); font-size: 13px; }
+section.mix .sub { margin: 6px 0 -2px; font: 600 11px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.row .ctl { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lib-paths { flex-direction: column; align-items: flex-start !important; gap: 6px !important; }
+#ol-pick { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 8px; max-width: 100%; }
+#ol-pick[hidden], #ol-xpick[hidden] { display: none; }
+#ol-xpick { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 8px; max-width: 100%; }
+#ol-xpick .ol-pls { display: flex; flex-direction: column; gap: 2px; max-height: 16em; overflow: auto; }
+#ol-pick .ol-pls { display: flex; flex-direction: column; gap: 2px; max-height: 14em; overflow: auto; }
+.row.future > .lab, .row.future .ctl > :not(.tag) { opacity: 0.5; }
+.row.future input { cursor: not-allowed; }
+.tag { font: 600 10.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; }
+.help ul { margin: 4px 0 6px; padding-left: 18px; }
+.help li { margin: 1px 0; }
+.lib-paths .path, .lib-status .path { font: 12px var(--mono); color: var(--muted); word-break: break-all; }
+.lib-status { display: block !important; }
+.row[hidden] { display: none; }
+.lib-status .ok { color: var(--on); } .lib-status .bad { color: var(--play); }
+.secc { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 6px 14px; }
+.secc .sc { display: flex; align-items: center; gap: 8px; }
+.secc .sc span { flex: 1 1 auto; min-width: 0; }
+.secc input[type=color] { width: 34px; height: 24px; padding: 0; border: 1px solid var(--line); background: none; }
+.secc .sc.auto input[type=color] { opacity: 0.45; }
+.secc button { font-size: 11px; padding: 2px 6px; }
+.secc.fills { grid-template-columns: 1fr; }
+.secc .dot { flex: none; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); }
+.secc select { min-width: 0; width: 220px; }
+.secc.fills .sc .dot + select { flex: none; }
+.secc .sw { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.secc .sw button { width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 3px; }
+.secc .sw button[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.secc .sw button.now { outline: 2px dashed var(--ink); outline-offset: 1px; }   /* (Auto: the colour it has now) */
+.secc.fills .sc span:first-child { flex: 0 0 96px; }
+.hlsw { flex: none; width: 18px; height: 18px; border-radius: 4px; background: var(--seq); border: 1px solid var(--line); }
+.row .ctl input[type=range] { flex: 1 1 auto; min-width: 120px; max-width: 320px; accent-color: var(--ink); }
+.row .ctl output { font: 500 13px var(--mono); min-width: 7.5em; }
+.row .ctl input.secs { width: 5.5em; font: 500 13px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; }
+.row .ctl .unit { color: var(--muted); font-size: 13px; }
+.row .lab .unit { color: var(--muted); font-weight: 400; font-size: 12.5px; }
+.row .help .m { display: block; margin-top: 2px; color: var(--ink-2); }
+.row .help .m b { font: 600 10.5px var(--mono); letter-spacing: 0.06em; color: var(--g-V); }
+.tag { font: 600 10px var(--mono); letter-spacing: 0.06em; padding: 1px 6px; border-radius: 4px; background: var(--g-V); color: #fff; margin-left: 6px; vertical-align: 1px; }
+.dual { position: relative; height: 22px; flex: 1 1 auto; min-width: 120px; max-width: 320px; }
+.dual input { position: absolute; inset: 0; margin: 0; width: 100%; pointer-events: none; background: none; -webkit-appearance: none; appearance: none; }
+.dual input::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); margin-top: -6px; border: 2px solid var(--bg); }
+.dual input::-webkit-slider-runnable-track { height: 4px; background: var(--grid); border-radius: 2px; }
+.dual input + input::-webkit-slider-runnable-track { background: transparent; }
+.fig { margin: 0; }
+/* the diagram with the three settings it draws, set apart on a tint */
+.figgroup { display: flex; flex-direction: column; gap: 12px; background: var(--select); border-radius: 8px; padding: 12px 14px; margin: 0 -6px; }
+.fig svg { display: block; width: 100%; max-width: 560px; height: auto; overflow: visible; }
+.fig figcaption { color: var(--muted); font-size: 12.5px; margin-top: 4px; line-height: 1.4; }
+.fig figcaption b { color: var(--ink-2); font-weight: 600; font-family: var(--mono); }
+.fig .warn { color: var(--play); }
+.go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.go small { color: var(--muted); font-size: 12.5px; }
+button.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.presets { flex-wrap: wrap; gap: 6px; }
+.presets .pre { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.presets .pre.on { background: var(--ink); border-color: var(--ink); }
+.presets .pre.on button { color: var(--panel); }
+.presets .pre button { border: 0; background: none; border-radius: 6px; padding: 5px 9px; }
+.presets .pre .del { padding: 5px 7px 5px 2px; color: var(--muted); font-size: 12px; }
+.presets .pre .del.sure { color: #d33; font-weight: 600; }
+.presets input[type="text"] { font: 13px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; width: 16ch; }
+button:disabled { opacity: 0.4; cursor: default; }
+section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
+/* Controller mapping: the controls by section, the one picked opened to change it */
+.map-intro { margin: -4px 0 0; color: var(--ink-2); font-size: 13px; }
+.map-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.map-bar input[type=search] { flex: 1 1 180px; min-width: 0; max-width: 300px; font: 13px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.map-bar label { font-size: 13px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px; }
+.map-bar .sp { flex: 1 1 0; }
+.map-devs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.map-devs button { display: inline-flex; align-items: center; gap: 7px; font: 600 13px var(--body); padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+.map-devs button[aria-checked="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.map-devs .cd { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+.map-devs .cd.on { background: #2e9d4f; }
+.map-devs small { font-weight: 400; opacity: 0.75; }
+.pc { margin: 10px 0 4px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.pc-help { margin: 0 0 10px; font-size: 13px; color: var(--ink-2); }
+.pc-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; margin-bottom: 10px; }
+.pc-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--ink); background: var(--bg); }
+.pc-row[aria-checked="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.pc-row .sw { width: 22px; height: 22px; border-radius: 4px; flex: none; }
+.pc-row .nm { flex: 1 1 auto; }
+.pc-row button { font: 12px var(--mono); width: 24px; height: 24px; padding: 0; }
+.pc-row output { font: 13px var(--mono); min-width: 2ch; text-align: center; }
+.pc-row .ch { font-size: 11px; color: var(--ink-2); }
+.pc-bar button[aria-pressed="true"], .pc-bar button.on { background: var(--ink); color: var(--bg); }
+.pc-lab { font-size: 13px; color: var(--ink-2); }
+.pc-pal { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 10px; }
+.pc-pal .dk { display: grid; grid-template-columns: repeat(4, 44px); gap: 5px; }
+.pc-pal .dk b { grid-column: 1 / -1; font-size: 12px; color: var(--ink-2); font-weight: 600; }
+.pc-pal button { height: 34px; font: 13px var(--mono); padding: 0; }
+#map-learn[aria-pressed="true"] { background: var(--seq); color: #fff; border-color: var(--seq); }
+.map-mon { font: 12.5px var(--mono); color: var(--muted); background: var(--bg); border-radius: 6px; padding: 7px 10px; min-height: 1.4em; overflow-wrap: anywhere; }
+.map-mon b { color: var(--ink); font-weight: 600; }
+.map-mon button { font-size: 12px; padding: 3px 9px; margin-left: 8px; }
+.map-mon.learn { color: var(--seq); }
+.map-list { display: flex; flex-direction: column; }
+.map-list .msec { font: 600 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 4px; }
+.map-list .msec:first-child { margin-top: 0; }
+.mrow { display: grid; grid-template-columns: minmax(0, 18em) minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 4px 8px; border-radius: 6px; cursor: pointer; transition: background 0.4s; }
+.mrow:hover { background: var(--select); }
+.mrow.sel { background: var(--select); box-shadow: inset 2px 0 0 var(--seq); }
+.mrow.hit { background: color-mix(in srgb, var(--seq) 22%, transparent); transition: none; }
+.mrow .mn { font-weight: 600; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrow .mn small { font: 11px var(--mono); color: var(--muted); font-weight: 400; margin-left: 6px; }
+.mrow .md { font-size: 13px; color: var(--ink-2); min-width: 0; }
+.mrow .md .sh { color: var(--muted); }
+.mrow .mt { font: 600 10px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--seq); }
+.mrow.fixed { cursor: default; }
+.mrow.fixed .md { color: var(--muted); font-style: italic; }
+.mrow.fixed .mt { color: var(--muted); }
+.medit { display: grid; grid-template-columns: 7em minmax(0, 1fr); align-items: center; gap: 8px 12px; margin: 2px 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.medit > span { font-size: 12.5px; color: var(--muted); }
+.medit select { width: 100%; max-width: 360px; }
+.map-imp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.map-imp[hidden] { display: none; }
+.map-imp .lab { font-weight: 600; }
+.map-imp select { max-width: 360px; }
+.map-imp-note { flex-basis: 100%; color: var(--muted); }
+.map-imp-note:empty { display: none; }
+.medit input[type="text"] { width: 100%; max-width: 360px; font: 13px var(--body); padding: 4px 6px; }
+.mlight { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; }
+.mlight input[type="number"] { width: 4.5em; }
+.medit .seg label { padding: 4px 10px; font-size: 12px; }
+.medit .mwhere { color: var(--muted); font-size: 12px; margin-top: -4px; }
+.map-more[hidden] { display: none; }
+#map-open .chev { display: inline-block; transition: transform 0.12s; margin-left: 4px; }
+#map-open[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.medit .acts { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+.medit .acts small { color: var(--muted); font-size: 12px; }
+@media (max-width: 560px) { .mrow { grid-template-columns: minmax(0, 1fr) auto; } .mrow .md { grid-column: 1 / -1; grid-row: 2; } .medit { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+<div class="wrap">
+  <nav class="sysbar" aria-label="App settings">
+    <button type="button" class="back" id="back">← Back</button>
+    <h1>Settings</h1>
+    <div class="modes">
+      <select id="mode-pick" class="modesel" aria-label="Mode" title="Mode"><option value="single">PHRASE EDITOR</option><option value="two">TWO DECK</option><option value="four">FOUR DECK</option><option value="auto">AUTO-MODE</option><option value="mashup">MASHUP</option><option value="video">VIDEO</option><option value="" selected hidden>Mode…</option></select>
+      <button type="button" class="gear" aria-current="page" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3L5.5 5.5"/><circle cx="12" cy="12" r="6.6"/></svg></button>
+    </div>
+  </nav>
+  <div class="layout">
+  <nav class="toc" aria-label="Settings sections">
+    <div class="grp">Audio</div><a href="#sound">Sound</a><a href="#stems">Stems</a>
+    <div class="grp">Decks</div><a href="#decks">Two &amp; four deck</a><a href="#play">Play / pause</a><a href="#controllers">Controllers</a><a href="#mapping">Controller mapping</a>
+    <div class="grp">Mixing</div><a href="#auto">AUTO-MODE &amp; MASHUP</a>
+    <div class="grp">Look</div><a href="#display">Display &amp; themes</a>
+    <div class="grp">Library</div><a href="#library">Library</a>
+    <div class="grp">Data</div><a href="#metadata">Meta-data</a>
+  </nav>
+  <div class="body">
+    <section id="sound" aria-labelledby="h-out">
+      <h2 id="h-out">Sound</h2>
+      <div class="row">
+        <span class="lab" id="l-gain">Auto gain</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-gain">
+          <input type="radio" name="gain" id="ag1" value="1"><label for="ag1">On</label>
+          <input type="radio" name="gain" id="ag0" value="0"><label for="ag0">Off</label>
+        </div>
+        <div class="help">Every song is trimmed to the same loudness (measured when it loads), in every mode; a limiter catches the peaks. Off: each song plays at its own level.</div>
+      </div>
+      <div class="row">
+        <label for="out-main">Main</label>
+        <select id="out-main"></select>
+        <div class="help">Where the mix plays, in every mode.</div>
+      </div>
+      <div class="row">
+        <label for="out-cue">Headphones</label>
+        <select id="out-cue"></select>
+        <div class="help" id="out-note"></div>
+      </div>
+    </section>
+    <section id="stems" aria-labelledby="h-stems">
+      <h2 id="h-stems">Stems</h2>
+      <div class="row">
+        <span class="lab" id="l-groups">Stems shown</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-groups">
+          <input type="radio" name="groups" id="sg3" value="3"><label for="sg3">3 stems</label>
+          <input type="radio" name="groups" id="sg4" value="4"><label for="sg4">4 stems</label>
+        </div>
+        <div class="help">3 stems: Vocals, Drums, Instrumental (bass and other together). 4 stems: Vocals, Drums, Bass, Other. In every mode: the stem waveforms, the stem buttons and the stem sliders. (AUTO-MODE and MASHUP fade bass and other together either way; in 4 stems you can still turn either one off by hand.) A mode that's open takes it the next time it opens.</div>
+      </div>
+      <div class="row">
+        <span class="lab" id="l-q">Separation quality</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-q">
+          <input type="radio" name="sq" id="sq-fast" value="fast"><label for="sq-fast">Fast</label>
+          <input type="radio" name="sq" id="sq-high" value="high"><label for="sq-high">High</label>
+          <input type="radio" name="sq" id="sq-best" value="best"><label for="sq-best">Best</label>
+        </div>
+        <div class="help" id="sq-help"></div>
+      </div>
+      <div class="row">
+        <label class="lab" for="up-pl">Separate again</label>
+        <div class="go"><select id="up-pl" aria-label="Playlist to separate again"></select><button type="button" id="up-go">Separate again at this quality</button></div>
+        <div class="help" id="up-note">Songs in that playlist (or folder) whose stems were made at a lower quality, or before vocals stopped leaking into OTHER (every song separated until now), are separated again; their stems stay as they are until the new ones are ready. Songs without stems yet are separated by the usual queue.</div>
+      </div>
+    </section>
+    <section id="decks" aria-labelledby="h-two">
+      <h2 id="h-two">Two &amp; four deck</h2>
+      <div class="row">
+        <span class="lab" id="l-range">Tempo slider range</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-range">
+          <input type="radio" name="range" id="r4" value="4"><label for="r4">±4%</label>
+          <input type="radio" name="range" id="r6" value="6"><label for="r6">±6%</label>
+          <input type="radio" name="range" id="r8" value="8"><label for="r8">±8%</label>
+          <input type="radio" name="range" id="r10" value="10"><label for="r10">±10%</label>
+          <input type="radio" name="range" id="r16" value="16"><label for="r16">±16%</label>
+          <input type="radio" name="range" id="r25" value="25"><label for="r25">±25%</label>
+          <input type="radio" name="range" id="r50" value="50"><label for="r50">±50%</label>
+        </div>
+        <div class="help">How far each deck's tempo slider goes. A narrower range gives finer control. You can also right-click a tempo slider in TWO / FOUR DECK.</div>
+      </div>
+      <div class="row">
+        <span class="lab" id="l-stopload">Deck must be stopped to load a song</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-stopload">
+          <input type="radio" name="stopload" id="sl1" value="1"><label for="sl1">On</label>
+          <input type="radio" name="stopload" id="sl0" value="0"><label for="sl0">Off</label>
+        </div>
+        <div class="help">On: a song can't be loaded onto a playing deck (pause it first), so a stray drop or LOAD can't cut what's playing. Off: loading onto a playing deck stops it and loads the new song.</div>
+      </div>
+      <div class="row">
+        <span class="lab" id="l-bars">Bar sync</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-bars">
+          <input type="radio" name="bars" id="bs1" value="1"><label for="bs1">On</label>
+          <input type="radio" name="bars" id="bs0" value="0"><label for="bs0">Off</label>
+        </div>
+        <div class="help">When a deck starts or turns SYNC on, it lands on the same beat of the bar as the deck it follows (its 1 on the other's 1), moving at most 2 beats. Off: the nearest beat, whichever beat of the bar that is. Also the <b>BAR</b> / <b>BEAT</b> button next to beat lock in TWO and FOUR DECK.</div>
+      </div>
+      <div class="row">
+        <label class="lab" for="scr-soft">Scratch feel</label>
+        <div class="ctl"><input type="range" id="scr-soft" min="0" max="10" step="1"><output id="scr-soft-v"></output></div>
+        <div class="help">Dragging a scrolling waveform scratches the record: you hear it move with your hand. Tight: it follows your hand at once. Loose: like a heavier platter, it eases into motion and to a stop (it still stops where your hand stops).</div>
+      </div>
+      <div class="row">
+        <label class="lab" for="scr-speed">Scratch speed</label>
+        <div class="ctl"><input type="range" id="scr-speed" min="25" max="100" step="5"><output id="scr-speed-v"></output></div>
+        <div class="help">How far the record (and the waveform) moves for the same drag: 100% moves it as far as your hand; lower is slower, so a drag plays less of the song.</div>
+      </div>
+      <div class="row">
+        <label class="lab" for="xf-curve">Crossfader curve</label>
+        <div class="ctl"><input type="range" id="xf-curve" min="0" max="10" step="1"><output id="xf-curve-v"></output></div>
+        <div class="help">TWO DECK and FOUR DECK's crossfader. Both sides are full with the fader in the middle. Smooth: each side fades gradually from the middle to the far end. Sharper: each side stays full for longer and cuts closer to the far end; at the sharpest it's full until the very end and then cuts, for scratching. (With a controller that has its own mixer, as the Rane ONE, its crossfader and curve knob do this instead.)</div>
+      </div>
+      <div class="row">
+        <label class="lab" for="xf-scratch">Scratch deck crossfader</label>
+        <div class="ctl"><input type="range" id="xf-scratch" min="0" max="10" step="1"><output id="xf-scratch-v"></output></div>
+        <div class="help">The same, for AUTO-MODE's scratch deck played from the Kontrol S3: its crossfader cuts the scratch deck in and out. The sharpest by default: full until the very end of the fader's travel, then off, so cuts and transforms are clean. (On the Rane ONE the scratch deck plays on its controller deck's channel, so the Rane's own crossfader and curve knob do this, and its CUE puts it in the headphones.)</div>
+      </div>
+      <div class="row">
+        <label class="lab" for="xf-s3">Kontrol S3 crossfader</label>
+        <div class="ctl"><input type="range" id="xf-s3" min="0" max="10" step="1"><output id="xf-s3-v"></output></div>
+        <div class="help">The Traktor Kontrol S3's crossfader in TWO DECK and FOUR DECK (in place of the curve above while the S3 is connected). The sharpest by default, for scratching. AUTO-MODE's scratch deck uses the setting above.</div>
+      </div>
+    </section>
+    <section id="play" aria-labelledby="h-play">
+      <h2 id="h-play">Play / pause</h2>
+      <div class="row">
+        <label class="lab" for="vin-start">Start time</label>
+        <div class="ctl"><input type="number" id="vin-start" class="secs" min="0" max="5" step="0.1" inputmode="decimal"><span class="unit">seconds</span></div>
+        <div class="help">Play starts the record as a turntable does: from a standstill up to speed over this long (its pitch rising with it). 0: at speed at once. A deck lined up with another's beat (SYNC) is still on the beat once it's up to speed.</div>
+      </div>
+      <div class="row">
+        <label class="lab" for="vin-stop">Stop time</label>
+        <div class="ctl"><input type="number" id="vin-stop" class="secs" min="0" max="5" step="0.1" inputmode="decimal"><span class="unit">seconds</span></div>
+        <div class="help">Pause stops the record as a turntable does when its motor stops: it slows to a halt over this long, its pitch falling (a vinyl stop). 0: it stops at once. In TWO / FOUR DECK.</div>
+      </div>
+    </section>
+    <section id="controllers" aria-labelledby="h-ctrl">
+      <h2 id="h-ctrl">Controllers</h2>
+      <div class="row">
+        <label class="lab" for="hw-hl">Highlight active</label>
+        <div class="ctl"><input type="checkbox" id="hw-hl"></div>
+        <div class="help">When you press a button or turn a knob on your controller (the Rane ONE, the Kontrol S3), the same control lights up on screen: a ring in the highlight colour pulses out from it, and stays while you keep moving it. In TWO / FOUR DECK, AUTO-MODE and MASHUP.</div>
+      </div>
+      <div class="row">
+        <label class="lab" for="hw-mag">Magnify active</label>
+        <div class="ctl"><input type="checkbox" id="hw-mag"></div>
+        <div class="help">The value a controller changes is shown enlarged over it while you use it, then shrinks back: moving the pitch fader magnifies the BPM, loop ×2 the loop length, a knob its setting.</div>
+      </div>
+    </section>
+    <section id="mapping" aria-labelledby="h-map">
+      <h2 id="h-map">Controller mapping <small id="map-dev"></small></h2>
+      <p class="map-intro">What each button, pad and knob on your controller does. While this section is on screen, touching a control on the controller finds it here; with <b>Learn</b> on, the controller doesn't act at the same time. Pick what it should do: it applies at once. Your changes are kept apart from the defaults, so each can be reset.
+        <b>Any other MIDI controller</b> works too: plug it in, pick it above, and touch each button, pad, knob and fader you want to use. Each one appears in the list as you touch it (Phrase DJ works out whether it's a button, a knob or fader, or an endless knob); then choose what it does. A control can be your Shift button (Other ▸ Shift), and buttons can light up if the controller lights them by MIDI.</p>
+      <div class="map-devs" id="map-devs" role="radiogroup" aria-label="Which controller" hidden></div>
+      <div class="map-bar">
+        <button type="button" id="map-learn" aria-pressed="false">Learn</button>
+        <button type="button" id="map-open" aria-expanded="false" aria-controls="map-more">Show the controls<span class="chev" aria-hidden="true">›</span></button>
+        <button type="button" id="pc-open" aria-expanded="false" aria-controls="pc">Hot cue pad colours<span class="chev" aria-hidden="true">›</span></button>
+      </div>
+      <div class="pc" id="pc" hidden>
+        <p class="pc-help">Make each hot cue's pad look like its colour on screen. While this is open, both decks' pads show your colours (pad 1 is hot cue 1 …): pick a row, then change its number with ◄ ► until the pad matches, or click a number in the Rane's colours below. Changes are kept with your mapping.</p>
+        <div class="pc-rows" id="pc-rows" role="radiogroup" aria-label="Hot cues"></div>
+        <div class="map-bar pc-bar">
+          <span class="pc-lab">The Rane's colours on the pads:</span>
+          <button type="button" data-page="0">1–16</button><button type="button" data-page="1">17–32</button><button type="button" data-page="2">33–48</button><button type="button" data-page="3">49–63</button>
+          <button type="button" id="pc-mine" aria-pressed="true">My colours</button>
+          <span class="sp"></span>
+          <button type="button" id="pc-reset">Reset colours</button>
+        </div>
+        <div class="pc-pal" id="pc-pal" hidden></div>
+      </div>
+      <div class="map-imp" id="map-imp" hidden>
+        <span class="lab">From djay Pro</span>
+        <select id="map-imp-sel" aria-label="A djay mapping to start from"></select>
+        <button type="button" id="map-imp-go">Use this mapping</button>
+        <button type="button" id="map-imp-file">Choose a file…</button>
+        <div class="map-imp-note" id="map-imp-note" role="status"></div>
+      </div>
+      <div class="map-mon" id="map-mon" role="status" aria-live="polite">Open in the Phrase DJ app to change the mapping.</div>
+      <div class="map-more" id="map-more" hidden>
+      <div class="map-bar">
+        <input type="search" id="map-q" placeholder="Find a control or what it does" aria-label="Find a control">
+        <label><input type="checkbox" id="map-changed"> Changed only</label>
+        <span class="sp"></span>
+        <button type="button" id="map-reveal" title="The file your changes are kept in">Show file</button>
+        <button type="button" id="map-reset">Reset all…</button>
+      </div>
+      <div class="map-list" id="map-list"></div>
+      </div>
+    </section>
+    <section class="mix" id="auto" aria-labelledby="h-mix">
+      <h2 id="h-mix">AUTO-MODE &amp; MASHUP</h2>
+      <p class="intro">These settings shape every automatic mix: <b>AUTO-MODE</b> (one song into the next) and <b>MASHUP</b> (acapellas over instrumentals). Where a setting works differently in MASHUP, the pink line under it says how.</p>
+      <div class="figgroup" role="group" aria-label="The transition: the diagram and the three settings that shape it">
+        <figure class="fig">
+        <svg id="auto-fig" viewBox="0 0 420 150" role="img" aria-label="How the settings shape a mix"></svg>
+        <figcaption>AUTO-MODE: <span id="auto-fig-sum"></span><br>Track 1 hands over to track 2: solid where each plays, faint where it doesn't. Two typical 96-bar songs; real moves snap to phrase lines.</figcaption>
+      </figure>
+      <div class="row">
+        <label class="lab" for="auto-play">Track play time</label>
+        <div class="ctl"><input type="range" min="0" max="100" step="1" id="auto-play"><output id="auto-play-v"></output></div>
+        <div class="help">Roughly how much of each song plays before the transition; a good phrase point nearby wins.
+          <span class="m"><b>MASHUP</b> How much of each acapella's singing plays before the next one comes in. The instrumental changes this far through each acapella too.</span></div>
+      </div>
+      <div class="row">
+        <label class="lab" for="auto-tlen">Transition length</label>
+        <div class="ctl"><input type="range" min="0" max="64" step="1" id="auto-tlen"><output id="auto-tlen-v"></output></div>
+        <div class="help">From the first move to the last of the outgoing track; 0 = an instant swap on the 1.
+          <span class="m"><b>MASHUP</b> The longest instrumental change, and the longest stretch of instrumental alone between two acapellas; 0 = every change is an instant swap.</span></div>
+      </div>
+      <div class="row">
+        <span class="lab">Blend</span>
+        <div class="ctl"><input type="range" min="0" max="100" step="5" id="auto-blend" aria-label="Blend, percent of the transition"><output id="auto-blend-v"></output></div>
+        <div class="help">How much of the transition the mix sits blended (one track's vocals over the other's music), as a share of its length: a longer transition blends longer. The phrases decide the exact bars, near this.
+          <span class="m"><b>MASHUP</b> How long an instrumental change runs between its two swaps: the new instrumental's drums over the old one's other + bass.</span></div>
+      </div>
+      <div class="row">
+        <span class="lab">Transition presets</span>
+        <div class="ctl presets" id="auto-presets" role="group" aria-label="Transition presets"></div>
+        <div class="help">A preset sets Track play time, Transition length and Blend at once; the one matching the settings now is highlighted. Save as preset keeps the three as they are now (the same name replaces it).</div>
+      </div>
+      </div>
+      <div class="row">
+        <label class="lab" for="auto-bpm">BPM range</label>
+        <div class="ctl"><input type="range" min="0" max="15" step="0.5" id="auto-bpm"><output id="auto-bpm-v"></output></div>
+        <div class="help">How far the next song's tempo may be from this one's (it glides over during the transition).
+          <span class="m"><b>MASHUP</b> How far the next acapella's tempo may be from the one singing. The set plays at the acapella's own tempo; it glides over between them.</span></div>
+      </div>
+      <div class="row">
+        <label class="lab" for="auto-stretch">Instrumental stretch<span class="tag">MASHUP</span></label>
+        <div class="ctl"><input type="range" min="2" max="15" step="0.5" id="auto-stretch"><output id="auto-stretch-v"></output></div>
+        <div class="help">How far an instrumental may be sped up or slowed down to fit the acapella's tempo (the acapella's vocals always play at their own).</div>
+      </div>
+      <div class="row">
+        <label class="lab" for="auto-key">Key range</label>
+        <div class="ctl"><input type="range" min="0" max="6" step="1" id="auto-key"><output id="auto-key-v"></output></div>
+        <div class="help">How far the Auto-DJ may change a song's key to match the one playing (tempo and grid never change). It shifts the incoming song before it's heard.
+          <span class="m"><b>MASHUP</b> How far an instrumental's music may be retuned to fit the acapella over it. Acapellas are never retuned.</span></div>
+      </div>
+      <div class="row">
+        <label class="lab" for="auto-artist">Same artist again</label>
+        <div class="ctl"><input type="range" min="0" max="6.5" step="0.5" id="auto-artist"><output id="auto-artist-v"></output></div>
+        <div class="help">How long before a song by the same artist can play again. Names match loosely: "A Tribe Called Quest" = "Tribe Called Quest", and each artist of a collaboration counts. 0: artists don't count. Never: no artist twice until every song in the playlist has played.
+          <span class="m"><b>MASHUP</b> The same, across acapellas and instrumentals: an artist's vocals and an artist's beat count alike.</span></div>
+      </div>
+      <div class="sub">AUTO-MODE</div>
+      <div class="row">
+        <label class="lab" for="auto-pl">Playlist</label>
+        <select id="auto-pl" aria-label="Auto-DJ playlist"></select>
+        <div class="help">Where the Auto-DJ picks its songs (each deck can also pick from its own playlist on the AUTO-MODE screen).</div>
+      </div>
+      <div class="row"><span></span><div class="go"><button type="button" class="primary" id="auto-start">Start AUTO-MODE</button><small id="auto-note"></small></div></div>
+      <div class="sub">MASHUP</div>
+      <div class="row">
+        <label class="lab" for="mash-inst">Instrumentals</label>
+        <select id="mash-inst" aria-label="MASHUP instrumental playlist"></select>
+        <div class="help">The beats: each song's drums and other + bass.</div>
+      </div>
+      <div class="row">
+        <label class="lab" for="mash-voc">Acapellas</label>
+        <select id="mash-voc" aria-label="MASHUP acapella playlist"></select>
+        <div class="help">The vocals: each song's vocal stem (songs with no real vocals are skipped).</div>
+      </div>
+      <div class="row"><span></span><div class="go"><button type="button" class="primary" id="mash-start">Start MASHUP</button><small id="mash-note"></small></div></div>
+      <div class="sub">Export</div>
+      <div class="row">
+        <label class="lab" for="auto-xlen">Export length</label>
+        <div class="ctl"><input type="range" min="10" max="180" step="5" id="auto-xlen"><output id="auto-xlen-v"></output></div>
+        <div class="help">An MP3 of a whole mix with the settings above, rendered faster than real time into ~/Music/Auto-DJ Mixes (320 kbps).</div>
+      </div>
+      <div class="row">
+        <span class="lab" id="l-xlist">Track list</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-xlist">
+          <input type="radio" name="xlist" id="xl1" value="1"><label for="xl1">On</label>
+          <input type="radio" name="xlist" id="xl0" value="0"><label for="xl0">Off</label>
+        </div>
+        <div class="help">A .txt beside the MP3, with each song and the time it comes in. For AUTO-MODE and MASHUP exports.</div>
+      </div>
+      <div class="row"><span></span><div class="go"><button type="button" id="auto-export">Export AUTO-MODE mix</button><button type="button" id="mash-export">Export MASHUP mix</button><small id="auto-xnote"></small></div></div>
+    </section>
+    <section id="display" aria-labelledby="h-disp">
+      <h2 id="h-disp">Display</h2>
+      <div class="row">
+        <span class="lab" id="l-pulse">Playhead pulse</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-pulse">
+          <input type="radio" name="pulse" id="pp1" value="1"><label for="pp1">On</label>
+          <input type="radio" name="pulse" id="pp0" value="0"><label for="pp0">Off</label>
+        </div>
+        <div class="help">While a song plays, the top of the red playhead (and its arrow) reaches a little higher on every beat (most on the 1 of each bar), then settles; its bottom stays where it is. It only grows taller, never wider, so you can still see exactly where it meets the grid lines. In every mode.</div>
+      </div>
+      <div class="row">
+        <span class="lab" id="l-theme">Theme</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-theme">
+          <input type="radio" name="theme" id="th-html" value="html"><label for="th-html" title="The light look, every colour an HTML colour name">HTML Colors</label>
+          <input type="radio" name="theme" id="th-all" value="all"><label for="th-all" title="The light look; any colour can be picked">All Colors</label>
+          <input type="radio" name="theme" id="th-evan" value="evan"><label for="th-evan">Evan Roth</label>
+          <input type="radio" name="theme" id="th-fills" value="fills"><label for="th-fills" title="After evan-roth.com/~/shows: every colour from the site's 12, the waveforms' too; every panel on its own colour; the dice deals new ones">Fiber Optics</label>
+          <input type="radio" name="theme" id="th-fillsplus" value="fills+"><label for="th-fillsplus" title="Fiber Optics, with each panel's controls on a second colour of their own">Fiber Optics+</label>
+          <input type="radio" name="theme" id="th-grad" value="grad"><label for="th-grad" title="Every panel and every section a gradient of two of the 12">Gradient</label>
+        </div>
+        <div class="help">The look of every mode; <b>Invert</b> (next to ♡ in every mode) turns any of them dark. <b>HTML Colors</b>: every colour (panels, highlight, waveforms, the records' labels) an HTML colour name. <b>All Colors</b>: any colour. <b>Evan Roth</b>: after <a href="https://www.evan-roth.com" target="_blank" rel="noopener">evan-roth.com</a>, white with black type and square corners, in the twelve colours of his fiber-optic pyramid. <b>Fiber Optics</b>: every panel and section dealt one of those twelve (the dice deals again); <b>+</b> gives each panel's buttons a second. <b>Gradient</b>: every panel and section a gradient of two. In every theme, <b>⌥-click</b> a panel to pick its colours.</div>
+      </div>
+      <div class="row">
+        <label class="lab" for="hl">Highlight colour</label>
+        <div class="ctl"><span class="hlsw" aria-hidden="true"></span><select id="hl"><option value="theme">The theme's own</option></select>
+          <input type="color" id="hlc" aria-label="Highlight colour (any)" hidden></div>
+        <div class="help">The colour that marks what's on or moving: the knobs' arcs, the Sync, Key sync and headphone buttons, progress bars and the keyboard focus ring. An HTML colour name; in All Colors and Gradient any colour. In every mode.</div>
+      </div>
+      <div class="row">
+        <span class="lab" id="l-secc">Section colours</span>
+        <div class="secc" id="secc" role="list" aria-labelledby="l-secc"></div>
+        <div class="help">The colour of each kind of section, in the waveforms of every mode and in VIDEO, from the colours the theme allows. A colour set here is used for every song, over the theme's colours and a song's own (from PHRASE EDITOR's picker or dice). <b>Auto</b>: as before, the theme's or the song's.</div>
+      </div>
+      <div class="row">
+        <span class="lab" id="l-looks">User themes</span>
+        <div class="looks" id="looks" role="list" aria-labelledby="l-looks"></div>
+        <div class="help">Looks saved with the <b>♡</b> button (next to Invert in every mode): the theme, inverted or not, the highlight colour, the panels' colours you picked (and in Fiber Optics and Gradient the colours dealt to the panels and sections). The newest one saved is the default the app opens with; <b>Use</b> makes another the default. Click a name to rename it. In every theme, <b>⌥-click</b> any panel to pick its colour and its buttons', then ♡ to keep it.</div>
+      </div>
+    </section>
+    <section id="library" aria-labelledby="h-lib">
+      <h2 id="h-lib">Library</h2>
+      <div class="row">
+        <span class="lab">Your songs</span>
+        <div class="ctl lib-status" id="own-status" role="status">…</div>
+        <div class="help"><b>Drag music files or folders onto any Phrase DJ window</b> to add them; the files stay where they are. Phrase DJ finds each song's beat grid, tempo and key (the ones worth a look are listed under Grids to check, in the library, to fix by hand), and keeps your playlists, hot cues and loops. Or watch a folder (below) and new music there comes in on its own. This works with or without djay Pro.</div>
+      </div>
+      <div class="row">
+        <span class="lab">Watched folders</span>
+        <div class="ctl lib-paths"><div id="watch-list"></div><div><button type="button" id="watch-add">Add a folder…</button> <button type="button" id="watch-scan" hidden>Check now</button> <span id="watch-note" class="unit" role="status"></span></div></div>
+        <div class="help">Music folders Phrase DJ keeps an eye on. New songs in them are added on their own, within a couple of minutes, as if you'd dragged them in; a song moved inside one follows its file, keeping its cues, edits and stems. A song deleted from one leaves the list, but nothing leaves while its drive is unplugged, and songs you dragged in yourself never leave on their own. The files are only read: nothing is moved, renamed or written beside them.</div>
+      </div>
+      <div class="row">
+        <span class="lab">OneLibrary drives</span>
+        <div class="ctl lib-paths"><div id="ol-list"></div><div id="ol-pick" hidden></div><div id="ol-xpick" hidden></div><div><button type="button" id="ol-export">Export playlists to a drive…</button> <button type="button" id="ol-look">Look again</button> <span id="ol-note" class="unit" role="status"></span></div></div>
+        <div class="help"><b>OneLibrary</b> is the USB format of rekordbox (also called Device Library Plus) and djay Pro (Export to USB). Plug in a drive made by either and import its playlists: songs you already have join them as they are; new songs are copied off the drive into your data folder (<span class="path">Imported</span>) with their beat grid, key, tempo and named hot cues, so they're ready to play without an estimate. An import only reads the drive. <b>Export</b> goes the other way: your playlists, their songs (copied onto the drive), grids, keys, named hot cues and waveforms, for rekordbox, CDJs and XDJs, or djay Pro on another computer. A library already on the drive is kept and added to. Format the drive as exFAT or MS-DOS (FAT32) in Disk Utility for players to read it.</div>
+      </div>
+      <div class="row">
+        <span class="lab">Serato DJ</span>
+        <div class="ctl lib-paths"><div id="sr-list"></div><div id="sr-pick" hidden></div><div><span id="sr-note" class="unit" role="status"></span></div></div>
+        <div class="help">If you use Serato DJ, import its library: its crates become playlists, in a folder named after the library, and its songs are added where they are (nothing is copied), with Serato's beat grid, key, BPM, hot cues and saved loops, so they're ready to play without an estimate. Songs you already have keep their grid and cues and just join the crates. Changed something in Serato? <b>Import again</b>: the crates are made again, and new grids and cues come across for songs whose grid or cues you haven't changed here. Serato keeps a library on each drive with music on it: each one is listed. <b>Read only:</b> nothing in Serato's library or in your song files is changed.</div>
+      </div>
+      <div class="row">
+        <span class="lab">rekordbox</span>
+        <div class="ctl lib-paths"><div id="rb-list"></div><div id="rb-pick" hidden></div><div><span id="rb-note" class="unit" role="status"></span></div></div>
+        <div class="help">If you use rekordbox (6 or 7) on this Mac, import its library: its playlists and folders, in a folder named rekordbox, and its songs where they are (nothing is copied), with rekordbox's beat grid, key, BPM, hot cues A–H and saved loops (memory cues aren't brought over), and your History. Songs you already have keep their grid and cues and just join the playlists. Changed something in rekordbox? <b>Import again</b>: the playlists are made again, and new grids and cues come across for songs whose grid or cues you haven't changed here. <b>Read only:</b> nothing in rekordbox's library or in your song files is changed; rekordbox can stay open.</div>
+      </div>
+      <div class="row" id="est-row" hidden>
+        <label for="est-all">Songs without a grid</label>
+        <div class="ctl"><button type="button" id="est-all"></button><button type="button" id="est-stop" hidden>Stop</button><span id="est-note" class="unit" role="status"></span></div>
+        <div class="help">Phrase DJ estimates a beat grid and key from the audio of songs that have none, usually in under 15 seconds a song: songs you add get one on their own; songs from djay Pro that djay hasn't analysed get one when you press this. A djay grid is never replaced. Expect to check them (on our test library about half matched djay's downbeats, and about half its key): the doubtful ones are listed under Grids to check, in the library, to fix by hand. With djay, loading a song there is more accurate, and djay's grid takes over.</div>
+      </div>
+      <div class="row">
+        <span class="lab">djay Pro <span class="unit">(optional)</span></span>
+        <div class="ctl lib-status" id="lib-status" role="status">…</div>
+        <div class="help">If you use djay Pro, Phrase DJ can also read its library: your songs and their files, playlists and folders, its beat grids (the most accurate) with your edits, song structure, hot cues and loops, BPM, key and loudness, waveforms and play history. <b>Read only:</b> Phrase DJ only reads djay Pro's files. It never changes, moves or deletes anything in djay Pro or its library.</div>
+      </div>
+      <div class="row">
+        <label for="lib-on">Use djay Pro library</label>
+        <div class="ctl"><input type="checkbox" id="lib-on"><span id="lib-on-note" class="unit" role="status"></span></div>
+      </div>
+      <div class="row djay-only" id="lib-where">
+        <span class="lab">Where</span>
+        <div class="ctl lib-paths">
+          <div><span class="path" id="lib-path"></span> <button type="button" id="lib-show">Show in Finder</button> <button type="button" id="lib-choose">Choose…</button></div>
+          <div><span class="path" id="lib-meta"></span> <button type="button" id="lib-meta-show">Show in Finder</button></div>
+        </div>
+        <div class="help">djay's library (songs, playlists, hot cues) and its analysis (beat grids, song structure, waveforms). Choose… if your djay library is somewhere other than djay's usual place.</div>
+      </div>
+      <div class="row djay-only" id="lib-resync">
+        <span class="lab">Resync</span>
+        <div class="ctl"><button type="button" id="resync">Resync with djay Pro</button><span id="resync-note" class="unit" role="status"></span></div>
+        <div class="help">Picks up what you've changed in djay Pro since: playlists, new songs, beat grids, BPM and key analysis, hot cues. The songs you have open reload their grids the next time they load.</div>
+      </div>
+      <div class="row djay-only" id="lib-writes">
+        <label for="lib-write">Write hot cues to djay Pro</label>
+        <div class="ctl"><input type="checkbox" id="lib-write"><span id="lib-write-note" class="unit" role="status"></span></div>
+        <div class="help">Off unless you turn it on, and then the only thing Phrase DJ would ever change in djay Pro: the track viewer's <b>Update djay Pro</b> writes that song's hot cues into djay's library. djay Pro must be closed; a backup of djay's library is made first. djay syncs hot cues through iCloud, and this goes around that: iCloud may later put the old cues back, and your other devices won't get the new ones.</div>
+      </div>
+      <div class="row">
+        <span class="lab">Phrase DJ's files</span>
+        <div class="ctl lib-paths"><div><span class="path" id="data-path"></span> <button type="button" id="data-show">Show in Finder</button> <button type="button" id="data-choose">Change…</button></div><div class="unit" id="data-note" role="status"></div></div>
+        <div class="help">Where Phrase DJ keeps its own files: stems (about 40 MB a song) and your section and grid fixes. You choose which songs get stems, as you need them (a song, a playlist, or your whole library only if you ask): nothing is separated in bulk on its own. Changing it restarts Phrase DJ's server for a moment (not while stems are being separated); what's in the old folder stays there: move it yourself if you want it.</div>
+      </div>
+      <div class="row">
+        <span class="lab">Setup</span>
+        <div class="ctl"><button type="button" id="lib-setup">Run setup again</button></div>
+      </div>
+    </section>
+    <section id="metadata" aria-labelledby="h-meta">
+      <h2 id="h-meta">Meta-data</h2>
+      <div class="row">
+        <span class="lab">DJSON</span>
+        <div class="ctl"><span class="unit">Version 0.1, a working draft</span></div>
+        <div class="help"><b>DJSON</b> is an open file format for what's known about a song for DJing: its beat grid, tempo, key, sections (intro, verse, drop…), musical events and cue points. Each song gets one small JSON file, and every fact in it says where it came from (your own edit, djay's analysis or Phrase DJ's) and how sure it is. It holds no audio. Anyone can use it in any software, for free: the specification is under CC BY 4.0 and the code that reads and writes it under MIT. "DJSON" is a working title, and the format may still change before version 1.0.</div>
+      </div>
+      <div class="row">
+        <span class="lab">GitHub</span>
+        <div class="ctl"><a id="djson-repo" target="_blank" rel="noopener"></a></div>
+        <div class="help">The specification, its schema, examples and the reference code, and where changes to the format are proposed and discussed in public.</div>
+      </div>
+      <div class="row">
+        <span class="lab">Where it's stored</span>
+        <div class="ctl lib-paths"><div><b>Beside each song</b>, named after its file: <code>Song.mp3</code> → <code>Song.mp3.djson</code></div>
+          <div>Otherwise: <span class="path" id="djson-path"></span> <button type="button" id="djson-show">Show in Finder</button></div><div class="unit" id="djson-note" role="status"></div></div>
+        <div class="help">Written only when you export a song (PHRASE EDITOR ▸ DJSON), in the song's own folder, so when you copy or move your music to another computer or app, its DJSON files go with it. The audio file itself is never changed. A song with no file on this Mac (streaming), or in a folder that can't be written to, gets its file in Phrase DJ's folder instead (above). When you open a song in PHRASE EDITOR that has a DJSON file with a different grid or sections, the DJSON button shows a dot: nothing changes unless you review it and accept. A DJSON file is matched to its song by a fingerprint of the audio, so one renamed apart from its song is still found. Your own grid and section fixes stay where they are (<b>META-DATA/grid-edits</b> and <b>phrasing-edits</b>) and remain what Phrase DJ uses.</div>
+      </div>
+      <div class="row">
+        <label for="djson-auto">Keep DJSON files up to date</label>
+        <div class="ctl"><input type="checkbox" id="djson-auto"><span id="djson-auto-note" class="unit" role="status"></span></div>
+        <div class="help">When you change a song's beat grid or sections, its DJSON file is written again a moment later, so a copy of your music always carries your latest fixes. Only songs you've already exported, and only files Phrase DJ wrote: a DJSON file that came from another computer or app is never changed.</div>
+      </div>
+      <div class="row">
+        <label for="djson-which">Export many songs</label>
+        <div class="ctl"><select id="djson-which"><option value="edited">Songs you've fixed</option><option value="all">Every song</option></select> <button type="button" id="djson-bulk">Export</button> <button type="button" id="djson-stop" hidden>Stop</button>
+          <div class="unit" id="djson-bulk-note" role="status" aria-live="polite"></div></div>
+        <div class="help">Writes each song's DJSON file beside it, as when you export one in PHRASE EDITOR. Each song's audio is read once for its fingerprint (about a second a song), so the whole library takes a while: it runs in the background, and you can keep playing. Running it again is quick, since only what changed is written. A song that already has a DJSON file from another computer or app is left alone and listed here. For one playlist, right-click it in a library list; for chosen songs, right-click them. "Songs you've fixed" are those with your own grid or section edits: the part no analysis can redo.</div>
+      </div>
+      <div class="row future">
+        <label for="djson-share">Share meta data</label>
+        <div class="ctl"><input type="checkbox" id="djson-share" disabled aria-describedby="djson-share-help"> <span class="tag">Future development</span></div>
+        <div class="help" id="djson-share-help">Not working yet: nothing is uploaded, and nothing leaves this Mac. The idea for later is a shared, open database where DJs pool their beat grids and sections, so a song someone has already fixed comes in fixed for you. It would be off unless you turn it on.
+          <div><b>What would be shared</b> (only songs you've analysed or fixed, and only if you turn this on):</div>
+          <ul>
+            <li>Beat grids: where the beats fall, BPM and time signature</li>
+            <li>Key</li>
+            <li>Where sections start and their types (intro, verse, chorus, drop…)</li>
+            <li>Musical events: where drums, bass and vocals come in</li>
+            <li>Whether each was set by hand or by analysis, and how confident it is</li>
+            <li>A fingerprint of the audio (a hash of its encoded data), so others with the same file can match it, plus the app's name and version</li>
+          </ul>
+          <div><b>What would never be shared:</b></div>
+          <ul>
+            <li>The audio itself</li>
+            <li>File names, folders and anything else about your Mac</li>
+            <li>Your library, playlists and play history</li>
+            <li>Hot cues and loops (personal, so they stay private)</li>
+            <li>Your section notes and colours</li>
+            <li>djay's internal song IDs, and grids that come only from djay's analysis (until djay's terms are checked)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </div>
+  </div>
+</div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine);
+const post = m => { if (NATIVE) window.webkit.messageHandlers.engine.postMessage(m); };
+try { const th = localStorage.getItem("djay.theme"); if (!window.__djayInvert && (th === "light" || th === "dark")) document.documentElement.dataset.theme = th; } catch (_) {}   // (in the app its theme script sets it)   // (a palette theme: the app's script)
+
+// opened over another page (?overlay=1: the gear in every mode): ✕ closes it and that page carries on as it was; the
+// mode menu isn't here (the page underneath has its own); Start / Export open their page in the whole window
+const OVERLAY = new URLSearchParams(location.search).get("overlay") === "1" && window.top !== window;
+const go = url => { if (OVERLAY) window.top.location.href = url; else location.href = url; };
+if (OVERLAY) {
+  document.body.classList.add("overlay");
+  $("back").textContent = "✕ Close"; $("back").setAttribute("aria-label", "Close settings");
+  $("back").onclick = () => window.top.postMessage({ djaySettings: "close" }, location.origin);   // (the page closes it, in its own time)
+  addEventListener("keydown", e => { if (e.key === "Escape" && !e.target.closest("select, input")) { e.preventDefault(); $("back").click(); } });
+} else $("back").onclick = () => { if (history.length > 1) history.back(); else location.href = "/twodeck"; };
+// the mode menu: SINGLE opens the last song viewed (or SINGLE with none), the others their page
+$("mode-pick").onchange = e => {
+  let last = ""; try { last = localStorage.getItem("djay.lastTrack") || ""; } catch (_) {}
+  go({ single: /^[0-9a-f]{32}$/.test(last) ? `/track/${last}` : "/single", two: "/twodeck", four: "/fourdeck", auto: "/autodj", mashup: "/mashup", video: "/video" }[e.target.value]);
+};
+
+
+// ---- Library: djay Pro's (read only), whether Phrase may write hot cues there, Phrase's own folder (/api/setup)
+let SETUP = null;
+const libSave = async (body, note) => {
+  note.textContent = "Saving…";
+  try {
+    const r = await fetch("/api/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    if (j.restart) { note.textContent = "Restarting Phrase DJ's server…"; await new Promise(r => setTimeout(r, 1500)); for (let i = 0; i < 40; i++) { try { await libStatus(); break; } catch (_) { await new Promise(r => setTimeout(r, 500)); } } }
+    else SETUP = j.status, libShow();
+    note.textContent = "Saved";
+  } catch (e) { note.textContent = e.message; libShow(); }
+};
+async function libStatus() { SETUP = await (await fetch("/api/setup", { cache: "no-store" })).json(); libShow(); }
+// ---- watched folders: music folders whose new songs are added on their own (the server looks every couple of minutes)
+const wesc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+let watchT = 0;
+function watchShow() {
+  const w = (SETUP && SETUP.watch) || { folders: [] }, fs = w.folders || [];
+  $("watch-list").innerHTML = fs.length ? fs.map((f, i) => `<div><span class="path">${wesc(f.path)}</span> <span class="unit">${f.exists ? `${f.songs.toLocaleString()} song${f.songs === 1 ? "" : "s"} from here` : "not connected"}</span> ` +
+    `<button type="button" data-watch-rm="${i}" aria-label="Stop watching ${wesc(f.path)}" title="Stop watching it (its songs stay)">✕</button></div>`).join("") : `<div class="unit">None yet</div>`;
+  $("watch-scan").hidden = !fs.length;
+  const when = w.last ? new Date(w.last * 1000).toLocaleTimeString([], { timeStyle: "short" }) : null;
+  if (!$("watch-note").dataset.busy) $("watch-note").textContent = w.scanning ? "Looking…" : w.error ? `Couldn't look: ${w.error}` : fs.length && when ? `Looked at ${when}` : "";
+  $("watch-list").querySelectorAll("[data-watch-rm]").forEach(b => b.onclick = () => libSave({ watchFolders: fs.filter((_, j) => j !== +b.dataset.watchRm).map(f => f.path) }, $("watch-note")));
+  clearTimeout(watchT); if (w.scanning) watchT = setTimeout(() => libStatus().catch(() => {}), 2000);   // (follows a look under way)
+}
+async function watchScan() {
+  const note = $("watch-note"); note.dataset.busy = "1"; note.textContent = "Looking…"; $("watch-scan").disabled = true;
+  let msg;
+  try {
+    const r = await fetch("/api/watch/scan", { method: "POST" }), j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    const parts = [j.added ? `${j.added} added` : "", j.moved ? `${j.moved} moved` : "", j.removed ? `${j.removed} gone` : ""].filter(Boolean);
+    msg = j.error ? `Couldn't look: ${j.error}` : parts.length ? parts.join(" · ") : "Nothing new";
+  } catch (e) { msg = e.message; }
+  await libStatus().catch(() => {});   // (the folders' song counts after it; the result stays in the note)
+  note.textContent = msg; delete note.dataset.busy; $("watch-scan").disabled = false;
+}
+$("watch-scan").onclick = watchScan;
+// OneLibrary drives: import (onelibrary.py; djay_server onelib_*)
+let OL = { drives: [], job: null, preview: null, root: null }, olT = 0;
+const olSize = b => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`;
+async function olLoad() {
+  try { const j = await (await fetch("/api/onelibrary", { cache: "no-store" })).json(); OL.drives = j.drives || []; OL.targets = j.targets || []; OL.serato = j.serato || []; OL.rekordbox = j.rekordbox || []; OL.job = j.job; } catch (_) {}
+  olShow();
+}
+function olShow() {
+  const job = OL.job || {};
+  libAppShow("serato", job); libAppShow("rekordbox", job);
+  $("ol-list").innerHTML = OL.drives.length ? OL.drives.map(d => `<div><span class="path">${wesc(d.name)}</span> <button type="button" data-ol="${wesc(d.root)}"${job.running ? " disabled" : ""}>Import…</button></div>`).join("")
+    : `<div class="unit">None connected. Plug in a USB drive or SD card exported from rekordbox or djay Pro.</div>`;
+  $("ol-list").querySelectorAll("[data-ol]").forEach(b => b.onclick = () => olPreview(b.dataset.ol));
+  $("ol-export").disabled = !!job.running;
+  const r = job.result;
+  if (job.kind === "export") {
+    $("ol-note").textContent = job.running ? `${job.phase}${job.total ? ` ${job.done} of ${job.total}` : ""}…` : job.error ? `Export stopped: ${job.error}`
+      : r ? `Exported to ${job.drive}: ${r.playlists} playlist${r.playlists === 1 ? "" : "s"}, ${r.songs} song${r.songs === 1 ? "" : "s"} (${r.copied} copied, ${r.already} already there)${r.missing ? `; ${r.missing} left out, their files not found` : ""}. Eject the drive before unplugging it.` : "";
+    clearTimeout(olT); if (job.running) olT = setTimeout(olLoad, 1000);
+    return;
+  }
+  if (job.source === "serato" || job.source === "rekordbox") { $("ol-note").textContent = ""; clearTimeout(olT); if (job.running) olT = setTimeout(olLoad, 1000); return; }
+  $("ol-note").textContent = job.running ? `${job.phase}${job.total ? ` ${job.done} of ${job.total}` : ""}…` : job.error ? `Import stopped: ${job.error}`
+    : r ? `Imported from ${job.drive}: ${r.playlists} playlist${r.playlists === 1 ? "" : "s"}, ${r.added} new song${r.added === 1 ? "" : "s"} (${r.grids} with a grid, ${r.cues} with hot cues), ${r.inLibrary} already here${r.missing ? `, ${r.missing} not on the drive` : ""}. In the library under “${wesc(job.folderName || job.drive)}”.` : "";
+  clearTimeout(olT); if (job.running) olT = setTimeout(olLoad, 1000);
+}
+async function olPreview(root) {
+  const box = $("ol-pick"); box.hidden = false; $("ol-xpick").hidden = true; box.innerHTML = `<div class="unit">Reading the drive…</div>`;
+  let p;
+  try { const r = await fetch("/api/onelibrary/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root }) }); p = await r.json(); if (!r.ok) throw new Error(p.error || r.status); }
+  catch (e) { box.innerHTML = `<div class="unit">Couldn't read it: ${wesc(e.message)}</div>`; return; }
+  OL.preview = p; OL.root = root;
+  const depth = {}, rows = p.playlists.map(pl => { depth[pl.id] = pl.parent ? (depth[pl.parent] || 0) + 1 : 0;
+    return `<label style="padding-left:${depth[pl.id] * 1.2}em"><input type="checkbox" data-pl="${pl.id}" checked> ${pl.folder ? "📁 " : ""}${wesc(pl.name)}${pl.folder ? "" : ` <span class="unit">${pl.count}</span>`}</label>`; }).join("");
+  box.innerHTML = `<div><b>${wesc(p.name)}</b> <span class="unit">from ${wesc(p.app)} · ${p.songs} song${p.songs === 1 ? "" : "s"}: ${p.inLibrary} already here, ${p.toCopy} to copy${p.toCopy ? ` (${olSize(p.copyBytes)})` : ""}${p.missing ? `, ${p.missing} missing from the drive` : ""}${p.history ? ` · ${p.history} History session${p.history === 1 ? "" : "s"}` : ""}</span></div>
+    <div class="ol-pls">${rows || `<span class="unit">No playlists: every song is imported.</span>`}</div>
+    <div>${p.driveReady ? "" : `<span class="unit">Connect your data drive first: the songs are copied there.</span> `}<button type="button" class="primary" id="ol-go"${p.driveReady ? "" : " disabled"}>Import</button> <button type="button" id="ol-cancel">Cancel</button></div>`;
+  $("ol-cancel").onclick = () => { box.hidden = true; };
+  $("ol-go").onclick = async () => {
+    const all = [...box.querySelectorAll("[data-pl]")], on = all.filter(c => c.checked).map(c => +c.dataset.pl);
+    try {
+      const r = await fetch("/api/onelibrary/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root: OL.root, playlists: all.length && on.length < all.length ? on : null }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); OL.job = j; box.hidden = true; olShow();
+    } catch (e) { $("ol-note").textContent = `Couldn't import: ${e.message}`; }
+  };
+}
+$("ol-look").onclick = olLoad;
+// Serato's and rekordbox's libraries: import in place (serato_lib.py, rekordbox_lib.py; djay_server lib_*), followed as
+// OneLibrary's import is. Each app: its row's list (sr-list / rb-list), chooser and note
+const LIBAPP = { serato: { id: "sr", label: "Serato", lists: "crates", none: "No Serato library found (in ~/Music/_Serato_ or on a connected drive)." },
+                 rekordbox: { id: "rb", label: "rekordbox", lists: "playlists", none: "No rekordbox library on this Mac." } };
+function libAppShow(app, job) {
+  const A = LIBAPP[app], libs = OL[app] || [], P = A.id;
+  $(`${P}-list`).innerHTML = libs.length ? libs.map(l => `<div><span class="path">${wesc(l.name)}</span> <span class="unit">${l.songs != null ? `${l.songs} song${l.songs === 1 ? "" : "s"}, ${l.crates} crate${l.crates === 1 ? "" : "s"}` : l.version ? `rekordbox ${wesc(l.version)}` : ""}</span> <button type="button" data-lib="${wesc(l.root)}"${job.running ? " disabled" : ""}>Import…</button></div>`).join("")
+    : `<div class="unit">${A.none}</div>`;
+  $(`${P}-list`).querySelectorAll("[data-lib]").forEach(b => b.onclick = () => libPreview(app, b.dataset.lib));
+  if (job.source !== app) return;
+  const r = job.result, word = A.lists.slice(0, -1);
+  $(`${P}-note`).textContent = job.running ? `${job.phase}${job.total ? ` ${job.done} of ${job.total}` : ""}…` : job.error ? `Import stopped: ${job.error}`
+    : r ? `Imported: ${r.playlists} ${r.playlists === 1 ? word : A.lists}, ${r.added} new song${r.added === 1 ? "" : "s"} (${r.grids} with a grid, ${r.cues} with hot cues), ${r.inLibrary} already here${r.updated ? `, ${r.updated} grid${r.updated === 1 ? "" : "s"} or cue set${r.updated === 1 ? "" : "s"} brought up to date` : ""}${r.missing ? `, ${r.missing} not found` : ""}. In the library under “${wesc(job.folderName || A.label)}”.` : "";
+}
+async function libPreview(app, root) {
+  const A = LIBAPP[app], P = A.id, box = $(`${P}-pick`); box.hidden = false; box.innerHTML = `<div class="unit">Reading ${A.label}'s library…</div>`;
+  let p;
+  try { const r = await fetch(`/api/${app}/preview`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root }) }); p = await r.json(); if (!r.ok) throw new Error(p.error || r.status); }
+  catch (e) { box.innerHTML = `<div class="unit">Couldn't read it: ${wesc(e.message)}</div>`; return; }
+  const depth = {}, rows = p.playlists.map(pl => { depth[pl.id] = pl.parent ? (depth[pl.parent] || 0) + 1 : 0;
+    return `<label style="padding-left:${depth[pl.id] * 1.2}em"><input type="checkbox" data-pl="${wesc(pl.id)}" checked> ${pl.folder ? "📁 " : ""}${wesc(pl.name)}${pl.folder ? "" : ` <span class="unit">${pl.count}</span>`}</label>`; }).join("");
+  box.innerHTML = `<div><b>${wesc(p.name)}</b> <span class="unit">${A.label} · ${p.songs} song${p.songs === 1 ? "" : "s"}: ${p.inLibrary} already here, ${p.toAdd} to add${p.missing ? `, ${p.missing} not found` : ""}${p.history ? ` · ${p.history} History session${p.history === 1 ? "" : "s"}` : ""}</span></div>
+    <div class="ol-pls">${rows || `<span class="unit">No ${A.lists}: every song is imported.</span>`}</div>
+    <div><button type="button" class="primary" id="${P}-go">${p.again ? "Import again" : "Import"}</button> <button type="button" id="${P}-cancel">Cancel</button>${p.again ? ` <span class="unit">The ${A.lists} in “${wesc(p.folderName)}” are made again.</span>` : ""}</div>`;
+  $(`${P}-cancel`).onclick = () => { box.hidden = true; };
+  $(`${P}-go`).onclick = async () => {
+    const all = [...box.querySelectorAll("[data-pl]")], on = all.filter(c => c.checked).map(c => c.dataset.pl);
+    try {
+      const r = await fetch(`/api/${app}/import`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root, playlists: all.length && on.length < all.length ? on : null }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); OL.job = j; box.hidden = true; olShow();
+    } catch (e) { $(`${P}-note`).textContent = `Couldn't import: ${e.message}`; }
+  };
+}
+async function olExportPick() {
+  const box = $("ol-xpick"); box.hidden = false; $("ol-pick").hidden = true;
+  await olLoad();
+  let side; try { side = await (await fetch("/api/sidebar", { cache: "no-store" })).json(); } catch (e) { box.innerHTML = `<div class="unit">Couldn't read your playlists.</div>`; return; }
+  const rows = [], walk = (nodes, depth) => nodes.forEach(n => {
+    rows.push(`<label style="padding-left:${depth * 1.2}em"><input type="checkbox" data-x="${wesc(n.id)}"> ${n.kind === "folder" ? "📁 " : ""}${wesc(n.name)} <span class="unit">${n.count}</span></label>`);
+    if (n.kind === "folder") walk(n.children || [], depth + 1);
+  });
+  walk(side.tree || [], 0);
+  const ts = OL.targets || [];
+  box.innerHTML = !ts.length ? `<div class="unit">No drive to export to. Plug in a USB drive or SD card (exFAT or MS-DOS (FAT32)).</div><div><button type="button" id="ol-xcancel">Close</button></div>`
+    : `<div><label>To <select id="ol-xto">${ts.map(t => `<option value="${wesc(t.root)}">${wesc(t.name)} · ${olSize(t.free)} free${t.hasLibrary ? " · has a OneLibrary (kept, added to)" : ""}${t.playerReadable ? "" : ` · ${wesc(t.format)}: players can't read it`}</option>`).join("")}</select></label></div>
+       <div class="ol-pls">${rows.join("") || `<span class="unit">No playlists yet.</span>`}</div>
+       <div><button type="button" class="primary" id="ol-xgo">Export</button> <button type="button" id="ol-xcancel">Cancel</button> <span class="unit">A folder takes everything in it.</span></div>`;
+  $("ol-xcancel").onclick = () => { box.hidden = true; };
+  if (!ts.length) return;
+  $("ol-xgo").onclick = async () => {
+    const ids = [...box.querySelectorAll("[data-x]")].filter(c => c.checked).map(c => c.dataset.x);
+    if (!ids.length) { $("ol-note").textContent = "Tick a playlist to export."; return; }
+    try {
+      const r = await fetch("/api/onelibrary/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root: $("ol-xto").value, ids }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); OL.job = j; box.hidden = true; olShow();
+    } catch (e) { $("ol-note").textContent = `Couldn't export: ${e.message}`; }
+  };
+}
+$("ol-export").onclick = olExportPick;
+olLoad();
+$("watch-add").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-watch", prompt: "Watch this folder" });
+function libShow() {
+  if (!SETUP) return;
+  const d = SETUP.djay, esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const when = d.lastSaved ? new Date(d.lastSaved * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : null;
+  const own = SETUP.ownSongs || 0;
+  watchShow();
+  $("own-status").innerHTML = own ? `<b class="ok">${own.toLocaleString()} song${own === 1 ? "" : "s"}</b> added to Phrase DJ` : `None yet: drag music files or folders onto a Phrase DJ window`;
+  document.querySelectorAll("#library .djay-only").forEach(r => { r.hidden = !d.enabled; });   // (djay's place, resync and writes: only with djay on)
+  $("lib-status").innerHTML = !d.enabled ? `<b>Not used</b>: Phrase DJ works with the songs you add to it.`
+    : !d.libraryFound ? `<b class="bad">Not found</b> where it was: is djay Pro installed, or its library moved?`
+    : `<b class="ok">Connected</b>${d.app && d.app.version ? ` · djay Pro ${esc(d.app.version)}` : ""} · ${d.tracks.toLocaleString()} songs, ${d.playlists} playlists, ${d.analysed.toLocaleString()} analysed${when ? ` · djay last saved ${esc(when)}` : ""}` +
+      (d.metadataAllowed && d.noGrid > 0 ? `<div>${d.noGrid.toLocaleString()} not analysed yet: until they are, those songs have no waveform, beat grid or sections here, and AUTO-MODE and MASHUP can't use them. In free djay each song takes two steps: add it to a playlist, so Phrase DJ lists it, then load it from there onto a deck, so djay analyses it. Dragging a song from Finder straight onto a deck skips the first step, and adding it to a playlist alone skips the second. Analysing a group of songs at once needs djay's full version.</div>` : "") +
+      (!d.metadataAllowed ? `<div class="bad">macOS isn't letting Phrase DJ read djay's analysis: System Settings ▸ Privacy &amp; Security, allow Phrase DJ to access other apps' data.</div>` : "");
+  $("lib-on").checked = d.enabled; $("lib-write").checked = d.allowCueWrites;
+  $("lib-write-note").textContent = d.cueWritesBlocked ? `Off for now: ${d.cueWritesBlocked}` : "";
+  $("lib-path").textContent = d.library; $("lib-meta").textContent = d.metadata;
+  $("data-path").textContent = SETUP.data.root;
+  const dj = SETUP.djson;
+  if (dj) {
+    $("djson-path").textContent = dj.dir;
+    $("djson-note").textContent = dj.count ? `${dj.count.toLocaleString()} song${dj.count === 1 ? "" : "s"} there` : "Nothing there yet";
+    $("djson-show").disabled = !(dj.exists || dj.metaExists);
+    $("djson-auto").checked = dj.autoUpdate !== false;
+    const o = $("djson-which").options;
+    o[0].textContent = `Songs you've fixed (${(dj.edited || 0).toLocaleString()})`; o[1].textContent = `Every song (${(dj.tracks || 0).toLocaleString()})`;
+  }
+  $("data-note").textContent = SETUP.data.free != null ? `${Math.round(SETUP.data.free / 1e9)} GB free${SETUP.data.driveReady ? "" : " · its drive isn't connected"}` : "";
+}
+$("lib-on").onchange = e => libSave({ djay: { enabled: e.target.checked } }, $("lib-on-note"));
+$("lib-write").onchange = e => {
+  if (e.target.checked && !confirm("Let Phrase DJ write hot cues into djay Pro's library when you press Update djay Pro?\n\nIt's the only thing Phrase DJ would change in djay Pro. djay Pro must be closed, and a backup is made first; iCloud sync may later put the old cues back.")) { e.target.checked = false; return; }
+  libSave({ djay: { allowCueWrites: e.target.checked } }, $("lib-write-note"));
+};
+$("lib-show").onclick = () => post({ cmd: "app.reveal", path: SETUP && SETUP.djay.library });
+$("lib-meta-show").onclick = () => post({ cmd: "app.reveal", path: SETUP && SETUP.djay.metadata });
+$("data-show").onclick = () => post({ cmd: "app.reveal", path: SETUP && SETUP.data.root });
+$("lib-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-djay", files: true, prompt: "Use this library", start: SETUP && SETUP.djay.library });
+$("data-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-data", prompt: "Use this folder", start: SETUP && SETUP.data.root });
+// ---- Meta-data: DJSON (the repo, where exports go; sharing is future development: the toggle stays off and disabled)
+const DJSON_REPO = "https://github.com/evanroth/djson";
+$("djson-repo").href = DJSON_REPO; $("djson-repo").textContent = DJSON_REPO.replace(/^https:\/\//, "");
+// links to the web (the DJSON repo, evan-roth.com): in the app, the browser opens them (the app's web view opens no new windows)
+document.addEventListener("click", e => {
+  const a = e.target.closest && e.target.closest('a[target="_blank"]');
+  if (a && NATIVE && /^https?:/.test(a.href)) { e.preventDefault(); post({ cmd: "cast.openURL", url: a.href }); }
+});
+$("djson-auto").onchange = e => libSave({ djson: { autoUpdate: e.target.checked } }, $("djson-auto-note"));
+// whole-library DJSON export: started here (or a playlist's, from a library list), its progress shown while it runs
+let djsonT = 0;
+function djsonBulkShow(j) {
+  const run = j.state === "running", n = j.done || 0, other = (j.other || []).length, bad = (j.errors || []).length;
+  $("djson-bulk").disabled = run; $("djson-stop").hidden = !run;
+  const note = $("djson-bulk-note");
+  if (j.state === "idle" || !j.state) { note.textContent = ""; return; }
+  const sum = `${(j.written || 0).toLocaleString()} written, ${(j.unchanged || 0).toLocaleString()} already up to date${j.aside ? ` (${j.aside} in META-DATA/djson: no folder to write to)` : ""}`;
+  note.innerHTML = run ? `Exporting ${esc(j.name)}: ${n.toLocaleString()} of ${j.total.toLocaleString()}${j.current ? ` · ${esc(j.current)}` : ""}<br>${sum}`
+    : `${j.state === "done" ? "Done" : "Stopped"}: ${esc(j.name)}, ${n.toLocaleString()} of ${j.total.toLocaleString()} · ${sum}`
+      + (other ? `<details><summary>${other} left alone: a DJSON file from elsewhere is there</summary>${j.other.map(f => `<div class="path">${esc(f)}</div>`).join("")}</details>` : "")
+      + (bad ? `<details><summary>${bad} failed</summary>${j.errors.map(e => `<div>${esc(e)}</div>`).join("")}</details>` : "");
+  clearTimeout(djsonT);
+  if (run) djsonT = setTimeout(djsonBulkPoll, 1000);
+}
+const djsonBulkPoll = () => fetch("/api/djson/bulk", { cache: "no-store" }).then(r => r.json()).then(djsonBulkShow).catch(() => {});
+djsonBulkPoll();
+$("djson-bulk").onclick = () => {
+  const only = $("djson-which").value;
+  if (only === "all" && !confirm(`Export a DJSON file beside every song in the library (${((SETUP && SETUP.djson && SETUP.djson.tracks) || 0).toLocaleString()})? It takes a while, in the background.`)) return;
+  fetch("/api/djson/bulk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true, only }) })
+    .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.status); return j; }))
+    .then(djsonBulkShow).catch(e => { $("djson-bulk-note").textContent = `Couldn't start: ${e.message}`; });
+};
+$("djson-stop").onclick = () => fetch("/api/djson/bulk/stop", { method: "POST" }).then(r => r.json()).then(djsonBulkShow).catch(() => {});
+$("djson-show").onclick = () => { const j = SETUP && SETUP.djson; if (j) post({ cmd: "app.reveal", path: j.exists ? j.dir : j.meta }); };
+$("lib-setup").onclick = () => { (window.top || window).location.href = "/welcome"; };
+// (the app's folder chooser answers here: from the app's events, below)
+function libChosen(d) {
+  if (!d.path) return;
+  if (d.id === "settings-djay") libSave({ djay: { enabled: true, library: d.path } }, $("lib-on-note"));
+  else if (d.id === "settings-data") libSave({ dataRoot: d.path }, $("data-note"));
+  else if (d.id === "settings-watch") libSave({ watchFolders: [...((SETUP && SETUP.watch && SETUP.watch.folders) || []).map(f => f.path), d.path] }, $("watch-note")).then(watchScan);
+}
+libStatus().catch(() => { $("lib-status").textContent = "Couldn't ask Phrase DJ's server."; });
+// Phrase's estimated grids, for songs djay hasn't analysed: only when you press the button
+let estT = 0;
+async function estShow() {
+  clearTimeout(estT);
+  const s = await (await fetch("/api/estimate?candidates=1", { cache: "no-store" })).json();
+  const n = v => v.toLocaleString(), plural = v => `${n(v)} song${v === 1 ? "" : "s"}`;
+  $("est-row").hidden = !(s.candidates || s.estimated || s.running);
+  $("est-all").hidden = s.running || !s.candidates; $("est-all").textContent = `Estimate grids for ${plural(s.candidates)}`;
+  $("est-stop").hidden = !s.running;
+  $("est-note").textContent = s.running ? `${s.held || "Working"}: ${n(s.done)} of ${n(s.total)} done${s.failed ? `, ${n(s.failed)} couldn't be estimated` : ""}`
+    : `${s.estimated ? `${plural(s.estimated)} estimated` : ""}${s.failed ? `${s.estimated ? " · " : ""}${n(s.failed)} couldn't be estimated` : ""}`;
+  if (s.running) estT = setTimeout(estShow, 1500);
+}
+const estPost = (u, body) => fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.status); })).catch(e => { $("est-note").textContent = e.message; }).then(estShow);
+$("est-all").onclick = () => estPost("/api/estimate", { all: true });
+$("est-stop").onclick = () => estPost("/api/estimate/stop", {});
+estShow().catch(() => {});
+
+// ---- Resync with djay Pro: the server reads djay's library again (playlists, songs, analysis) and the Auto-DJ helper
+// starts over; an older server without /api/resync: the app restarts the helper, and the library is read again
+$("resync").onclick = async () => {
+  const b = $("resync"), note = $("resync-note");
+  b.disabled = true; note.textContent = "Reading djay Pro's library…";
+  try {
+    let r = await fetch("/api/resync", { cache: "no-store" });
+    if (r.status === 404) { post({ cmd: "app.resync" }); r = await fetch("/api/status", { cache: "no-store" }); }
+    const j = await r.json();
+    note.textContent = `Done: ${j.tracks} songs${j.added ? ` (${j.added > 0 ? "+" : ""}${j.added})` : ""}${j.playlists != null ? ` in ${j.playlists} playlists` : ""}. Playlists and grids are current.`;
+  } catch (e) { note.textContent = `Couldn't resync: ${e.message}`; }
+  b.disabled = false;
+};
+
+// ---- the sections' navigation: the one in view is marked; a click scrolls to it
+{
+  const links = [...document.querySelectorAll(".toc a")], scroller = document.querySelector(".wrap");
+  const mark = id => links.forEach(a => a.setAttribute("aria-current", String(a.getAttribute("href") === `#${id}`)));
+  const spy = () => {
+    const top = scroller.getBoundingClientRect().top + 60;
+    let cur = links[0].getAttribute("href").slice(1);
+    for (const a of links) { const sec = document.getElementById(a.getAttribute("href").slice(1)); if (sec && sec.getBoundingClientRect().top <= top) cur = sec.id; }
+    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) cur = links[links.length - 1].getAttribute("href").slice(1);   // (the end: the last one)
+    mark(cur);
+  };
+  links.forEach(a => a.onclick = e => { e.preventDefault(); const sec = document.getElementById(a.getAttribute("href").slice(1)); if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" }); mark(sec.id); history.replaceState(null, "", a.getAttribute("href")); });
+  scroller.addEventListener("scroll", spy, { passive: true }); spy();
+}
+
+// ---- AUTO-MODE & MASHUP settings (localStorage djay.autodj; MASHUP's playlists in djay.mashPl)
+const AUTO = { blendMin: 4, blendMax: 16, transitionMax: 32, bpmRange: 5, keyRange: 2, playTime: 60, stretch: 8, artistGap: 1, playlist: "", exportMin: 60, jumpBack: true };
+try { Object.assign(AUTO, JSON.parse(localStorage.getItem("djay.autodj") || "{}")); } catch (_) {}
+// Blend is one share of the transition (blendPct, %). The mixes read a range in bars (blendMin / Max): the planner
+// picks the phrase-aligned blend nearest its middle, so the range is that share ±BLEND_WINDOW % of the transition.
+// Set before as a range (in %, or in bars): its middle, once
+const BLEND_WINDOW = 20;
+if (AUTO.blendPct == null) {
+  const T = Math.max(1, AUTO.transitionMax), five = v => Math.max(0, Math.min(100, Math.round(v / 5) * 5));
+  AUTO.blendPct = AUTO.blendPctMin != null && AUTO.blendPctMax != null ? five((AUTO.blendPctMin + AUTO.blendPctMax) / 2)
+    : five((AUTO.blendMin + AUTO.blendMax) / 2 / T * 100);
+  delete AUTO.blendPctMin; delete AUTO.blendPctMax;
+}
+const blendBars = () => {
+  const T = AUTO.transitionMax, lo = Math.max(0, AUTO.blendPct - BLEND_WINDOW), hi = Math.min(100, AUTO.blendPct + BLEND_WINDOW);
+  AUTO.blendMin = Math.round(lo / 100 * T); AUTO.blendMax = Math.max(AUTO.blendMin, Math.round(hi / 100 * T));
+};
+const MASH = { inst: "", voc: "" };
+try { Object.assign(MASH, JSON.parse(localStorage.getItem("djay.mashPl") || "{}")); } catch (_) {}
+let PLAYLISTS = null;
+function autoUI() {
+  blendBars();
+  $("auto-blend").value = AUTO.blendPct;
+  $("auto-blend-v").textContent = `${AUTO.blendPct}% · ≈ ${Math.round(AUTO.blendPct / 100 * AUTO.transitionMax)} bars`;
+  $("auto-tlen").value = AUTO.transitionMax; $("auto-tlen-v").textContent = AUTO.transitionMax ? `${AUTO.transitionMax} bars` : "instant";
+  $("auto-bpm").value = AUTO.bpmRange; $("auto-bpm-v").textContent = `±${AUTO.bpmRange}%`;
+  $("auto-stretch").value = AUTO.stretch; $("auto-stretch-v").textContent = `±${AUTO.stretch}%`;
+  $("auto-key").value = AUTO.keyRange; $("auto-key-v").textContent = AUTO.keyRange ? `±${AUTO.keyRange} semitone${AUTO.keyRange === 1 ? "" : "s"}` : "off";
+  const ag = AUTO.artistGap; $("auto-artist").value = ag; $("auto-artist-v").textContent = ag > 6 ? "never" : !ag ? "off" : ag < 1 ? `${ag * 60} min` : `${Math.floor(ag)} h${ag % 1 ? " 30 min" : ""}`;
+  $("auto-play").value = AUTO.playTime; $("auto-play-v").textContent = AUTO.playTime ? `${AUTO.playTime}%` : "ASAP";
+  autoFig();
+  if (!presetNaming) presetsUI();
+  const ok = NATIVE, mok = NATIVE && MASH.inst && MASH.voc;
+  $("auto-start").disabled = !ok; $("mash-start").disabled = !mok;
+  const xm = AUTO.exportMin, xh = Math.floor(xm / 60);
+  $("auto-xlen").value = xm; $("auto-xlen-v").textContent = xh ? `${xh} h${xm % 60 ? ` ${xm % 60} min` : ""}` : `${xm} min`;
+  $("auto-export").disabled = !ok; $("mash-export").disabled = !mok;
+  $("auto-xnote").textContent = ok || mok ? `About ${Math.max(1, Math.round(xm / 15))} min to render (~15× real time); the speakers stay silent` : "";
+  $("auto-note").textContent = !NATIVE ? "AUTO-MODE plays in the Phrase DJ app." : "";
+  $("mash-note").textContent = !NATIVE ? "MASHUP plays in the Phrase DJ app." : !(MASH.inst && MASH.voc) ? "Choose both playlists." : "";
+  try { localStorage.setItem("djay.autodj", JSON.stringify(AUTO)); localStorage.setItem("djay.mashPl", JSON.stringify(MASH)); } catch (_) {}
+}
+// the diagram: two typical songs (96 bars, 8-bar Intro and Outro) mixed with these settings, as the planner
+// would (drums first: drums swap, then other + bass, then the vocals; a short transition: vocals first)
+function autoFig() {
+  const L = 96, IN = 8, OUT = 88, LOAD = 4, BPM = 95;   // LOAD: bars to load the next song (autodj.html)
+  const T = AUTO.transitionMax, p = AUTO.playTime / 100, mid = Math.round((AUTO.blendMin + AUTO.blendMax) / 2);
+  // style and move bars, relative to the transition start
+  let style, d1 = 0, d2 = 0;   // A: drums at 0, other+bass at d1, vocals at d2 (= T); B: vocals at 0, the rest at d1
+  if (T >= AUTO.blendMin + 1 && T >= 2) { style = "A"; const bl = Math.max(AUTO.blendMin, Math.min(mid, AUTO.blendMax, T - 1)); d1 = T - bl; d2 = T; }
+  else if (T >= Math.max(2, AUTO.blendMin)) { style = "B"; d1 = Math.min(T, Math.max(2, AUTO.blendMin)); d2 = d1; }
+  else { style = "C"; }
+  const len = style === "C" ? 0 : d2;
+  // where a song hands over, from the bar it took over at: play time is a share of what's left before its Outro
+  const exitAt = from => Math.max(from, Math.min(OUT - len, Math.max(from + LOAD, Math.round(from + LOAD + p * (OUT - from - LOAD)))));
+  const sA = exitAt(IN);                                     // A opens at its first Verse (bar 8)
+  const E = Math.max(IN, Math.min(16, L - 32 - len));        // B comes in mid-song, keeping 32 bars after the handover
+  const oB = sA - E;                                         // where B's bar 0 sits on A's clock
+  const sB = oB + exitAt(E + len);                           // B's own exit to the next song
+  const xMax = Math.max(L, oB + L, sB + len + 10) + 2;
+  const X0 = 18, X1 = 414, x = b => X0 + (b / xMax) * (X1 - X0);
+  // two single bars, track 1 above track 2 (solid where it plays, faint where it doesn't), and the three settings
+  // drawn as brackets: track play time (above 1), transition length (between them), blend (below 2, shaded)
+  const lane1 = 34, lane2 = 82, BH = 18;
+  const c1 = "var(--cue-1)", c2 = "var(--cue-2)";
+  let g = "";
+  const rect = (b0, b1, y, h, fill, op = 1) => b1 > b0 ? `<rect x="${x(b0).toFixed(1)}" y="${y}" width="${(x(b1) - x(b0)).toFixed(1)}" height="${h}" fill="${fill}" opacity="${op}" rx="1"/>` : "";
+  const text = (tx, ty, t, a = "start", fill = "var(--muted)", size = 9, w = 400) => `<text x="${tx.toFixed(1)}" y="${ty}" font-size="${size}" font-weight="${w}" text-anchor="${a}" fill="${fill}" font-family="var(--mono)">${t}</text>`;
+  // a bracket from bar b0 to b1 at height y, its name centred on it (above or below)
+  const bracket = (b0, b1, y, name, below) => {
+    if (b1 <= b0) return "";
+    const a = x(b0), b = x(b1), t = below ? 4 : -4;
+    return `<path d="M${a.toFixed(1)} ${y + t} V${y} H${b.toFixed(1)} V${y + t}" fill="none" stroke="var(--ink-2)" stroke-width="1"/>`
+      + text((a + b) / 2, below ? y + 13 : y - 7, name, "middle", "var(--ink)", 9, 600);
+  };
+  const end1 = sA + len, end2 = sB + len;   // where each has left the mix
+  // the blend: both tracks at once (drums first: track 2's music under track 1's vocals; vocals first: the reverse)
+  const bl0 = style === "A" ? sA + d1 : sA, bl1 = style === "A" ? sA + d2 : style === "B" ? sA + d1 : sA;
+  if (bl1 > bl0) g += rect(bl0, bl1, lane1 - 2, lane2 + BH - lane1 + 4, "var(--ink)", 0.12);
+  // the transition band behind both bars
+  if (len) g += rect(sA, end1, lane1 - 2, lane2 + BH - lane1 + 4, "var(--ink)", 0.05);
+  // the bars
+  g += rect(0, L, lane1, BH, c1, 0.18) + rect(IN, end1, lane1, BH, c1);
+  g += rect(oB, oB + L, lane2, BH, c2, 0.18) + rect(sA, end2, lane2, BH, c2);
+  g += text(X0 - 6, lane1 + 13, "1", "end", c1, 13, 700) + text(X0 - 6, lane2 + 13, "2", "end", c2, 13, 700);
+  // the settings
+  g += bracket(IN, sA, lane1 - 8, "track play time", false);
+  g += len ? bracket(sA, end1, lane1 + BH + 10, `transition ${len} bars`, true) : text(x(sA), lane1 + BH + 22, "instant swap", "middle", "var(--ink)", 9, 600);
+  if (bl1 > bl0) g += bracket(bl0, bl1, lane2 + BH + 8, "blend", true);
+  g += text(x(end2) + 4, lane2 + 13, "→ next", "start", "var(--muted)");
+  // axis: bars on track 1's clock
+  const ay = lane2 + BH + 34;
+  g += `<line x1="${X0}" x2="${X1}" y1="${ay - 6}" y2="${ay - 6}" stroke="var(--line)"/>`;
+  for (let b = 0; b <= xMax; b += 32) g += text(x(b), ay + 4, b ? `${b}` : "0 bars", b ? "middle" : "start");
+  $("auto-fig").innerHTML = g;
+  // the numbers
+  const sec = bars => bars * 4 * 60 / BPM, mmss = t => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+  const per = sB - sA;   // from one handover to the next
+  const solo = Math.max(0, sB - (sA + len));
+  const name = { A: "drums first", B: "vocals first", C: "instant swap" }[style];
+  $("auto-fig-sum").innerHTML = `<b>${name}</b> · a new song every <b>${per} bars</b> (≈ ${mmss(sec(per))} at ${BPM} BPM)` +
+    ` · ${len ? `${len}-bar transition, ` : ""}${solo} bars of each song alone` + (E + len > L - 32 ? ` · <span class="warn">too long for a typical song</span>` : "");
+  $("auto-fig").setAttribute("aria-label", `Diagram: ${name}; track 1 hands over to track 2 over ${len} bars; a new song every ${per} bars`);
+}
+// a folder of playlists heads its own group: "All of <folder>" plays every song of every playlist in it
+const plGroup = p => (p.folder ? [...p.path, p.name] : p.path).join(" › ");
+const plName = p => (p.folder ? `All of ${p.name} (${p.playlists} playlist${p.playlists === 1 ? "" : "s"})` : p.name);
+function fillPlaylists() {
+  const groups = new Map();
+  for (const p of PLAYLISTS.filter(p => !p.virtual)) { const g = plGroup(p) || "Playlists"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
+  const html = `<option value="">Choose a playlist…</option>` + PLAYLISTS.filter(p => p.virtual).map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${p.stems} songs, every playlist)</option>`).join("") +
+    [...groups].map(([g, ps]) => `<optgroup label="${esc(g)}">${ps.map(p => `<option value="${esc(p.id)}"${p.stems ? "" : " disabled"}>${esc(plName(p))} (${p.stems} with stems)</option>`).join("")}</optgroup>`).join("");
+  $("up-pl").innerHTML = html;
+  for (const [id, get] of [["auto-pl", () => AUTO.playlist], ["mash-inst", () => MASH.inst], ["mash-voc", () => MASH.voc]]) {
+    $(id).innerHTML = html; $(id).value = PLAYLISTS.some(p => p.id === get()) ? get() : "";
+  }
+  if (!$("auto-pl").value) $("auto-pl").value = "00000000-0000-0000-0000-000000000000";   // (none chosen: All Stems, as AUTO-MODE plays then)
+  AUTO.playlist = $("auto-pl").value; MASH.inst = $("mash-inst").value; MASH.voc = $("mash-voc").value; autoUI();
+}
+fetch("/api/playlists").then(r => r.json()).then(j => { PLAYLISTS = j.playlists || []; fillPlaylists(); }).catch(() => {});
+$("auto-blend").oninput = () => { AUTO.blendPct = +$("auto-blend").value; autoUI(); };
+// ---- transition presets (localStorage djay.autoPresets): Track play time, Transition length and Blend together.
+// The first one, "Evan's quick mix", is the settings as they were when presets came in (25%, 16 bars, 75%)
+const PRESETS = (() => { try { const v = JSON.parse(localStorage.getItem("djay.autoPresets")); if (Array.isArray(v)) return v; } catch (_) {}
+  return [{ name: "Evan’s quick mix", playTime: 25, transitionMax: 16, blendPct: 75 }]; })();
+const savePresets = () => { try { localStorage.setItem("djay.autoPresets", JSON.stringify(PRESETS)); } catch (_) {} };
+savePresets();
+let presetNaming = false, presetSure = -1;
+function presetsUI() {
+  const box = $("auto-presets"), same = p => p.playTime === AUTO.playTime && p.transitionMax === AUTO.transitionMax && p.blendPct === AUTO.blendPct;
+  const desc = p => `Track play time ${p.playTime ? `${p.playTime}%` : "ASAP"} · transition ${p.transitionMax ? `${p.transitionMax} bars` : "instant"} · blend ${p.blendPct}%`;
+  box.innerHTML = PRESETS.map((p, i) => `<span class="pre${same(p) ? " on" : ""}"><button type="button" class="use" data-i="${i}" aria-pressed="${same(p)}" title="${esc(desc(p))}">${esc(p.name)}</button>` +
+    `<button type="button" class="del${presetSure === i ? " sure" : ""}" data-i="${i}" aria-label="${presetSure === i ? `Click again to delete ${esc(p.name)}` : `Delete ${esc(p.name)}`}" title="${presetSure === i ? "Click again to delete it" : "Delete"}">${presetSure === i ? "Delete?" : "✕"}</button></span>`).join("") +
+    (presetNaming ? `<input type="text" id="pre-name" placeholder="Preset name" aria-label="Preset name" maxlength="60"><button type="button" id="pre-ok">Save</button><button type="button" id="pre-cancel">Cancel</button>`
+      : `<button type="button" id="pre-new" title="Keep Track play time, Transition length and Blend as they are now">Save as preset…</button>`);
+  box.querySelectorAll(".use").forEach(b => b.onclick = () => { const p = PRESETS[+b.dataset.i]; Object.assign(AUTO, { playTime: p.playTime, transitionMax: p.transitionMax, blendPct: p.blendPct }); presetSure = -1; autoUI(); });
+  box.querySelectorAll(".del").forEach(b => b.onclick = () => { const i = +b.dataset.i; if (presetSure === i) { PRESETS.splice(i, 1); presetSure = -1; savePresets(); } else presetSure = i; presetsUI(); });
+  if (presetNaming) {
+    const inp = $("pre-name"), ok = () => {
+      const name = inp.value.trim(); if (!name) { inp.focus(); return; }
+      const p = { name, playTime: AUTO.playTime, transitionMax: AUTO.transitionMax, blendPct: AUTO.blendPct }, j = PRESETS.findIndex(q => q.name.toLowerCase() === name.toLowerCase());
+      if (j >= 0) PRESETS[j] = p; else PRESETS.push(p);
+      savePresets(); presetNaming = false; presetsUI();
+    };
+    inp.focus(); inp.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") ok(); else if (e.key === "Escape") { presetNaming = false; presetsUI(); } };
+    $("pre-ok").onclick = ok; $("pre-cancel").onclick = () => { presetNaming = false; presetsUI(); };
+  } else $("pre-new").onclick = () => { presetNaming = true; presetSure = -1; presetsUI(); };
+}
+presetsUI();
+$("auto-tlen").oninput = () => { AUTO.transitionMax = +$("auto-tlen").value; autoUI(); };
+$("auto-bpm").oninput = () => { AUTO.bpmRange = +$("auto-bpm").value; autoUI(); };
+$("auto-stretch").oninput = () => { AUTO.stretch = +$("auto-stretch").value; autoUI(); };
+$("auto-key").oninput = () => { AUTO.keyRange = +$("auto-key").value; autoUI(); };
+$("auto-artist").oninput = () => { AUTO.artistGap = +$("auto-artist").value; autoUI(); };
+$("auto-play").oninput = () => { AUTO.playTime = +$("auto-play").value; autoUI(); };
+$("auto-xlen").oninput = () => { AUTO.exportMin = +$("auto-xlen").value; autoUI(); };
+$("auto-pl").onchange = () => { AUTO.playlist = $("auto-pl").value; autoUI(); };
+$("mash-inst").onchange = () => { MASH.inst = $("mash-inst").value; autoUI(); };
+$("mash-voc").onchange = () => { MASH.voc = $("mash-voc").value; autoUI(); };
+const autoGo = extra => go(`/autodj?${new URLSearchParams({ playlist: AUTO.playlist, blendMin: AUTO.blendMin, blendMax: AUTO.blendMax, transitionMax: AUTO.transitionMax,
+  bpmRange: AUTO.bpmRange, keyRange: AUTO.keyRange, playTime: AUTO.playTime, artistGap: AUTO.artistGap, ...extra })}`);
+$("auto-start").onclick = () => autoGo({ autostart: 1 });   // (pressed Start: it plays at once)
+$("auto-export").onclick = () => autoGo({ export: AUTO.exportMin });
+$("mash-start").onclick = () => { go(`/mashup?${new URLSearchParams({ inst: MASH.inst, voc: MASH.voc, autostart: 1 })}`); };
+$("mash-export").onclick = () => { go(`/mashup?${new URLSearchParams({ inst: MASH.inst, voc: MASH.voc, export: AUTO.exportMin })}`); };
+autoUI();
+
+// stem separation quality (the server keeps it: new separations use it) and separating a playlist again
+const SQ_HELP = {
+  fast: "One vocal pass (Mel-Band RoFormer), plus the vocals BS-RoFormer finds while it splits out drums and bass. About as long as the song to separate.",
+  high: "A second vocal pass on what's left catches what the first missed: about 10 dB less voice left in OTHER than Fast. About a third of the song's length more.",
+  best: "A third vocal pass: very little more than High on the songs tested, for another third of the song's length.",
+};
+let SQ = "best";
+const sqUI = () => { $(`sq-${SQ}`).checked = true; $("sq-help").textContent = SQ_HELP[SQ] + " New separations use it."; $("up-go").textContent = `Separate again at ${SQ[0].toUpperCase()}${SQ.slice(1)}`; };
+fetch("/api/stems/quality").then(r => r.json()).then(j => { SQ = j.quality; sqUI(); }).catch(() => {});
+document.querySelectorAll('input[name="sq"]').forEach(r => r.onchange = () => {
+  fetch("/api/stems/quality", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quality: r.value }) })
+    .then(x => x.json()).then(j => { if (j.quality) { SQ = j.quality; sqUI(); } }).catch(() => {});
+});
+$("up-go").onclick = () => {
+  const pl = $("up-pl").value; if (!pl) { $("up-note").textContent = "Choose a playlist first."; return; }
+  $("up-go").disabled = true;
+  fetch("/api/stems/upgrade", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ playlist: pl, quality: SQ }) })
+    .then(x => x.json()).then(j => {
+      $("up-note").textContent = j.error ? j.error : `${j.queued} song${j.queued === 1 ? "" : "s"} queued to be separated again at ${SQ}` + (j.already ? ` · ${j.already} already at ${SQ} or better` : "") + ". The stem queue (top left of the other pages) shows their progress.";
+    }).catch(e => { $("up-note").textContent = `Couldn't queue them: ${e.message}`; }).finally(() => { $("up-go").disabled = false; });
+};
+sqUI();
+// auto gain and bar sync (every mode reads them when it opens; on unless turned off here)
+const toggle = (name, key, then) => {
+  let on = true; try { on = localStorage.getItem(key) !== "0"; } catch (_) {}
+  $(`${name === "gain" ? "ag" : "bs"}${on ? 1 : 0}`).checked = true;
+  document.querySelectorAll(`input[name="${name}"]`).forEach(r => r.onchange = () => { try { localStorage.setItem(key, r.value); } catch (_) {} if (then) then(r.value === "1"); });
+};
+toggle("gain", "djay.autoGainOn", on => post({ cmd: "autogain", on }));
+toggle("bars", "djay.barSyncOn");
+addEventListener("storage", e => { if (e.key === "djay.barSyncOn") $(`bs${e.newValue === "0" ? 0 : 1}`).checked = true; });   // (the BAR / BEAT button in TWO / FOUR DECK)
+// the scratch: its feel (s: tight 0.005 … loose 0.06; 0.03) and speed (25 … 100%; 50%), read by two- / four-deck mode as it opens
+{ const SOFT = [0.005, 0.008, 0.012, 0.016, 0.02, 0.025, 0.03, 0.036, 0.043, 0.05, 0.06];
+  let soft = 0.03, speed = 50;
+  try { const v = +localStorage.getItem("djay.scratchSoft"); if (v > 0) soft = v; const p = +localStorage.getItem("djay.scratchSpeed"); if (p >= 25 && p <= 100) speed = p; } catch (_) {}
+  const si = SOFT.reduce((b, v, i) => Math.abs(v - soft) < Math.abs(SOFT[b] - soft) ? i : b, 0);
+  const softUI = i => { $("scr-soft-v").textContent = i <= 2 ? "Tight" : i >= 8 ? "Loose" : i < 5 ? "Firm" : "Medium"; };
+  $("scr-soft").value = si; softUI(si); $("scr-speed").value = speed; $("scr-speed-v").textContent = `${speed}%`;
+  $("scr-soft").oninput = e => { const i = +e.target.value; softUI(i); try { localStorage.setItem("djay.scratchSoft", SOFT[i]); } catch (_) {} };
+  $("scr-speed").oninput = e => { $("scr-speed-v").textContent = `${e.target.value}%`; try { localStorage.setItem("djay.scratchSpeed", e.target.value); } catch (_) {} }; }
+// the crossfader curves (0 smooth … 1 the sharpest cut; Mixxx's additive curve): TWO / FOUR DECK's (smooth unless set)
+// and the scratch deck's (the sharpest unless set), read by the pages as they open and when changed here
+for (const [id, key, def] of [["xf-curve", "djay.xfCurve", 0], ["xf-scratch", "djay.xfCurveScratch", 1], ["xf-s3", "djay.xfCurveS3", 1]]) {
+  let v = def; try { const s = localStorage.getItem(key); if (s != null && +s >= 0 && +s <= 1) v = +s; } catch (_) {}
+  const ui = i => { $(`${id}-v`).textContent = i === 0 ? "Smooth" : i === 10 ? "Sharpest (scratch)" : i < 4 ? "Soft" : i < 8 ? "Medium" : "Sharp"; };
+  const i0 = Math.round(v * 10); $(id).value = i0; ui(i0);
+  $(id).oninput = e => { const i = +e.target.value; ui(i); try { localStorage.setItem(key, String(i / 10)); } catch (_) {} };
+}
+// controllers: highlight what the hardware works (on unless turned off), magnify its value (off unless turned on);
+// the pages read them as they open and when they change here (hw_highlight.js)
+for (const [id, key, def] of [["hw-hl", "djay.hwHighlight", true], ["hw-mag", "djay.hwMagnify", false]]) {
+  let on = def; try { const s = localStorage.getItem(key); if (s != null) on = s === "1"; } catch (_) {}
+  $(id).checked = on;
+  $(id).onchange = e => { try { localStorage.setItem(key, e.target.checked ? "1" : "0"); } catch (_) {} };
+}
+// play / pause: a vinyl start and stop, seconds (two- / four-deck mode reads them on each play / pause; 0 and 0.5 unless set)
+for (const [id, key, def] of [["vin-start", "djay.vinylStart", 0], ["vin-stop", "djay.vinylStop", 0.5]]) {
+  let v = def; try { const x = localStorage.getItem(key); if (x != null && +x >= 0) v = +x; } catch (_) {}
+  $(id).value = v.toFixed(1);
+  $(id).onchange = e => { const x = Math.max(0, Math.min(5, Math.round((+e.target.value || 0) * 10) / 10)); e.target.value = x.toFixed(1); try { localStorage.setItem(key, String(x)); } catch (_) {} };
+}
+// a playing deck refuses a load (TWO / FOUR DECK; off unless turned on here)
+{ let on = false; try { on = localStorage.getItem("djay.stopToLoad") === "1"; } catch (_) {}
+  $(`sl${on ? 1 : 0}`).checked = true;
+  document.querySelectorAll('input[name="stopload"]').forEach(r => r.onchange = () => { try { localStorage.setItem("djay.stopToLoad", r.value); } catch (_) {} }); }
+// playhead pulse (every mode reads it when it opens; on unless turned off here)
+{ let on = true; try { on = localStorage.getItem("djay.playheadPulse") !== "0"; } catch (_) {}
+  $(`pp${on ? 1 : 0}`).checked = true;
+  document.querySelectorAll('input[name="pulse"]').forEach(r => r.onchange = () => { try { localStorage.setItem("djay.playheadPulse", r.value); } catch (_) {} }); }
+{ let on = true; try { on = localStorage.getItem("djay.exportTracklist") !== "0"; } catch (_) {}
+  $(on ? "xl1" : "xl0").checked = true;
+  document.querySelectorAll('input[name="xlist"]').forEach(r => r.onchange = () => { try { localStorage.setItem("djay.exportTracklist", r.value); } catch (_) {} }); }
+// the theme: every mode's look (the app puts it into every page as it starts; this page changes at once, a mode you
+// come back to from here changes as Settings closes)
+// (stored as "html" or, inverted, "html:dark"; the old System / Light / Dark read as HTML Colors: the app's theme script)
+const themeNow = () => window.__djayTheme ? __djayTheme() : { base: "html", dark: false };
+const themeRadio = base => document.getElementById(`th-${{ "fills+": "fillsplus" }[base] || base}`);
+{ const r = themeRadio(themeNow().base); if (r) r.checked = true;
+  document.querySelectorAll('input[name="theme"]').forEach(x => x.onchange = () => {
+    const dark = themeNow().dark;   // (inverted stays inverted)
+    try { localStorage.setItem("djay.theme", dark ? `${x.value}:dark` : x.value); } catch (_) {}
+    if (window.__applyHighlight) window.__applyHighlight();
+    hlUI();
+  }); }
+// the highlight colour (the app puts it into every page; this page and any other open one change at once)
+// (the HTML colour names, or in All Colors and Gradient any colour too)
+function hlUI() {
+  const base = themeNow().base, any = base === "all" || base === "grad", sel = $("hl"), pick = $("hlc"), names = window.__djayHtml || {};
+  let v = ""; try { v = localStorage.getItem("djay.highlight") || ""; } catch (_) {}
+  if (!v) v = base === "html" || base === "all" ? "DeepPink" : "theme";
+  if (/^#/.test(v) && !any) v = window.__djayNearestHtml ? __djayNearestHtml(v) : "DeepPink";
+  if (sel.options.length < 2) Object.keys(names).sort((a, b) => a.localeCompare(b)).forEach(n => sel.add(new Option(n, n)));
+  [...sel.options].filter(o => o.dataset.custom).forEach(o => o.remove());
+  if (/^#/.test(v)) { const o = new Option(`Your colour (${v})`, v); o.dataset.custom = "1"; sel.add(o, 1); }
+  sel.value = v; pick.hidden = !any;
+  if (any) pick.value = /^#/.test(v) ? v : names[v] ? names[v].toLowerCase() : "#ff1493";
+}
+hlUI();
+$("hl").onchange = e => { try { localStorage.setItem("djay.highlight", e.target.value); } catch (_) {} if (window.__applyHighlight) window.__applyHighlight(); };
+$("hlc").oninput = e => { try { localStorage.setItem("djay.highlight", e.target.value); } catch (_) {} if (window.__applyHighlight) window.__applyHighlight(); hlUI(); };
+// user themes: looks saved with the heart (the app's theme script keeps them: __djayLooks)
+function renderLooks() {
+  const box = $("looks"), api = window.__djayLooks;
+  if (!api) { box.innerHTML = `<span class="none">Only in the app</span>`; return; }
+  const list = api.list().slice().reverse(), def = api.defaultId();
+  if (!list.length) { box.innerHTML = `<span class="none">None yet: press ♡ next to Invert to save the look you see</span>`; return; }
+  const BG = { "": ["#FFFFFF", "#000000"], light: ["#FFFFFF", "#000000"], html: ["#FFFFFF", "#000000"], all: ["#FFFFFF", "#000000"], dark: ["#111111", "#FFFFFF"], evan: ["#FFFFFF", "#2232FB"] };
+  const swatch = L => {
+    const [base, v] = String(L.theme || "").split(":");
+    const picked = L.blocks ? L.blocks.filter(Boolean).slice(0, 6) : [];
+    const cols = picked.length ? picked : (BG[base] || ["#FFFFFF", "#000000"]).map(c => v === "dark" ? (c === "#FFFFFF" ? "#000000" : c === "#000000" ? "#FFFFFF" : c) : c);
+    return `<span class="sw" aria-hidden="true">${cols.map(c => `<i style="background:${c}"></i>`).join("")}</span>`;
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  box.innerHTML = list.map(L => `<div class="lk" role="listitem" data-id="${esc(L.id)}">${swatch(L)}
+      <input class="nm" value="${esc(L.name)}" aria-label="User theme name" spellcheck="false">
+      ${L.id === def ? `<span class="def">Default</span>` : `<button type="button" class="use">Use</button>`}
+      <button type="button" class="del" aria-label="Delete ${esc(L.name)}">Delete</button></div>`).join("");
+  box.querySelectorAll(".lk").forEach(row => {
+    const id = row.dataset.id;
+    row.querySelector(".nm").onchange = e => { api.rename(id, e.target.value); renderLooks(); };
+    const u = row.querySelector(".use"); if (u) u.onclick = () => { api.use(id); renderLooks(); syncThemeUI(); };
+    row.querySelector(".del").onclick = () => { api.remove(id); renderLooks(); };
+  });
+}
+// the theme radios and highlight menu as stored (after a user theme is used)
+function syncThemeUI() {
+  const r = themeRadio(themeNow().base); if (r) r.checked = true;
+  hlUI(); renderSecColours();
+}
+renderLooks();
+addEventListener("storage", e => { if (e.key === "djay.userThemes" || e.key === "djay.userTheme") renderLooks(); });
+// 3 or 4 stems shown (every mode reads it when it opens; 3 unless set to 4 here)
+{ let n = "3"; try { n = localStorage.getItem("djay.stems") === "4" ? "4" : "3"; } catch (_) {}
+  $(`sg${n}`).checked = true;
+  document.querySelectorAll('input[name="groups"]').forEach(r => r.onchange = () => { try { localStorage.setItem("djay.stems", r.value); } catch (_) {} }); }
+// tempo slider range (two-deck mode reads it when it opens)
+let range = 16;
+try { const v = +localStorage.getItem("djay.tempoRange"); if ([4, 6, 8, 10, 16, 25, 50].includes(v)) range = v; } catch (_) {}
+$(`r${range}`).checked = true;
+document.querySelectorAll('input[name="range"]').forEach(r => r.onchange = () => { try { localStorage.setItem("djay.tempoRange", r.value); } catch (_) {} });
+
+// outputs (DJ Deck tells us the devices)
+function outputs(d) {
+  const name = x => `${x.name}${x.bluetooth ? " · Bluetooth (~0.2 s late)" : ""}`;
+  const mainUid = d.main || (d.list.find(x => x.name === d.defaultName) || {}).uid || "";
+  $("out-main").innerHTML = `<option value="">System default${d.defaultName ? ` (${esc(d.defaultName)})` : ""}</option>` +
+    d.list.map(x => `<option value="${esc(x.uid)}"${x.uid === d.main ? " selected" : ""}>${esc(name(x))}</option>`).join("");
+  $("out-cue").innerHTML = `<option value="">Off</option>` +
+    d.list.filter(x => x.uid !== mainUid).map(x => `<option value="${esc(x.uid)}"${x.uid === d.cue ? " selected" : ""}>${esc(name(x))}</option>`).join("");
+  const cue = d.list.find(x => x.uid === d.cue);
+  $("out-note").textContent = !d.cue ? "Off. Choose a second device to cue songs in headphones in TWO or FOUR DECK (each channel's headphone button)."
+    : !cue ? "That device isn't connected: cueing is off until it's back."
+    : `Cueing in TWO and FOUR DECK plays on ${cue.name}; it has to be a different device from the main output.`;
+}
+window.__adjEvent = (name, d) => {
+  if (name === "devices") outputs(d);
+  else if (name === "outputError") $("out-note").textContent = d.message;
+  else if (name === "chosenFolder") libChosen(d);
+};
+if (NATIVE) {
+  $("out-main").onchange = e => post({ cmd: "audio.setOutput", main: e.target.value });
+  $("out-cue").onchange = e => post({ cmd: "audio.setOutput", cue: e.target.value });
+  post({ cmd: "audio.devices" });
+} else {
+  for (const id of ["out-main", "out-cue"]) { $(id).innerHTML = "<option>Open in Phrase DJ to choose</option>"; $(id).disabled = true; }
+  $("out-note").textContent = "Audio outputs are chosen in the Phrase DJ app.";
+}
+})();
+// section colours (the theme script reads them: Highlight.swift __djaySecColor; VIDEO's waveforms too)
+const SEC_TYPES = ["Verse", "Chorus", "Bridge", "Break", "Instrumental", "Intro", "Outro"];
+function renderSecColours() {
+  const box = document.getElementById("secc");
+  let fixed = {}; try { fixed = JSON.parse(localStorage.getItem("djay.sectionColors") || "{}") || {}; } catch (_) {}
+  const now = i => { const m = getComputedStyle(document.documentElement).getPropertyValue(`--sec-${i + 1}`).match(/(\d+)\D+(\d+)\D+(\d+)/);
+    return m ? "#" + [m[1], m[2], m[3]].map(v => (+v).toString(16).padStart(2, "0")).join("").toUpperCase() : ["#1e90ff", "#ff8c00", "#006400", "#ba55d3", "#b8860b", "#6a5acd", "#6b8e23"][i]; };
+  // what the theme allows: Fiber Optics, Gradient and Evan Roth the 12, as swatches; HTML Colors the HTML colour names;
+  // All Colors any colour (a colour set outside what the theme allows shows as, and is there, the nearest it has)
+  const base = (window.__djayTheme ? __djayTheme() : { base: "html" }).base, names = window.__djayHtml || {};
+  const twelve = ["fills", "fills+", "grad", "evan"].includes(base) && window.__djaySite ? __djaySite : null, html = base === "html";
+  box.classList.toggle("fills", !!twelve || html);   // (one row each)
+  box.innerHTML = SEC_TYPES.map((T, i) => { const set = /^#[0-9a-fA-F]{6}$/.test(fixed[T] || "");
+    const cur = set ? (twelve ? __djayNearest12(fixed[T]) : html && window.__djayNearestHtml ? names[__djayNearestHtml(fixed[T])] || fixed[T] : fixed[T]) : now(i);
+    const pick = twelve
+      ? `<span class="sw" role="radiogroup" aria-label="${T} colour">${twelve.map(c => `<button type="button" data-t="${T}" data-c="${c}" title="${c}" aria-label="${T} ${c}" aria-pressed="${set && cur.toUpperCase() === c}"${!set && cur.toUpperCase() === c ? ' class="now"' : ""} style="background:${c}"></button>`).join("")}</span>`
+      : html
+      ? `<i class="dot" style="background:${cur}"></i><select data-t="${T}" aria-label="${T} colour"><option value="">Auto</option>${Object.keys(names).sort((a, b) => a.localeCompare(b)).map(n => `<option value="${names[n]}"${set && names[n].toUpperCase() === cur.toUpperCase() ? " selected" : ""}>${n}</option>`).join("")}</select>`
+      : `<input type="color" data-t="${T}" value="${cur}" aria-label="${T} colour">`;
+    return `<div class="sc${set ? "" : " auto"}" role="listitem"><span>${T}</span>${pick}
+      ${html ? "" : `<button type="button" data-auto="${T}"${set ? "" : " disabled"} title="The theme's or the song's own">Auto</button>`}</div>`; }).join("");
+  const save = o => { try { localStorage.setItem("djay.sectionColors", JSON.stringify(o)); } catch (_) {} renderSecColours(); };
+  box.querySelectorAll("input[type=color]").forEach(inp => inp.onchange = () => save({ ...fixed, [inp.dataset.t]: inp.value }));
+  box.querySelectorAll("select[data-t]").forEach(sel => sel.onchange = () => { const o = { ...fixed }; if (sel.value) o[sel.dataset.t] = sel.value; else delete o[sel.dataset.t]; save(o); });
+  box.querySelectorAll(".sw button[data-c]").forEach(b => b.onclick = () => save({ ...fixed, [b.dataset.t]: b.dataset.c }));
+  box.querySelectorAll("button[data-auto]").forEach(b => b.onclick = () => { const o = { ...fixed }; delete o[b.dataset.auto]; save(o); });
+}
+renderSecColours();
+addEventListener("djay-sections", renderSecColours);
+document.querySelectorAll('input[name="theme"]').forEach(r => r.addEventListener("change", () => setTimeout(renderSecColours, 60)));   // (Color Fills or not: swatches or a picker)
+</script>
+<script>
+// Controller mapping (Controllers.swift / MappingEngine): the app sends the controls ("mapping") and each message while
+// this page is open ("ctlMsg"); a change is sent as dd.mapSet {id, bind} (null: back to its default), at once
+(() => {
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine);
+const post = m => { if (NATIVE) window.webkit.messageHandlers.engine.postMessage(m); };
+const M = { d: null, sel: null, learn: false, acts: new Map() };
+// the values an action is sent with, named (pads, pad modes, stems …)
+const VOPTS = {
+  pad: [1, 2, 3, 4, 5, 6, 7, 8].map(i => [i, `Pad ${i}`]),
+  padMode: ["Hot cues", "Roll", "Beat jumps", "Stems", "Loops"].map((n, i) => [i, n]),
+  stemButton: ["Vocals", "Other", "Bass", "Drums"].flatMap((n, i) => [[i + 1, `${n} on / off`]]).concat(["Vocals", "Other", "Bass", "Drums"].map((n, i) => [i + 5, `${n} alone`])),
+  fxArm: [0, 1, 2, 3, 4, 5].map(i => [i, `Effect ${i % 3 + 1} (${i < 3 ? "left" : "right"} side's)`]),
+  bend: [[1, "Faster"], [-1, "Slower"]],
+  play: [[-1, "Play or pause"], [1, "Play"], [0, "Pause"]],
+  beatJump: [-32, -16, -8, -4, -2, -1, 1, 2, 4, 8, 16, 32].map(b => [b, `${b < 0 ? "Back" : "On"} ${Math.abs(b)} beat${Math.abs(b) === 1 ? "" : "s"}`]),
+  hotCue: [1, 2, 3, 4, 5, 6, 7, 8].map(i => [i, `Hot cue ${i}`]),
+  hotCueClear: [1, 2, 3, 4, 5, 6, 7, 8].map(i => [i, `Hot cue ${i}`]),
+  loopSet: [[0.25, "¼ beat"], [0.5, "½ beat"], [1, "1 beat"], [2, "2 beats"], [4, "4 beats"], [8, "8 beats"], [16, "16 beats"], [32, "32 beats"]],
+  tempoTurn: [[0.1, "0.1% a click"], [0.5, "0.5% a click"], [1, "1% a click"]],
+  bpmTurn: [[0.1, "0.1 BPM a click"], [0.5, "0.5 BPM a click"], [1, "1 BPM a click"]],
+  ...Object.fromEntries(["jog", "jogScratch", "jogNudge", "jogSearch"].map(a => [a, [128, 256, 360, 512, 720, 1024, 2048, 4096, 8192].map(n => [n, `${n} steps a turn`])])),
+  tempoStep: [[0.1, "Faster 0.1%"], [-0.1, "Slower 0.1%"], [0.5, "Faster 0.5%"], [-0.5, "Slower 0.5%"], [1, "Faster 1%"], [-1, "Slower 1%"]],
+};
+const MODES = { "2": "TWO / FOUR DECK", A: "AUTO-MODE", M: "MASHUP" };
+const modesOf = a => a && a.modes ? [...a.modes].map(m => MODES[m]).filter(Boolean).join(", ") : "";
+const short = a => (a.label || a.id).replace(/\s*\(.*\)\s*$/, "");
+function says(b, c) {   // a binding in words
+  if (!b) return "—";
+  if (!b.action) return "Nothing";
+  const a = M.acts.get(b.action) || { id: b.action, label: b.action };
+  const vo = VOPTS[b.action] && VOPTS[b.action].find(([v]) => v === (b.v ?? a.v ?? 1));
+  let t = vo && ["pad", "hotCue", "play", "stemButton"].includes(b.action) ? vo[1] : short(a) + (vo ? `: ${vo[1]}` : "");
+  if (a.deck !== false) t += M.d && M.d.device === "s3" && c.ch <= 2 && !b.deck ? ` · ${c.ch === 1 ? "left" : "right"} deck` : ` · deck ${b.deck || c.deck}`;
+  if (c.button && b.mode && b.mode !== (a.kind === "hold" ? "hold" : "press")) t += ` (${b.mode})`;
+  if (b.invert) t += " (turned around)";
+  return t;
+}
+const kindFits = c => c.button ? ["press", "hold"] : c.value === "signed" || c.value === "offset" ? ["relative"] : c.value === "raw" ? ["raw", "value"] : ["value"];
+function actionOptions(c, cur, none) {
+  const fit = kindFits(c), groups = new Map();
+  for (const a of M.acts.values()) {
+    if (!a.id || !((a.kinds || [a.kind]).some(x => fit.includes(x)) || a.id === cur)) continue;
+    if (a.generic && !M.d.generic && a.id !== cur) continue;   // (Shift, jog wheels: the Rane's and S3's are their own)
+    if (!groups.has(a.group)) groups.set(a.group, []);
+    groups.get(a.group).push(a);
+  }
+  return `<option value=""${cur === "" ? " selected" : ""}>${none}</option>` + [...groups].map(([g, as]) => `<optgroup label="${esc(g)}">${as.map(a => `<option value="${esc(a.id)}"${a.id === cur ? " selected" : ""}>${esc(short(a))}</option>`).join("")}</optgroup>`).join("");
+}
+function eff(c) { return c.bind || c.default || { action: "" }; }
+// with Shift: yours ("=": the same as without), else its default Shift action, else the same (null)
+function shEff(c) { return c.shiftBind ? (c.shiftBind.action === "=" ? null : c.shiftBind) : c.shiftDefault || null; }
+// the controllers the editor can show: picked here (the connected one until you pick)
+function renderDevs(d) {
+  const box = $("map-devs"), devs = d.devices || [];
+  box.hidden = devs.length < 2;
+  box.innerHTML = devs.map(v => `<button type="button" role="radio" aria-checked="${v.id === d.device}" data-dev="${esc(v.id)}"><span class="cd${v.connected ? " on" : ""}" aria-hidden="true"></span>${esc(v.name)} <small>${v.generic ? "MIDI" : v.connected ? "connected" : "not connected"}</small></button>`).join("");
+  box.querySelectorAll("[data-dev]").forEach(b => b.onclick = () => { if (b.dataset.dev !== d.device) { M.sel = null; post({ cmd: "dd.mapDevice", device: b.dataset.dev }); } });
+  const pcOk = !!d.padColors; $("pc-open").hidden = !pcOk; if (!pcOk && PC.open) pcOpen(false);
+}
+function render() {
+  const d = M.d, list = $("map-list");
+  if (!d) return;
+  $("map-dev").textContent = `${d.name}${d.connected ? "" : " · not connected"}${d.changed ? ` · ${d.changed} changed` : ""}`;
+  $("map-reset").disabled = !d.changed;
+  if (d.error) { list.innerHTML = `<p class="map-intro">${esc(d.error)}</p>`; return; }
+  if (d.generic && !d.controls.length) { openList(true); list.innerHTML = `<p class="map-intro">No controls yet. Touch each button, pad, knob and fader on the ${esc(d.name)} that you want to use: each appears here as you touch it. Turn a knob or move a fader through some of its range so it's recognised as one.</p>`; return; }
+  const q = $("map-q").value.trim().toLowerCase(), only = $("map-changed").checked;
+  let html = "", sec = null;
+  for (const c of d.controls) {
+    const se = shEff(c), changed = !!(c.bind || c.shiftBind || c.added), text = c.fixed ? c.fixed : says(eff(c), c) + (se ? ` <span class="sh">· with Shift: ${esc(says(se, c))}</span>` : "");
+    if (only && !changed) continue;
+    if (q && !`${c.section} ${c.label} ${c.fixed ? c.fixed : says(eff(c), c)} ${se ? says(se, c) : ""}`.toLowerCase().includes(q)) continue;
+    if (c.section !== sec) { sec = c.section; html += `<div class="msec">${esc(sec)}</div>`; }
+    const where = M.d.device === "s3" ? "" : c.msg === "pb" ? `pitch bend · ch ${c.ch}` : `${c.msg === "note" ? "note" : "CC"} ${c.num}${c.lsb != null ? ` + ${c.lsb}` : ""}${c.val != null ? ` = ${c.val}` : ""} · ch ${c.ch}`;   // (the S3's: made-up messages, nothing to show)
+    html += `<div class="mrow${c.fixed ? " fixed" : ""}${M.sel === c.id ? " sel" : ""}" data-id="${esc(c.id)}"${c.fixed ? "" : ' role="button" tabindex="0"'} aria-expanded="${M.sel === c.id}">
+      <span class="mn">${esc(c.label)}<small>${where}</small></span><span class="md">${c.fixed ? esc(text) : text}</span>
+      <span class="mt">${c.fixed ? "fixed" : c.added ? "added" : changed ? "changed" : ""}</span></div>`;
+    if (M.sel === c.id && !c.fixed) html += editor(c);
+  }
+  list.innerHTML = html || '<p class="map-intro">No control matches.</p>';
+  wire();
+}
+function editor(c) {
+  // Without Shift / With Shift: the same fields for each (with Shift: also "the same as without")
+  const sh = !!M.shTab, se = shEff(c), same = sh && !se;
+  const b = sh ? (se || { action: "-" }) : eff(c), a = M.acts.get(b.action), btn = !!c.button;
+  const vo = a && VOPTS[a.id], hasDeck = a && a.deck !== false;
+  const mode = b.mode || (a && a.kind === "hold" ? "hold" : "press");
+  const sideDeck = M.d.device === "s3" && c.ch <= 2;   // (the S3's deck controls: the deck that side plays)
+  const deckSel = `<select data-f="deck">${[1, 2, 3, 4].map(k => `<option value="${k}"${(b.deck || c.deck) === k ? " selected" : ""}>${k === c.deck && sideDeck ? "This side's deck" : `Deck ${k}${k === c.deck ? " (its own)" : ""}`}</option>`).join("")}</select>`;
+  const kindNow = c.button ? "button" : c.value === "signed" ? "encoder" : c.value === "offset" ? "encoder64" : "knob";
+  const kinds = [["button", "Button"], ["knob", c.msg === "cc14" ? "Fader or knob (fine: two CCs)" : "Knob or fader"], ["encoder", "Endless knob (1 on, 127 back)"], ["encoder64", "Endless knob (65 on, 63 back)"]];
+  const kindSel = c.added && c.msg !== "note" && c.msg !== "pb" ? `<span>It's a</span><select data-f="kind">${kinds.map(([v, n]) => `<option value="${v}"${kindNow === v ? " selected" : ""}>${n}</option>`).join("")}</select>` : "";
+  const nameIn = c.added ? `<span>Name</span><input type="text" data-f="label" maxlength="60" value="${esc(c.label)}" aria-label="The control's name">` : "";
+  const devLights = ((M.d.devices || []).find(v => v.id === M.d.device) || {}).lights;
+  const lightRow = M.d.generic && c.button ? `<span>Light</span><div class="mlight"><label style="font-size:13px"><input type="checkbox" data-f="light"${c.light ? " checked" : ""}> Lights up with what it does</label>
+      ${c.light ? `<label>on <input type="number" data-f="lon" min="0" max="127" value="${c.lightOn}"></label><label>off <input type="number" data-f="loff" min="0" max="127" value="${c.lightOff}"></label>
+      <button type="button" data-f="ltest"${devLights ? "" : " disabled title=\"The controller has no MIDI input for lights\""}>Test</button>` : ""}</div>
+      <span></span><small class="mwhere">Sent back as ${c.msg === "note" ? "note" : "CC"} ${c.num} on channel ${c.ch}. Controllers differ: if it doesn't light, try on 1 or 64, or see its manual for its light values.</small>` : "";
+  const tabs = `<span></span><div class="seg" role="radiogroup" aria-label="Which to set">${[["0", "Without Shift"], ["1", "With Shift held"]].map(([v, n]) => `<input type="radio" data-f="tab" name="mt-${esc(c.id)}" id="mt-${esc(c.id)}-${v}" value="${v}"${(v === "1") === sh ? " checked" : ""}><label for="mt-${esc(c.id)}-${v}">${n}</label>`).join("")}</div>`;
+  const acts = sh ? actionOptions(c, b.action, "Nothing").replace('<option value=""', `<option value="-"${same ? " selected" : ""}>The same as without Shift</option><option value=""`) : actionOptions(c, b.action, "Nothing");
+  return `<div class="medit" data-for="${esc(c.id)}">
+    ${nameIn}
+    ${kindSel}
+    ${tabs}
+    <span>${sh ? "With Shift" : "Does"}</span><select data-f="action" aria-label="What ${esc(c.label)} does${sh ? " with Shift held" : ""}">${acts}</select>
+    ${a && modesOf(a) ? `<span></span><small class="mwhere">Works in ${esc(modesOf(a))}</small>` : ""}
+    ${hasDeck ? `<span>Deck</span>${deckSel}` : ""}
+    ${vo ? `<span>Which</span><select data-f="v">${vo.map(([v, n]) => `<option value="${v}"${(b.v ?? a.v ?? 1) === v ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>` : ""}
+    ${btn && a ? `<span>Press</span><div class="seg" role="radiogroup" aria-label="How it acts">${[["press", "Press"], ["hold", "Hold"], ["toggle", "Toggle"]].map(([m, n]) => `<input type="radio" name="mm-${esc(c.id)}" id="mm-${esc(c.id)}-${m}" value="${m}"${mode === m ? " checked" : ""}><label for="mm-${esc(c.id)}-${m}">${n}</label>`).join("")}</div>` : ""}
+    ${!btn && a ? `<span>Turned</span><label style="font-size:13px"><input type="checkbox" data-f="invert"${b.invert ? " checked" : ""}> Around (the other way)</label>` : ""}
+    ${sh ? "" : lightRow}
+    <div class="acts">${c.added ? `<button type="button" data-f="remove">Remove this control</button><small>${M.d.generic ? "Learnt" : "Added by you"}: ${esc(c.msg === "note" ? "note" : "CC")} ${c.num}${c.lsb != null ? ` + ${c.lsb}` : ""} on channel ${c.ch}</small>` : `<button type="button" data-f="reset"${c.bind || c.shiftBind ? "" : " disabled"}>Reset to default</button><small>Default: ${esc(says(c.default, c))}${c.shiftDefault ? `; with Shift: ${esc(says(c.shiftDefault, c))}` : ""}</small>`}</div>
+  </div>`;
+}
+// the editor's fields → the binding (the same as the default: none of yours)
+function readBind(c, box, newAction) {
+  const f = n => box.querySelector(`[data-f="${n}"]`);
+  const action = f("action").value, a = M.acts.get(action);
+  if (!action) return { action: "" };
+  if (action === "-") return null;
+  const b = { action };
+  const keep = !newAction;   // (the action changed: its own defaults, not the old one's)
+  if (a.deck !== false) { const k = keep && f("deck") ? +f("deck").value : c.deck; if (k !== c.deck) b.deck = k; }
+  if (VOPTS[action]) b.v = keep && f("v") ? +f("v").value : (a.v ?? VOPTS[action][0][0]);
+  else if (a.v != null) b.v = a.v;
+  if (c.button) {
+    const m = keep && box.querySelector(`input[name="mm-${CSS.escape(c.id)}"]:checked`) ? box.querySelector(`input[name="mm-${CSS.escape(c.id)}"]:checked`).value : (a.kind === "hold" ? "hold" : "press");
+    b.mode = m;
+    if (a.offNeg && m === "hold") b.off = -b.v;
+  } else if (keep && f("invert") && f("invert").checked) b.invert = true;
+  return b;
+}
+const norm = (b, c) => b ? JSON.stringify([b.action, b.deck || c.deck, b.v ?? (M.acts.get(b.action) || {}).v ?? 1, c.button ? b.mode || ((M.acts.get(b.action) || {}).kind === "hold" ? "hold" : "press") : "", b.off ?? 0, !!b.invert]) : "";
+function send(c, b, shift) {
+  const id = shift ? c.id + "@shift" : c.id;
+  const def = shift ? c.shiftDefault : c.default;
+  const same = b && def && norm(b, c) === norm(def, c);
+  post({ cmd: "dd.mapSet", id, bind: same ? null : b });
+}
+function wire() {
+  const list = $("map-list");
+  list.querySelectorAll(".mrow:not(.fixed)").forEach(r => {
+    const pick = () => { M.sel = M.sel === r.dataset.id ? null : r.dataset.id; M.shTab = false; render(); };
+    r.onclick = pick;
+    r.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
+  });
+  const box = list.querySelector(".medit"); if (!box) return;
+  const c = M.d.controls.find(x => x.id === box.dataset.for);
+  box.querySelectorAll("select, input").forEach(el => el.onchange = () => {
+    if (el.dataset.f === "kind") { post({ cmd: "dd.mapKind", id: c.id, kind: el.value }); return; }
+    if (el.dataset.f === "label") { post({ cmd: "dd.mapLabel", id: c.id, label: el.value }); return; }
+    if (el.dataset.f === "light") { post({ cmd: "dd.mapLight", id: c.id, light: el.checked }); return; }
+    if (el.dataset.f === "lon" || el.dataset.f === "loff") { const v = Math.max(0, Math.min(127, Math.round(+el.value || 0))); post({ cmd: "dd.mapLight", id: c.id, [el.dataset.f === "lon" ? "on" : "off"]: v }); return; }
+    if (el.dataset.f === "tab") { M.shTab = el.value === "1"; render(); return; }
+    if (M.shTab) {
+      const b = readBind(c, box, el.dataset.f === "action");
+      if (!b) post({ cmd: "dd.mapSet", id: c.id + "@shift", bind: c.shiftDefault ? { action: "=" } : null });   // (the same as without)
+      else send(c, b, true);
+      return;
+    }
+    send(c, readBind(c, box, el.dataset.f === "action"), false);
+  });
+  const lt = box.querySelector('[data-f="ltest"]'); if (lt) lt.onclick = () => post({ cmd: "dd.mapLightTest", id: c.id });
+  const rm = box.querySelector('[data-f="remove"]'); if (rm) rm.onclick = () => { M.sel = null; post({ cmd: "dd.mapRemove", id: c.id }); };
+  const rs = box.querySelector('[data-f="reset"]'); if (rs) rs.onclick = () => { post({ cmd: "dd.mapSet", id: c.id, bind: null }); if (c.shiftBind) post({ cmd: "dd.mapSet", id: c.id + "@shift", bind: null }); };
+}
+function learn(on) { M.learn = on; $("map-learn").setAttribute("aria-pressed", String(on)); post({ cmd: "dd.mapLearn", on }); mon(on ? "Learn: press a button, pad or knob on the controller…" : null, on); }
+function mon(t, isLearn) { if (t == null) return; const m = $("map-mon"); m.innerHTML = t; m.classList.toggle("learn", !!isLearn); }
+function hit(id) {
+  const r = $("map-list").querySelector(`.mrow[data-id="${CSS.escape(id)}"]`); if (!r) return;
+  r.classList.add("hit"); clearTimeout(r._t); r._t = setTimeout(() => r.classList.remove("hit"), 250);
+}
+function onMsg(m) {
+  const what = m.device === "s3" ? `${m.msg === "CC" ? `turned ${m.v < 64 ? "+" + m.v : m.v - 128}` : m.press ? "pressed" : "let go"}${m.shift ? " (Shift held)" : ""}`   // (the S3's: made-up messages)
+    : m.msg === "PB" ? `pitch bend on channel ${m.ch}, ${m.v}${m.shift ? " (Shift held)" : ""}`
+    : `${m.msg} ${m.num} on channel ${m.ch}${m.msg === "CC" ? `, ${m.v}` : m.press ? ", pressed" : ", let go"}${m.shift ? " (Shift held)" : ""}`;
+  if (!m.id) {
+    if (m.msg === "note" && !m.press) return;   // (its release: the line stays on the press)
+    if (M.d && M.d.generic && m.device === M.d.device) { mon(`New control: ${what}… <small>(keep turning a knob or fader for a moment)</small>`); return; }   // (the app learns it: mapAdded)
+    mon(`Not one of the ${esc(M.d ? M.d.name : "controller")}'s controls yet: ${what} <button type="button" id="map-add">Add it as a control</button>`);
+    $("map-add").onclick = () => post({ cmd: "dd.mapAdd", msg: m.msg === "CC" ? "cc" : "note", ch: m.ch, num: m.num, button: m.msg === "CC" && (m.v === 0 || m.v === 127) });
+    if (M.learn) learn(false);
+    return;
+  }
+  const c = M.d && M.d.controls.find(x => x.id === m.id);
+  if (!m.press && (m.msg === "note" || (c && c.button && m.v < 64)) && $("map-mon").dataset.id === m.id) { hit(m.id); return; }   // (its release: the line stays as it was)
+  mon(`<b>${esc(m.section)} · ${m.shift && !m.fixed ? "Shift + " : ""}${esc(m.label)}</b> ${m.fixed ? `(fixed: ${esc(m.fixed)})` : `→ ${esc(c ? says(m.shift && shEff(c) ? shEff(c) : eff(c), c) : "")}`} · ${what}${m.fixed ? "" : ' <button type="button" id="map-go">Change it</button>'}`);
+  $("map-mon").dataset.id = m.id;
+  if ($("map-go")) $("map-go").onclick = () => { M.sel = m.id; M.shTab = !!m.shift; $("map-q").value = ""; $("map-changed").checked = false; openList(true); render();
+    const r = $("map-list").querySelector(`.mrow[data-id="${CSS.escape(m.id)}"]`); if (r) r.scrollIntoView({ block: "center", behavior: "smooth" }); };
+  // the section on screen: the control touched is picked and shown (Learn too, but the controller acts as usual)
+  if (!M.learn && !m.fixed && (m.press || m.msg === "CC" || m.msg === "PB") && (M.sel !== m.id || !!M.shTab !== !!m.shift) && M.visible) {
+    M.sel = m.id; M.shTab = !!m.shift; $("map-q").value = ""; $("map-changed").checked = false; openList(true); render();
+    const r = $("map-list").querySelector(`.mrow[data-id="${CSS.escape(m.id)}"]`); if (r) r.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  if (M.learn && !m.fixed && (m.press || m.msg === "CC" || m.msg === "PB")) {
+    M.sel = m.id; M.shTab = !!m.shift; $("map-q").value = ""; $("map-changed").checked = false; learn(false); openList(true); render();
+    const r = $("map-list").querySelector(`.mrow[data-id="${CSS.escape(m.id)}"]`); if (r) r.scrollIntoView({ block: "center", behavior: "smooth" });
+    mon(`<b>${esc(m.section)} · ${m.shift ? "Shift + " : ""}${esc(m.label)}</b>: choose what it does below.`);
+  }
+  hit(m.id);
+}
+const prev = window.__adjEvent;
+window.__adjEvent = (name, d) => {
+  if (name === "mapping") {
+    if (M.d && M.d.device !== d.device) { M.sel = null; $("map-mon").textContent = "Open in"; }   // (another controller: its own list)
+    M.d = d; M.acts = new Map(((d.actions && d.actions.actions) || []).map(a => [a.id, a]));
+    renderDevs(d); impLoad(d);
+    if (d.padColors && !PC.saveT) { PC.colors = [...d.padColors]; if (PC.open) { pcRender(); pcPreview(); } }
+    if (M.learn !== !!d.learn) { M.learn = !!d.learn; $("map-learn").setAttribute("aria-pressed", String(M.learn)); }
+    if ($("map-mon").textContent.startsWith("Open in")) mon(d.connected ? "Press any control on the controller to see it here." : `The ${esc(d.name)} isn't connected: you can still change its mapping.`);
+    render(); return;
+  }
+  if (name === "ctlMsg") { onMsg(d); return; }
+  if (name === "chosenFolder" && d.id === "map-djay") { impUse(d.path); return; }
+  if (name === "mapAdded") { M.sel = d.id; $("map-q").value = ""; $("map-changed").checked = false; openList(true); mon("Added: choose what it does below."); setTimeout(() => { const r = $("map-list").querySelector(`.mrow[data-id="${CSS.escape(d.id)}"]`); if (r) r.scrollIntoView({ block: "center", behavior: "smooth" }); }, 50); return; }
+  return prev ? prev(name, d) : undefined;
+};
+$("map-learn").onclick = () => learn(!M.learn);
+// ---- a djay Pro mapping as the start (djay_midi_import.py): djay's own for this controller, yours, or a file chosen
+const IMP = { device: null, list: [] };
+async function impLoad(d) {
+  const box = $("map-imp");
+  box.hidden = !d.generic;
+  if (!d.generic || IMP.device === d.device) return;
+  IMP.device = d.device; $("map-imp-note").textContent = "";
+  try { IMP.list = (await (await fetch(`/api/midimap/djay?device=${encodeURIComponent(d.name)}`, { cache: "no-store" })).json()).candidates || []; } catch (_) { IMP.list = []; }
+  const made = IMP.list.filter(c => c.match), mine = IMP.list.filter(c => !c.match);
+  const opt = c => `<option value="${esc(c.path)}">${esc(c.name)}${c.source === "djay's" ? " (djay's own)" : ""}</option>`;
+  $("map-imp-sel").innerHTML = (made.length ? `<optgroup label="Made for the ${esc(d.name)}">${made.map(opt).join("")}</optgroup>` : "")
+    + (mine.length ? `<optgroup label="Your djay mappings">${mine.map(opt).join("")}</optgroup>` : "");
+  $("map-imp-sel").hidden = $("map-imp-go").hidden = !IMP.list.length;
+  if (made.length && !d.controls.length) $("map-imp-note").textContent = `djay Pro has a mapping for the ${d.name}: use it as the start, then change what you like.`;
+  else if (!IMP.list.length) $("map-imp-note").textContent = "No djay Pro mappings found. If you have one (.djayMidiMapping), choose it.";
+}
+async function impUse(path) {
+  const d = M.d, note = $("map-imp-note");
+  if (!d || !path) return;
+  note.textContent = "Reading it…";
+  let r;
+  try { const res = await fetch("/api/midimap/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path, device: d.name }) });
+    r = await res.json(); if (!res.ok) throw new Error(r.error || res.status); }
+  catch (e) { note.textContent = `Couldn't use it: ${e.message}`; return; }
+  if (!r.controls) { note.textContent = `Nothing in ${r.from} that Phrase DJ can do.`; return; }
+  if (d.controls.length && !confirm(`Replace the ${d.name}'s ${d.controls.length} control${d.controls.length === 1 ? "" : "s"} with the ${r.controls} from "${r.from}"?`)) { note.textContent = ""; return; }
+  M.sel = null; post({ cmd: "dd.mapImport", overrides: r.overrides }); openList(true);
+  const left = r.left.slice(0, 6).map(([w, n]) => `${w} (${n})`).join(", ");
+  note.textContent = `From "${r.from}": ${r.controls} controls, ${r.mapped} things they do.${left ? ` Left out: ${left}${r.left.length > 6 ? ", and more" : ""}.` : ""}${r.conditional ? ` ${r.conditional} bindings in djay's own layers left out.` : ""} Check a few, then change what you like.`;
+}
+$("map-imp-go").onclick = () => impUse($("map-imp-sel").value);
+$("map-imp-file").onclick = () => post({ cmd: "app.chooseFolder", id: "map-djay", files: true, prompt: "Use this mapping" });
+// ---- hot cue pad colours: each hot cue's colour number on the Rane, picked by eye against the screen's (--cue-n).
+// While open the pads show them (dd.mapPadPreview: both decks' pads 1-8); "The Rane's colours" pages through its
+// palette instead, a number a pad (deck 1's 1-8, then deck 2's), to pick from. Saved as dd.mapPadColors.
+const PC = { open: false, cur: 0, page: -1, colors: null, saveT: 0 };
+function pcPreview() {
+  if (!PC.open || !PC.colors) { post({ cmd: "dd.mapPadPreview", vals: null }); return; }
+  const vals = PC.page < 0 ? [...PC.colors, ...PC.colors] : Array.from({ length: 16 }, (_, j) => { const n = PC.page * 16 + j + 1; return n <= 63 ? n : 0; });
+  post({ cmd: "dd.mapPadPreview", vals });
+}
+function pcRender() {
+  if (!PC.colors) return;
+  const def = (M.d && M.d.padColorsDefault) || [];
+  $("pc-rows").innerHTML = PC.colors.map((v, i) => `<div class="pc-row" role="radio" tabindex="${i === PC.cur ? 0 : -1}" aria-checked="${i === PC.cur}" data-i="${i}">
+    <span class="sw" style="background:var(--cue-${i + 1})"></span><span class="nm">Hot cue ${i + 1}${def[i] !== v ? ' <span class="ch">changed</span>' : ""}</span>
+    <button type="button" data-d="-1" aria-label="Hot cue ${i + 1}: the colour number before">◄</button><output aria-label="Hot cue ${i + 1}'s colour number">${v}</output><button type="button" data-d="1" aria-label="Hot cue ${i + 1}: the next colour number">►</button></div>`).join("");
+  $("pc-rows").querySelectorAll(".pc-row").forEach(r => {
+    const i = +r.dataset.i;
+    r.onclick = e => { const b = e.target.closest("button"); PC.cur = i; if (b) pcSet(i, PC.colors[i] + +b.dataset.d); else pcRender(); };
+    r.onkeydown = e => {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); pcSet(i, PC.colors[i] + (e.key === "ArrowRight" ? 1 : -1)); }
+      else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); PC.cur = (i + (e.key === "ArrowDown" ? 1 : 7)) % 8; pcRender(); $("pc-rows").querySelector(`[data-i="${PC.cur}"]`).focus(); }
+    };
+  });
+  document.querySelectorAll(".pc-bar [data-page]").forEach(b => b.classList.toggle("on", +b.dataset.page === PC.page));
+  $("pc-mine").setAttribute("aria-pressed", String(PC.page < 0));
+  const pal = $("pc-pal"); pal.hidden = PC.page < 0;
+  if (PC.page >= 0) {
+    const cell = j => { const n = PC.page * 16 + j + 1; return n <= 63 ? `<button type="button" data-n="${n}" title="Hot cue ${PC.cur + 1} gets colour ${n}">${n}</button>` : "<span></span>"; };
+    pal.innerHTML = [0, 1].map(d => `<div class="dk"><b>Deck ${d + 1}'s pads (top row 1–4)</b>${Array.from({ length: 8 }, (_, j) => cell(d * 8 + j)).join("")}</div>`).join("")
+      + `<p class="pc-help" style="flex-basis:100%;margin:0">Click a number to give it to hot cue ${PC.cur + 1}.</p>`;
+    pal.querySelectorAll("[data-n]").forEach(b => b.onclick = () => pcSet(PC.cur, +b.dataset.n));
+  }
+}
+function pcSet(i, v) {
+  PC.colors[i] = Math.max(1, Math.min(63, v));
+  pcRender(); pcPreview();
+  const r = $("pc-rows").querySelector(`[data-i="${i}"]`); if (r) r.focus();
+  clearTimeout(PC.saveT); PC.saveT = setTimeout(() => { PC.saveT = 0; post({ cmd: "dd.mapPadColors", colors: PC.colors }); }, 300);
+}
+function pcOpen(on) {
+  PC.open = on; $("pc").hidden = !on; $("pc-open").setAttribute("aria-expanded", String(on));
+  if (on) { PC.page = -1; PC.colors = PC.colors || [...((M.d && M.d.padColors) || [48, 52, 7, 60, 12, 50, 13, 19])]; pcRender(); }
+  pcPreview();
+}
+$("pc-open").onclick = () => pcOpen($("pc").hidden);
+document.querySelectorAll(".pc-bar [data-page]").forEach(b => b.onclick = () => { PC.page = +b.dataset.page; pcRender(); pcPreview(); });
+$("pc-mine").onclick = () => { PC.page = -1; pcRender(); pcPreview(); };
+$("pc-reset").onclick = () => { if (!M.d || !M.d.padColorsDefault) return; PC.colors = [...M.d.padColorsDefault]; PC.page = -1; pcRender(); pcPreview(); post({ cmd: "dd.mapPadColors", colors: null }); };
+// (is the section on screen: a control touched is then picked in the list)
+if ("IntersectionObserver" in window) new IntersectionObserver(es => { for (const e of es) M.visible = e.isIntersecting; }, { threshold: 0.05 }).observe($("mapping"));
+function openList(on) {
+  $("map-more").hidden = !on; $("map-open").setAttribute("aria-expanded", String(on));
+  $("map-open").firstChild.textContent = on ? "Hide the controls" : "Show the controls";
+}
+$("map-open").onclick = () => openList($("map-more").hidden);
+$("map-q").oninput = render;
+$("map-changed").onchange = render;
+$("map-reveal").onclick = () => post({ cmd: "dd.mapReveal" });
+$("map-reset").onclick = () => { if (confirm(`Put every control of the ${M.d ? M.d.name : "controller"} back to its default?`)) { M.sel = null; post({ cmd: "dd.mapResetAll" }); } };
+if (NATIVE) {
+  post({ cmd: "dd.mapWatch", on: true }); post({ cmd: "dd.mapGet" });
+  addEventListener("pagehide", () => post({ cmd: "dd.mapWatch", on: false }));
+} else { for (const id of ["map-learn", "map-reveal", "map-reset", "pc-open"]) $(id).disabled = true; }
+})();
+</script>

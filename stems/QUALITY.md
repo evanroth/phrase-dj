@@ -1,0 +1,70 @@
+# Vocal separation quality (stems/separate.py --quality)
+
+Problem: vocals audible in OTHER. OTHER is the remainder (mix − vocals − drums − bass), so any voice the vocal
+model misses ends up there.
+
+## Measured (2026-10-19, M2 Pro with 16 GB, djay Pro / Mixxx / DJ Deck open)
+
+Metric: an independent vocal model (UVR-MDX-NET Voc FT) separates the song minus the vocal stem; how loud the voice it
+still finds is, relative to the vocal stem (dB; lower = less voice left in drums + bass + OTHER).
+
+"Big Brother" (Stevie Wonder, 3:34):
+
+| Vocals                                           | left over | time      |
+|--------------------------------------------------|-----------|-----------|
+| Mel-Band RoFormer, Kim (fast, the old default)   | −19.3 dB  | ~1 min    |
+| + second pass on what's left (high)              | −22.9 dB  | +1 min    |
+| + third pass                                     | −23.1 dB  | +1 min    |
+| Kim + BS-RoFormer ViperX 1297 averaged + 2nd pass (best) | −24.2 dB | +20 min |
+| Kim + BS-RoFormer averaged (no pass)             | −18.3 dB  |           |
+| BS-RoFormer ViperX 1297 alone                    | −15.4 dB  | ~20 min   |
+| Aname "vocal fullness" alone                     | −14.4 dB  | ~8 min    |
+| becruily alone                                   | −12.5 dB  | ~8 min    |
+| Gabox FV4 alone                                  | −12.1 dB  | ~5 min    |
+
+"There She Goes Again" (2:41): one pass already leaves −40 dB; extra passes change nothing (and add only −47 dB).
+
+So: the second pass is what helps (more than halves what's left); other models alone and plain averages are worse
+than Kim's; BS-RoFormer only helps combined with Kim and a second pass, and is ~20× slower (dim 512, depth 12).
+Listening files: the scratch folder of this session (`<song>__rest_<variant>.wav`).
+
+## The real leak: Demucs's vocals (2026-10-19, "Lucifer" by Jay Z)
+
+On "Lucifer" the vocals stayed audible in OTHER at every quality: the voice left followed the rap all the way through,
+~21 dB under the vocal stem. Demucs (drums + bass, step 3) finds most of it as vocals of its own, but OTHER was the
+remainder (instrumental − drums − bass), so Demucs's vocals ended up in OTHER. Now they join the vocal stem
+(pipeline 2). Voice left in OTHER:
+
+| Vocals                     | before (pipeline 1) | with Demucs's vocals moved (pipeline 2) |
+|----------------------------|---------------------|-----------------------------------------|
+| fast (1 pass)              | −4.8 dB             | −42.0 dB                                |
+| high (2 passes)            | −20.9 dB            | −51.6 dB                                |
+| Kim + BS-RoFormer + 2nd pass | −21.0 dB          | −51.5 dB                                |
+
+htdemucs_ft caught slightly less (−48.7 dB) at 5× the time. So: high is the default, best is a third pass, and
+BS-RoFormer isn't used (no gain once Demucs's vocals are moved, ~20 min a song).
+
+## Drums + bass: BS-RoFormer replaces Demucs (pipeline 3, 2026-11-24)
+
+Why: Demucs htdemucs's weights and diffq (which audio-separator's Demucs code imports) aren't licensed for sale
+(NOTES/licence-audit-2026-11-23.md). Candidates tested on Kim's instrumental (work/stemtest-2026-11-24, M2 Pro 16 GB,
+MPS capped at ~5.9 GB): SCNet huge (Aname) and SCNet XL (ZFTurbo) run out of GPU memory even in 5 s pieces (their
+LSTMs take ~4–5 GB; uncapped, SCNet huge froze the Mac); BS-RoFormer (ZFTurbo, ep 17, release v1.0.12) runs in
+~0.75× the song's length, using ~7 GB of the Mac's memory at its lowest. NUO-STEMS 4 uses the same pair (Kim's
+Mel-Band RoFormer for vocals, BS-RoFormer for the rest).
+
+The app at Best, old (Demucs, high, or Best for Beamer) against new (BS-RoFormer, best), dB:
+
+| Song                  | voice left in OTHER | bass left in OTHER | other sounds in BASS |
+|-----------------------|---------------------|--------------------|----------------------|
+| Beamer Whethan        | −49.6 → −11.5 *     | −15.2 → −17.5      | −16.5 → −16.2        |
+| There She Goes Again  | −60.4 → −51.4       | −12.1 → −14.1      | −38.7 → −35.9        |
+| Big Brother           | −22.1 → −23.5       | −6.1 → −6.2        | −16.3 → −17.1        |
+
+\* Beamer Whethan: the "voice" Kim finds in the new OTHER (20–55 s, 65–90 s) is a vocal-like synth; the user listened:
+"it's other". Demucs put it in its vocals, which the app moves to the vocal stem.
+
+Also fixed: audio-separator scaled any input peaking over 1.0 down to 1.0, with its stems, and never back, so the
+rest (of the voice, drums and bass) stayed in OTHER (Beamer Whethan's decoded mix peaks at 1.27: 0.79×). Its
+spec_utils.normalize is now a no-op (separate.py, _patch_audio_separator). User listened to all three songs:
+"BS-RoFormer sounds fine".
