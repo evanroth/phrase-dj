@@ -3460,6 +3460,7 @@ def main():
     try:
         srv = Server(("127.0.0.1", args.port), Handler)
         srv.daemon_threads = True
+        server_log.write_pid(args.port)
         resumed = restore_queue()
         threading.Thread(target=warm_autodj, daemon=True).start()
         threading.Thread(target=stems_worker, daemon=True).start()

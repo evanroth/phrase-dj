@@ -87,3 +87,16 @@ def request_error(server_name, client_address):
         return
     print(f"{server_name}: uncaught exception in request thread {name}:\n{traceback.format_exc()}", end="",
           file=sys.stderr, flush=True)
+
+
+def write_pid(port):
+    """~/Library/Logs/PhraseDJ/server-<port>.pid: the app finds this server there to ask it for a thread dump
+    (SIGUSR1, set up above; a server without it would stop on that signal, so the file is the go-ahead)."""
+    import os
+    d = os.path.expanduser("~/Library/Logs/PhraseDJ")
+    try:
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, f"server-{port}.pid"), "w") as f:
+            f.write(f"{os.getpid()}\n")
+    except OSError as e:
+        print(f"couldn't write the pid file: {e}", file=sys.stderr, flush=True)
