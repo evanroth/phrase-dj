@@ -30,7 +30,7 @@ TWO DECK and FOUR DECK work without a controller. Deck 1 is under the left hand 
 | Nudge slower / faster (held) | `A` `S` | `J` `K` |
 | Jump back / forward a bar (shift: 8 bars) | `D` `F` | `L` `;` |
 | CUE, PLAY, SYNC | `Z` `X` `C` | `M` `,` `.` |
-| Load the chosen song | shift `G` | shift `H` |
+| Load the song you clicked in the library | ⌘← or shift `G` | ⌘→ or shift `H` |
 
 Space plays or stops the last deck you used. Enter opens the library.
 

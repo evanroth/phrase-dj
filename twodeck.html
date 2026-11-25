@@ -975,7 +975,7 @@ addEventListener("keydown", e => {
 //   nudge slower/faster   A S      |  J K        while held
 //   jump back / forward   D F      |  L ;        a bar; shift: 8 bars (the song's own bar length)
 //   CUE  PLAY  SYNC       Z X C    |  M , .      CUE as a CDJ's: held, it plays from the cue point
-//   load the chosen song  shift G  |  shift H
+//   load the chosen song  shift G  |  shift H    (or ⌘← / ⌘→, as in Serato)
 const KEYMAP = (() => {
   const m = {};
   const side = (k, cues, stems, nudge, jump, [cue, play, sync], load) => {
@@ -992,8 +992,9 @@ const KEYMAP = (() => {
 })();
 const KEYHELD = new Map();   // a held key's code → what letting it go does
 addEventListener("keydown", e => {
-  const b = KEYMAP[e.code], t = e.target;
-  if (!b || e.metaKey || e.ctrlKey || e.altKey || (b.shift && !e.shiftKey) || !D[b.k]) return;
+  const t = e.target, cmdLoad = e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey ? { ArrowLeft: 0, ArrowRight: 1 }[e.code] : undefined;
+  const b = cmdLoad != null ? { k: cmdLoad, a: "load" } : KEYMAP[e.code];
+  if (!b || (cmdLoad == null && (e.metaKey || e.ctrlKey || e.altKey || (b.shift && !e.shiftKey))) || !D[b.k]) return;
   // (typing in a field is typing; a slider, checkbox or knob clicked last still leaves the keys to the decks)
   if (t.closest && (t.closest("textarea, select, [contenteditable]") || (t.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(t.type)))) return;
   e.preventDefault(); e.stopPropagation();
@@ -1006,6 +1007,9 @@ addEventListener("keydown", e => {
   } else if (b.bars) {
     const bpb = (dk.info && dk.info.beatsPerBar) || 4;
     __midiAction({ deck: k, a: "beatJump", v: b.bars * bpb * (e.shiftKey ? 8 : 1) });
+  } else if (b.a === "load") {   // the song you clicked in the library (else the controller knob's)
+    const M = window.LibMarks, u = M && M.last && M.sel.has(M.last) ? M.last : LIB.sel;
+    if (u) loadDeck(k, u); else toast("Click a song in the library first");
   } else if (b.stem) {
     const g = PAD_STEMS[b.stem - 1], on = dk.stemOn || {};
     if (e.shiftKey && SOLO_STEMS.every(x => !!on[x] === (x === g))) stemsTo(k, null);
