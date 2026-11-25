@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")"
 arch -arm64 /usr/bin/swift build -c release --arch arm64
-BIN=.build/arm64-apple-macosx/release
+BIN=$(arch -arm64 /usr/bin/swift build -c release --arch arm64 --show-bin-path)   # (where depends on the Swift version)
 APP=build/PhraseDJ.app   # (the executable inside keeps its name, DJDeck; the bundle id too, so permissions carry over)
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
