@@ -6,6 +6,7 @@
 #                               notarise and staple (only with a Developer ID and stored notarytool credentials)
 #   PHRASEDJ_SIGN_ID="Developer ID Application: …"   pick the certificate
 #   PHRASEDJ_NOTARY_PROFILE=phrasedj                  the notarytool keychain profile (default phrasedj)
+#   PHRASEDJ_TEST_BUILD=1                             a test build from a clean tree too: no tag, no source zip
 #
 # The server's code is HEAD's (git archive): commit first. A release is built from a clean tree: it's tagged
 # v<VERSION> (raise VERSION for each release) and its source goes beside the DMG, dist/Phrase-DJ-<version>-source.zip
@@ -42,7 +43,10 @@ fetch() {   # url sha256 file: downloaded once into the cache, checked every tim
 
 RELEASE=1
 TAGGED=$(git rev-parse -q --verify "refs/tags/v$VERSION^{commit}" || true)
-if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
+if [[ -n ${PHRASEDJ_TEST_BUILD:-} ]]; then
+  RELEASE=0
+  print "Note: PHRASEDJ_TEST_BUILD: a test build, no tag, no source zip."
+elif [[ -n $(git status --porcelain --untracked-files=no) ]]; then
   RELEASE=0
   print "Note: uncommitted changes aren't packaged (the server's code is HEAD's). A test build: no tag, no source zip."
 elif [[ -n $TAGGED && $TAGGED != $(git rev-parse HEAD) ]]; then
@@ -57,6 +61,12 @@ PB=/usr/libexec/PlistBuddy
 $PB -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 $PB -c "Add :CFBundleVersion string $BUILD" "$APP/Contents/Info.plist" 2>/dev/null || $PB -c "Set :CFBundleVersion $BUILD" "$APP/Contents/Info.plist"
 $PB -c "Add :LSArchitecturePriority array" -c "Add :LSArchitecturePriority:0 string arm64" "$APP/Contents/Info.plist"
+# updates (Sparkle, app/Sources/DJDeck/Updates.swift): the Sparkle key's public half, read from this Mac's Keychain
+# (Sparkle's generate_keys made the key; -p only prints it). With no key the app never checks for updates.
+GEN=app/.build/artifacts/sparkle/Sparkle/bin/generate_keys
+if SUKEY=$($GEN -p 2>/dev/null) && [[ -n $SUKEY ]]; then
+  $PB -c "Add :SUPublicEDKey string $SUKEY" "$APP/Contents/Info.plist"; print "  updates: on (Sparkle key $SUKEY)"
+else print "  updates: off, no Sparkle key in the Keychain (make one: $GEN; then back it up: $GEN -x <file>)"; fi
 
 step "Python"
 fetch $PY_URL $PY_SHA python.tar.gz
@@ -108,6 +118,13 @@ find "$RES" -type f -perm +111 ! -name "*.so" ! -name "*.dylib" -print0 | while 
   file -b "$f" | grep -q "Mach-O" || continue
   case "$f" in */python/bin/python3*) codesign $OPTS --entitlements packaging/python.entitlements "$f" ;; *) codesign $OPTS "$f" ;; esac
 done
+# Sparkle's framework, inside out (its helpers, then the framework; the Downloader keeps its entitlements)
+SPK="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
+for x in "$SPK/XPCServices/Installer.xpc" "$SPK/XPCServices/Downloader.xpc" "$SPK/Autoupdate" "$SPK/Updater.app"; do
+  [[ -e $x ]] || continue
+  case "$x" in *Downloader.xpc) codesign $OPTS --preserve-metadata=entitlements "$x" ;; *) codesign $OPTS "$x" ;; esac
+done
+[[ -d $SPK ]] && codesign $OPTS "$APP/Contents/Frameworks/Sparkle.framework"
 codesign $OPTS --entitlements packaging/app.entitlements "$APP"
 codesign --verify --deep --strict "$APP" && print "  verified"
 

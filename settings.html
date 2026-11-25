@@ -859,7 +859,7 @@ function libShow() {
     : !d.libraryFound ? `<b class="bad">Not found</b> where it was: is djay Pro installed, or its library moved?`
     : `<b class="ok">Connected</b>${d.app && d.app.version ? ` · djay Pro ${esc(d.app.version)}` : ""} · ${d.tracks.toLocaleString()} songs, ${d.playlists} playlists, ${d.analysed.toLocaleString()} analysed${when ? ` · djay last saved ${esc(when)}` : ""}` +
       (d.metadataAllowed && d.noGrid > 0 ? `<div>${d.noGrid.toLocaleString()} not analysed yet: until they are, those songs have no waveform, beat grid or sections here, and AUTO-MODE and MASHUP can't use them. In free djay each song takes two steps: add it to a playlist, so Phrase DJ lists it, then load it from there onto a deck, so djay analyses it. Dragging a song from Finder straight onto a deck skips the first step, and adding it to a playlist alone skips the second. Analysing a group of songs at once needs djay's full version.</div>` : "") +
-      (!d.metadataAllowed ? `<div class="bad">macOS isn't letting Phrase DJ read djay's analysis: System Settings ▸ Privacy &amp; Security, allow Phrase DJ to access other apps' data.</div>` : "");
+      (!d.metadataAllowed ? `<div class="bad">macOS isn't letting Phrase DJ read djay's analysis: System Settings ▸ Privacy &amp; Security ▸ Files &amp; Folders, turn on Phrase DJ's access to other apps' data.</div>` : "");
   $("lib-on").checked = d.enabled; $("lib-write").checked = d.allowCueWrites;
   $("lib-write-note").textContent = d.cueWritesBlocked ? `Off for now: ${d.cueWritesBlocked}` : "";
   $("lib-path").textContent = d.library; $("lib-meta").textContent = d.metadata;

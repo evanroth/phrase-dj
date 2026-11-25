@@ -10,6 +10,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/DJDeck" "$APP/Contents/MacOS/DJDeck"
 cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"   # (the icon: tools/make_icon.swift draws it)
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$BIN/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"   # (updates: Updates.swift; ditto keeps its links)
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -25,6 +27,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>SUFeedURL</key><string>https://phrasedj.evan-roth.com/updates/appcast.xml</string>
   <key>NSMicrophoneUsageDescription</key><string>Recording a DJ session from the Rane ONE MKII reads its master mix from its audio inputs.</string>
   <key>NSCameraUsageDescription</key><string>VIDEO mode's camera layer shows you on the video output (and in a Twitch broadcast).</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>

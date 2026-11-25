@@ -6,13 +6,16 @@ import PackageDescription
 let package = Package(
     name: "DJDeck",
     platforms: [.macOS(.v15)],  // Synchronization.Atomic
+    // Sparkle (MIT): updates from the feed (Updates.swift). Pinned; app/build.sh copies its framework into the app
+    dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")],
     targets: [
         // Signalsmith Stretch (MIT): time-stretch with keylock, behind a small C interface
         .target(name: "CStretch", path: "Sources/CStretch", sources: ["cstretch.cpp"],
                 cxxSettings: [.headerSearchPath("vendor"), .unsafeFlags(["-O3", "-std=c++17"])],
                 linkerSettings: [.linkedFramework("Accelerate")]),
         .target(name: "DeckEngine", dependencies: ["CStretch"]),
-        .executableTarget(name: "DJDeck", dependencies: ["DeckEngine"]),
+        .executableTarget(name: "DJDeck", dependencies: ["DeckEngine", .product(name: "Sparkle", package: "Sparkle")],
+                          linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .executableTarget(name: "deckcheck", dependencies: ["DeckEngine"]),
         .executableTarget(name: "mixcheck", dependencies: ["DeckEngine"]),
         .executableTarget(name: "mapcheck", dependencies: ["DeckEngine"]),

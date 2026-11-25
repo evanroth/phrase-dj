@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     let deck = DeckEngine()
     // the Auto-DJ's and two- / four-deck mode's mixer: four decks (the Auto-DJ and two-deck mode use 0 and 1; see AutoDJ.swift)
     let mixer = Mixer(deckCount: 4)
+    // updates (Sparkle): no update window while music plays or an export renders (Updates.swift)
+    lazy var updates = Updates { [unowned self] in deck.isPlaying || mixer.decks.contains { $0.isPlayingOrCoasting } || exporter != nil }
     lazy var stemPause = StemPause()   // (stem separation waits while music plays: StemPause.swift)
     var mixerOn = false, adjLoadSeq = [0, 0, 0, 0]
     var controllers: Controllers?   // DJ controllers over MIDI (Controllers.swift)
@@ -381,6 +383,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let main = NSMenu()
         let appItem = NSMenuItem(); main.addItem(appItem)
         let appMenu = NSMenu()
+        appMenu.addItem(updates.menuItem())
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit Phrase DJ", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         let editItem = NSMenuItem(); main.addItem(editItem)
