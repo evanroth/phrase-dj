@@ -21,7 +21,8 @@ Website: <https://phrasedj.evan-roth.com>
 
 ## Keyboard
 
-TWO DECK and FOUR DECK work without a controller. Deck 1 is under the left hand and deck 2 under the right:
+TWO DECK and FOUR DECK work without a controller. Phrase DJ's own layout puts deck 1 under the left hand and deck 2
+under the right:
 
 | | Deck 1 | Deck 2 |
 |---|---|---|
@@ -33,6 +34,9 @@ TWO DECK and FOUR DECK work without a controller. Deck 1 is under the left hand 
 | Load the song you clicked in the library | ⌘← or shift `G` | ⌘→ or shift `H` |
 
 Space plays or stops the last deck you used. Enter opens the library.
+
+Settings ▸ Keyboard switches to djay Pro's layout, changes any key (click it, press the new one) and saves your own
+sets, which you can export and share. The layouts are plain `"key": "action"` lists in `keyboard_map.js`.
 
 ## How it's built
 

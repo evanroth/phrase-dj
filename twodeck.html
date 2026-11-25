@@ -568,6 +568,7 @@ body.vert.four .ch .knobs { gap: 2px; }
 <script src="/controller-lights.js"></script>
 <script src="/library-panel.js"></script>
 <script src="/section-dice.js"></script>
+<script src="/keyboard-map.js"></script>
 <script>
 (() => {
 const $ = id => document.getElementById(id);
@@ -946,78 +947,25 @@ function libOpen(on, keep = true) {
   layoutUI();   // (vertical waveforms: across while the library's open)
 }
 $("libt").onclick = () => libOpen(!document.body.classList.contains("libopen"));
-// Space: starts / stops the deck you last started or stopped (none yet: the first one playing, or with a song), whatever
-// has the focus (a button or a slider too), except a field you're typing in
-addEventListener("keydown", e => {
-  if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey) return;
-  const t = e.target;
-  if (t.closest && (t.closest("textarea, select, [contenteditable]") || (t.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(t.type)))) return;
-  e.preventDefault(); e.stopPropagation();
-  if (e.repeat) return;
-  const k = LAST_DECK != null && D[LAST_DECK] && D[LAST_DECK].info ? LAST_DECK : DECKS.find(j => D[j].playing) ?? DECKS.find(j => D[j].info);
-  if (k == null) return;
-  if (D[k].preview) play(k); else if (D[k].playing) pause(k); else play(k);   // (while a hot cue is held: it plays on)
-}, true);
 // (a button with the focus doesn't also take the Space bar as a click)
 addEventListener("keyup", e => { if (e.key === " " && !(e.target.closest && e.target.closest("textarea, select, input:not([type=range]):not([type=checkbox]):not([type=radio])"))) e.preventDefault(); }, true);
-addEventListener("keydown", e => {
-  if (e.key === "Escape" && document.body.classList.contains("libopen")) { libOpen(false); return; }
-  if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest("input, select, textarea, button, a, .knob, [role=button], [role=treeitem], .smenu")) {
-    e.preventDefault(); libOpen(!document.body.classList.contains("libopen")); return;
-  }
-  if (e.target.closest("input, select, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === "v" || e.key === "V") { UI.view = UI.view === "single" ? "stems" : "single"; viewUI(); }
-});
-// The keyboard as a controller for decks 1 and 2: deck 1 under the left hand, deck 2 under the right, the same keys in
-// the same places (by e.code: where the key is, whatever the layout). It goes through midiAction, as a controller does.
-//   hot cues 1-4          1 2 3 4  |  7 8 9 0    an empty one is set where the deck is; shift: clear it
-//   stems on / off        Q W E R  |  U I O P    vocals, melody, bass, drums; shift: that stem alone (again: all back)
-//   nudge slower/faster   A S      |  J K        while held
-//   jump back / forward   D F      |  L ;        a bar; shift: 8 bars (the song's own bar length)
-//   CUE  PLAY  SYNC       Z X C    |  M , .      CUE as a CDJ's: held, it plays from the cue point
-//   load the chosen song  shift G  |  shift H    (or ⌘← / ⌘→, as in Serato)
-const KEYMAP = (() => {
-  const m = {};
-  const side = (k, cues, stems, nudge, jump, [cue, play, sync], load) => {
-    cues.forEach((c, i) => { m[c] = { k, cue: i + 1 }; });
-    stems.forEach((c, i) => { m[c] = { k, stem: i + 1 }; });
-    nudge.forEach((c, i) => { m[c] = { k, a: "bend", v: i ? 1 : -1, up: 0 }; });
-    jump.forEach((c, i) => { m[c] = { k, bars: i ? 1 : -1 }; });
-    m[cue] = { k, a: "cue", v: 1, up: 0 }; m[play] = { k, a: "play", v: -1 }; m[sync] = { k, a: "sync" };
-    m[load] = { k, a: "load", shift: true };
-  };
-  side(0, ["Digit1", "Digit2", "Digit3", "Digit4"], ["KeyQ", "KeyW", "KeyE", "KeyR"], ["KeyA", "KeyS"], ["KeyD", "KeyF"], ["KeyZ", "KeyX", "KeyC"], "KeyG");
-  side(1, ["Digit7", "Digit8", "Digit9", "Digit0"], ["KeyU", "KeyI", "KeyO", "KeyP"], ["KeyJ", "KeyK"], ["KeyL", "Semicolon"], ["KeyM", "Comma", "Period"], "KeyH");
-  return m;
-})();
+addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("libopen")) libOpen(false); });
+// The keyboard as a controller: the layout in use (Settings ▸ Keyboard; the layouts and what each action is:
+// keyboard_map.js), its deck actions through midiAction as a controller's are. Changed in Settings: used at once.
+let KEYS = PhraseKeys.compile(PhraseKeys.current());
+addEventListener("storage", e => { if (e.key === PhraseKeys.STORE) KEYS = PhraseKeys.compile(PhraseKeys.current()); });
 const KEYHELD = new Map();   // a held key's code → what letting it go does
 addEventListener("keydown", e => {
-  const t = e.target, cmdLoad = e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey ? { ArrowLeft: 0, ArrowRight: 1 }[e.code] : undefined;
-  const b = cmdLoad != null ? { k: cmdLoad, a: "load" } : KEYMAP[e.code];
-  if (!b || (cmdLoad == null && (e.metaKey || e.ctrlKey || e.altKey || (b.shift && !e.shiftKey))) || !D[b.k]) return;
-  // (typing in a field is typing; a slider, checkbox or knob clicked last still leaves the keys to the decks)
+  const id = PhraseKeys.fromEvent(e), b = id && KEYS.get(id), t = e.target;
+  if (!b || (b.deck != null && !D[b.deck])) return;
+  // (typing in a field is typing; a slider, checkbox or knob clicked last still leaves the keys to the decks. Return on
+  // a button, link or menu is theirs)
   if (t.closest && (t.closest("textarea, select, [contenteditable]") || (t.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(t.type)))) return;
+  if (e.code === "Enter" && t.closest && t.closest("button, a, .knob, [role=button], [role=treeitem], .smenu, input")) return;
   e.preventDefault(); e.stopPropagation();
   if (e.repeat) return;
-  const k = b.k, dk = D[k];
-  if (b.cue) {
-    if (e.shiftKey) { __midiAction({ deck: k, a: "hotCueClear", v: b.cue }); return; }
-    __midiAction({ deck: k, a: "hotCue", v: b.cue });
-    KEYHELD.set(e.code, () => __midiAction({ deck: k, a: "hotCue", v: -b.cue }));
-  } else if (b.bars) {
-    const bpb = (dk.info && dk.info.beatsPerBar) || 4;
-    __midiAction({ deck: k, a: "beatJump", v: b.bars * bpb * (e.shiftKey ? 8 : 1) });
-  } else if (b.a === "load") {   // the song you clicked in the library (else the controller knob's)
-    const M = window.LibMarks, u = M && M.last && M.sel.has(M.last) ? M.last : LIB.sel;
-    if (u) loadDeck(k, u); else toast("Click a song in the library first");
-  } else if (b.stem) {
-    const g = PAD_STEMS[b.stem - 1], on = dk.stemOn || {};
-    if (e.shiftKey && SOLO_STEMS.every(x => !!on[x] === (x === g))) stemsTo(k, null);
-    else __midiAction({ deck: k, a: "stemButton", v: b.stem + (e.shiftKey ? 4 : 0) });
-  } else {
-    __midiAction({ deck: k, a: b.a, v: b.v ?? 1 });
-    if (b.up != null) KEYHELD.set(e.code, () => __midiAction({ deck: k, a: b.a, v: b.up }));
-  }
+  const up = keyAction(b.act, b.deck);
+  if (up) KEYHELD.set(e.code, up);
 }, true);
 addEventListener("keyup", e => {
   const up = KEYHELD.get(e.code); if (!up) return;
@@ -1025,6 +973,46 @@ addEventListener("keyup", e => {
 }, true);
 // (the window losing the keyboard mid-press: everything held is let go, so no cue preview or nudge sticks)
 addEventListener("blur", () => { const ups = [...KEYHELD.values()]; KEYHELD.clear(); ups.forEach(f => f()); });
+/** One action of the layout on deck `k` (null: the page's own). Returns what letting go of a held key does. */
+function keyAction(act, k) {
+  const dk = D[k], A = (a, v = 1) => __midiAction({ deck: k, a, v }), m = /^(hotCue|setCue|clearCue|stem|solo)([1-4])$/.exec(act), n = m && +m[2];
+  switch (m ? m[1] : act) {
+    case "play": A("play", -1); return null;
+    case "cue": A("cue", 1); return () => A("cue", 0);
+    case "sync": case "loop": case "loopIn": case "loopOut": case "reloop": case "loopHalf": case "loopDouble": A(act); return null;
+    case "keySync": A("key"); return null;
+    case "tempoDown": A("bpmDown"); return null;
+    case "tempoUp": A("bpmUp"); return null;
+    case "nudgeDown": A("bend", -1); return () => A("bend", 0);
+    case "nudgeUp": A("bend", 1); return () => A("bend", 0);
+    case "hotCue": A("hotCue", n); return () => A("hotCue", -n);
+    case "setCue": if (dk.info) { clearCue(k, n); A("hotCue", n); } return null;   // (an empty hot cue is set where the deck is)
+    case "clearCue": A("hotCueClear", n); return null;
+    case "stem": A("stemButton", n); return null;
+    case "solo": {   // that stem alone; pressed again while it is: every stem back
+      const g = PAD_STEMS[n - 1], on = dk.stemOn || {};
+      if (SOLO_STEMS.every(x => !!on[x] === (x === g))) stemsTo(k, null); else A("stemButton", n + 4);
+      return null;
+    }
+    case "jumpBack": case "jumpFwd": case "jumpBack8": case "jumpFwd8": {   // bars of the song's own length
+      const bpb = (dk.info && dk.info.beatsPerBar) || 4;
+      A("beatJump", (act.startsWith("jumpBack") ? -1 : 1) * bpb * (act.endsWith("8") ? 8 : 1)); return null;
+    }
+    case "load": {   // the song you clicked in the library (else the controller knob's)
+      const M = window.LibMarks, u = M && M.last && M.sel.has(M.last) ? M.last : LIB.sel;
+      if (u) loadDeck(k, u); else toast("Click a song in the library first");
+      return null;
+    }
+    case "playLast": {   // the deck you last started or stopped (none yet: the first one playing, or with a song)
+      const j = LAST_DECK != null && D[LAST_DECK] && D[LAST_DECK].info ? LAST_DECK : DECKS.find(i => D[i].playing) ?? DECKS.find(i => D[i].info);
+      if (j != null) { if (D[j].preview) play(j); else if (D[j].playing) pause(j); else play(j); }   // (while a hot cue is held: it plays on)
+      return null;
+    }
+    case "library": libOpen(!document.body.classList.contains("libopen")); return null;
+    case "view": UI.view = UI.view === "single" ? "stems" : "single"; viewUI(); return null;
+  }
+  return null;
+}
 
 // the tempo sliders' range (Settings, or right-click a tempo slider; ±16% unless changed), the same for every deck
 const TEMPO_RANGES = [4, 6, 8, 10, 16, 25, 50];

@@ -2930,6 +2930,8 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             f = video_model_file(m.group(1), unquote(m.group(2)))
             return self.send_file(f, "model/gltf-binary" if f.endswith(".glb") else "text/plain") if f else self.send(404, json.dumps({"error": "no such model"}))
+        if u.path == "/keyboard-map.js":   # the keyboard layouts, for TWO / FOUR DECK and Settings ▸ Keyboard
+            return self.send(200, open(os.path.join(HERE, "keyboard_map.js")).read(), "application/javascript")
         if u.path == "/section-dice.js":   # the section color dice, for the deck modes
             return self.send(200, open(os.path.join(HERE, "section_dice.js")).read(), "application/javascript")
         if u.path == "/song-drop.js":   # music files dropped on the app: the app's window hands them to the page

@@ -32,4 +32,13 @@ extension AppDelegate: WKUIDelegate {
         f.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
         dialog(prompt, buttons: ["OK", "Cancel"], field: f) { ok in completionHandler(ok ? f.stringValue : nil) }
     }
+
+    // a page's <input type="file"> (Settings ▸ Keyboard's Import): without this WebKit opens nothing
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping ([URL]?) -> Void) {
+        let p = NSOpenPanel()
+        p.canChooseFiles = true; p.canChooseDirectories = parameters.allowsDirectories; p.allowsMultipleSelection = parameters.allowsMultipleSelection
+        guard let w = window, w.isVisible, w.attachedSheet == nil else { completionHandler(p.runModal() == .OK ? p.urls : nil); return }
+        p.beginSheetModal(for: w) { completionHandler($0 == .OK ? p.urls : nil) }
+    }
 }
