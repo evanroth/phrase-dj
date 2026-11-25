@@ -37,48 +37,85 @@ public func listOutputDevices() -> [OutputDevice] {
     }
 }
 
-/// The system's default output device.
-public func defaultOutputDevice() -> OutputDevice? {
-    guard let id: AudioDeviceID = prop(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, 0) else { return nil }
-    return listOutputDevices().first { $0.id == id }
+/// The system's default output device. `devs`: a list already made this pass (nil: list them now).
+public func defaultOutputDevice(in devs: [OutputDevice]? = nil) -> OutputDevice? {
+    guard let id = defaultOutputID() else { return nil }
+    return (devs ?? listOutputDevices()).first { $0.id == id }
+}
+
+private func defaultOutputID() -> AudioDeviceID? {
+    prop(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, 0)
 }
 
 /// The device an engine plays on now.
-public func currentDevice(_ engine: AVAudioEngine) -> OutputDevice? {
+public func currentDevice(_ engine: AVAudioEngine, in devs: [OutputDevice]? = nil) -> OutputDevice? {
     guard let au = engine.outputNode.audioUnit else { return nil }
     var id: AudioDeviceID = 0, size = UInt32(MemoryLayout<AudioDeviceID>.size)
     guard AudioUnitGetProperty(au, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, &size) == noErr else { return nil }
-    return listOutputDevices().first { $0.id == id }
+    return (devs ?? listOutputDevices()).first { $0.id == id }
 }
 
 /// Point an engine's output at a device (by uid; nil: the system default). Call while the engine is stopped.
 /// Returns false if the device isn't connected (the engine is left as it was).
 @discardableResult
-public func setOutputDevice(_ engine: AVAudioEngine, uid: String?) -> Bool {
-    guard let dev = uid.flatMap({ u in listOutputDevices().first { $0.uid == u } }) ?? (uid == nil ? defaultOutputDevice() : nil),
-          let au = engine.outputNode.audioUnit else { return false }
-    var id = dev.id
-    return AudioUnitSetProperty(au, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr
+public func setOutputDevice(_ engine: AVAudioEngine, uid: String?, in devs: [OutputDevice]? = nil) -> Bool {
+    pointOutput(engine, uid: uid, in: devs) != nil
 }
 
-/// Move a running (or stopped) engine to another device, restarting it if it was running.
+/// setOutputDevice, giving the device it chose.
+private func pointOutput(_ engine: AVAudioEngine, uid: String?, in devs: [OutputDevice]? = nil) -> OutputDevice? {
+    let all = devs ?? listOutputDevices()
+    guard let dev = uid.flatMap({ u in all.first { $0.uid == u } }) ?? (uid == nil ? defaultOutputDevice(in: all) : nil),
+          let au = engine.outputNode.audioUnit else { return nil }
+    var id = dev.id
+    return AudioUnitSetProperty(au, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr ? dev : nil
+}
+
+/// Move a running (or stopped) engine to another device, restarting it if it was running. `label` names the engine
+/// in the log line (how long the move took: a Bluetooth device can hold the main thread a while).
 @discardableResult
-public func moveOutput(_ engine: AVAudioEngine, uid: String?, bufferFrames: UInt32) -> Bool {
-    let was = engine.isRunning
+public func moveOutput(_ engine: AVAudioEngine, uid: String?, bufferFrames: UInt32, label: String = "engine") -> Bool {
+    let t0 = DispatchTime.now(), was = engine.isRunning
     if was { engine.stop() }
-    let ok = setOutputDevice(engine, uid: uid)
+    let dev = pointOutput(engine, uid: uid)
     if let au = engine.outputNode.audioUnit {
         var frames = bufferFrames
         AudioUnitSetProperty(au, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, UInt32(MemoryLayout<UInt32>.size))
     }
-    if was { engine.prepare(); try? engine.start() }
-    return ok
+    var problem = dev == nil ? " (not connected: left where it was)" : ""
+    if was { engine.prepare(); do { try engine.start() } catch { problem += " (restart failed: \(error))" } }
+    engineLog("\(label) output → \(dev?.name ?? uid ?? "system default") in \(msSince(t0)) ms\(problem)")
+    return dev != nil
+}
+
+/// Main queue only: the listeners' pending call and how many notifications it stands for.
+private final class DeviceWatch: @unchecked Sendable {
+    var pending: DispatchWorkItem?
+    var count = 0
+    var first = DispatchTime.now()
 }
 
 /// Call `changed` on the main queue whenever a device connects or disconnects (or the default output changes).
+/// One switch sends a burst of these (the device list, the default, the engines' own private devices coming and going
+/// as they restart): `changed` runs once, a quarter second after the last of them.
 public func watchOutputDevices(_ changed: @escaping @Sendable () -> Void) {
+    let watch = DeviceWatch()
     for sel in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice] {
         var addr = AudioObjectPropertyAddress(mSelector: sel, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, .main) { _, _ in changed() }
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, .main) { _, _ in
+            // (the default's name straight from its id: two asks of Core Audio, not a whole device list)
+            let def = defaultOutputID().map { string($0, kAudioObjectPropertyName) ?? "device \($0)" } ?? "none"
+            engineLog("output devices: \(sel == kAudioHardwarePropertyDevices ? "device list" : "default output") changed (default: \(def))")
+            if watch.count == 0 { watch.first = .now() }
+            watch.count += 1
+            watch.pending?.cancel()
+            let work = DispatchWorkItem {
+                engineLog("output devices: handling \(watch.count) notification(s) from the last \(msSince(watch.first)) ms")
+                watch.count = 0; watch.pending = nil
+                changed()
+            }
+            watch.pending = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        }
     }
 }
