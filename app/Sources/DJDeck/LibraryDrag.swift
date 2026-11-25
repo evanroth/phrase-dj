@@ -113,7 +113,9 @@ final class DragWebView: WKWebView {
         let frame = items.first?.draggingFrame ?? NSRect(origin: convert(event.locationInWindow, from: nil), size: .zero)
         all += paths.map { path in
             let it = NSDraggingItem(pasteboardWriter: URL(fileURLWithPath: path) as NSURL)
-            it.setDraggingFrame(NSRect(origin: frame.origin, size: .zero), contents: nil)   // (WebKit's image stands for them)
+            // (WebKit's image stands for them. 1×1, not zero: macOS 27 throws on a zero-size frame, which WebKit swallowed,
+            // leaving the drag unstarted and every click after it queued behind its mouse-down: the window froze)
+            it.setDraggingFrame(NSRect(origin: frame.origin, size: NSSize(width: 1, height: 1)), contents: nil)
             return it
         }
         let session = super.beginDraggingSession(with: all, event: event, source: source)
