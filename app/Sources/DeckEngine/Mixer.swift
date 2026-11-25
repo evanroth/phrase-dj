@@ -1691,8 +1691,10 @@ public final class Mixer: @unchecked Sendable {
             var frames = want
             AudioUnitSetProperty(au, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, UInt32(MemoryLayout<UInt32>.size))
         }
+        let t0 = DispatchTime.now()
         engine.prepare(); try engine.start()
-        deviceWatch = restartOnDeviceChange(engine, bufferFrames: want, device: { [weak self] in self?.outputUID })
+        engineLog("mixer output started on \(currentDevice(engine)?.name ?? "unknown device") in \(msSince(t0)) ms")
+        deviceWatch = restartOnDeviceChange(engine, label: "mixer", bufferFrames: want, device: { [weak self] in self?.outputUID })
     }
 
     // ---- an external mixer (a controller with a mixer of its own, as the Rane ONE): each deck unmixed on its own pair
@@ -1907,7 +1909,7 @@ public final class Mixer: @unchecked Sendable {
     /// Play on another device (nil: the system default). False if it isn't connected.
     @discardableResult
     public func setOutput(uid: String?) -> Bool {
-        guard moveOutput(engine, uid: uid, bufferFrames: 256) else { return false }
+        guard moveOutput(engine, uid: uid, bufferFrames: 256, label: "mixer") else { return false }
         outputUID = uid; return true
     }
 }
