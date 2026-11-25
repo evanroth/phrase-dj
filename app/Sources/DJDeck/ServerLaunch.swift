@@ -100,8 +100,7 @@ extension AppDelegate {
             showServerMessage("Can't find djay_server.py beside the app (\(home.path)).")
             return false
         }
-        let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/PhraseDJ-server.log")
-        FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        let logURL = AppDelegate.freshServerLog()
         let p = Process()
         // (x86_64, as from Terminal: the server expects to run under Rosetta and starts the stem separator as arm64 itself)
         p.executableURL = URL(fileURLWithPath: "/usr/bin/arch")
@@ -123,8 +122,7 @@ extension AppDelegate {
 
     /// The packaged app's server: its Python, natively, from Resources/server.
     private func startBundledServer(_ r: URL) -> Bool {
-        let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/PhraseDJ-server.log")
-        FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        let logURL = AppDelegate.freshServerLog()
         let p = Process()
         p.executableURL = r.appendingPathComponent("python/bin/python3")
         p.arguments = [r.appendingPathComponent("server/djay_server.py").path, "--no-open", "--port", String(URL(string: server)?.port ?? 8777)]   // (this account's port, or PHRASEDJ_SERVER's: a test copy beside a development server)
@@ -210,8 +208,16 @@ extension AppDelegate {
             == URL(fileURLWithPath: b).resolvingSymlinksInPath().standardizedFileURL.path
     }
 
+    /// The server's log for a new start, the last one's kept as PhraseDJ-server.1.log (it used to be emptied).
+    static func freshServerLog() -> URL {
+        let log = LogFile(name: "PhraseDJ-server")
+        log.startOver()
+        FileManager.default.createFile(atPath: log.url.path, contents: nil)
+        return log.url
+    }
+
     /// A short command's output (lsof, ps).
-    nonisolated private static func run(_ tool: String, _ args: [String]) -> String {
+    nonisolated static func run(_ tool: String, _ args: [String]) -> String {
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: tool); p.arguments = args
         p.standardOutput = out; p.standardError = FileHandle.nullDevice
