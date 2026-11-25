@@ -9,6 +9,7 @@
 import AppKit
 import DeckEngine
 import WebKit
+import Synchronization
 
 enum Diag {
     static let dir = LogFile.dir.appendingPathComponent("PhraseDJ")
@@ -17,6 +18,7 @@ enum Diag {
     private static let sentinel = dir.appendingPathComponent("running.plist")
     nonisolated(unsafe) static var hangWatch: HangWatch?
     nonisolated(unsafe) static var stallTimer: Timer?
+    static let thrown = Atomic<Int>(0)
 
     static let packaged = AppDelegate.bundleResources != nil
     static let devMode: Bool = {
@@ -54,6 +56,15 @@ enum Diag {
         engineLog = { djLog("%@", $0) }
         NSSetUncaughtExceptionHandler { e in
             LogFile.app.appendNow("uncaught exception \(e.name.rawValue): \(e.reason ?? "")\n\(e.callStackSymbols.joined(separator: "\n"))")
+        }
+        // every Objective-C exception as it's thrown, caught or not: frameworks that catch their own (WebKit does, around
+        // a drag's start) can leave the app half-working with nothing said. The first 20 in a session, with where.
+        objc_setExceptionPreprocessor { obj in
+            if let e = obj as? NSException, Diag.thrown.add(1, ordering: .relaxed).newValue <= 20 {
+                let stack = Thread.callStackSymbols.dropFirst().prefix(40).joined(separator: "\n")
+                LogFile.app.append("exception thrown \(e.name.rawValue): \(e.reason ?? "")\n\(stack)")
+            }
+            return obj
         }
         checkLastSession()
         hangWatch = HangWatch(); hangWatch?.start()
