@@ -19,6 +19,20 @@ Website: <https://phrasedj.evan-roth.com>
   (`broadcast.html`).
 - **Settings** (`settings.html`): themes, controller mappings, stems, the library.
 
+## Keyboard
+
+TWO DECK and FOUR DECK work without a controller. Deck 1 is under the left hand and deck 2 under the right:
+
+| | Deck 1 | Deck 2 |
+|---|---|---|
+| Hot cues 1-4 (an empty one is set; shift clears) | `1` `2` `3` `4` | `7` `8` `9` `0` |
+| Stems on / off: vocals, melody, bass, drums (shift: alone) | `Q` `W` `E` `R` | `U` `I` `O` `P` |
+| Nudge slower / faster (held) | `A` `S` | `J` `K` |
+| CUE, PLAY, SYNC | `Z` `X` `C` | `M` `,` `.` |
+| Load the chosen song | shift `D` | shift `L` |
+
+Space plays or stops the last deck you used. Enter opens the library.
+
 ## How it's built
 
 - `app/`: the Swift app (macOS, Apple Silicon). It shows the pages and plays the audio.

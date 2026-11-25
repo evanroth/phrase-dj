@@ -968,6 +968,54 @@ addEventListener("keydown", e => {
   if (e.target.closest("input, select, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "v" || e.key === "V") { UI.view = UI.view === "single" ? "stems" : "single"; viewUI(); }
 });
+// The keyboard as a controller for decks 1 and 2: deck 1 under the left hand, deck 2 under the right, the same keys in
+// the same places (by e.code: where the key is, whatever the layout). It goes through midiAction, as a controller does.
+//   hot cues 1-4          1 2 3 4  |  7 8 9 0    an empty one is set where the deck is; shift: clear it
+//   stems on / off        Q W E R  |  U I O P    vocals, melody, bass, drums; shift: that stem alone (again: all back)
+//   nudge slower/faster   A S      |  J K        while held
+//   CUE  PLAY  SYNC       Z X C    |  M , .      CUE as a CDJ's: held, it plays from the cue point
+//   load the chosen song  shift D  |  shift L
+const KEYMAP = (() => {
+  const m = {};
+  const side = (k, cues, stems, nudge, [cue, play, sync], load) => {
+    cues.forEach((c, i) => { m[c] = { k, cue: i + 1 }; });
+    stems.forEach((c, i) => { m[c] = { k, stem: i + 1 }; });
+    nudge.forEach((c, i) => { m[c] = { k, a: "bend", v: i ? 1 : -1, up: 0 }; });
+    m[cue] = { k, a: "cue", v: 1, up: 0 }; m[play] = { k, a: "play", v: -1 }; m[sync] = { k, a: "sync" };
+    m[load] = { k, a: "load", shift: true };
+  };
+  side(0, ["Digit1", "Digit2", "Digit3", "Digit4"], ["KeyQ", "KeyW", "KeyE", "KeyR"], ["KeyA", "KeyS"], ["KeyZ", "KeyX", "KeyC"], "KeyD");
+  side(1, ["Digit7", "Digit8", "Digit9", "Digit0"], ["KeyU", "KeyI", "KeyO", "KeyP"], ["KeyJ", "KeyK"], ["KeyM", "Comma", "Period"], "KeyL");
+  return m;
+})();
+const KEYHELD = new Map();   // a held key's code → what letting it go does
+addEventListener("keydown", e => {
+  const b = KEYMAP[e.code], t = e.target;
+  if (!b || e.metaKey || e.ctrlKey || e.altKey || (b.shift && !e.shiftKey) || !D[b.k]) return;
+  // (typing in a field is typing; a slider, checkbox or knob clicked last still leaves the keys to the decks)
+  if (t.closest && (t.closest("textarea, select, [contenteditable]") || (t.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(t.type)))) return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.repeat) return;
+  const k = b.k, dk = D[k];
+  if (b.cue) {
+    if (e.shiftKey) { __midiAction({ deck: k, a: "hotCueClear", v: b.cue }); return; }
+    __midiAction({ deck: k, a: "hotCue", v: b.cue });
+    KEYHELD.set(e.code, () => __midiAction({ deck: k, a: "hotCue", v: -b.cue }));
+  } else if (b.stem) {
+    const g = PAD_STEMS[b.stem - 1], on = dk.stemOn || {};
+    if (e.shiftKey && SOLO_STEMS.every(x => !!on[x] === (x === g))) stemsTo(k, null);
+    else __midiAction({ deck: k, a: "stemButton", v: b.stem + (e.shiftKey ? 4 : 0) });
+  } else {
+    __midiAction({ deck: k, a: b.a, v: b.v ?? 1 });
+    if (b.up != null) KEYHELD.set(e.code, () => __midiAction({ deck: k, a: b.a, v: b.up }));
+  }
+}, true);
+addEventListener("keyup", e => {
+  const up = KEYHELD.get(e.code); if (!up) return;
+  KEYHELD.delete(e.code); e.preventDefault(); up();
+}, true);
+// (the window losing the keyboard mid-press: everything held is let go, so no cue preview or nudge sticks)
+addEventListener("blur", () => { const ups = [...KEYHELD.values()]; KEYHELD.clear(); ups.forEach(f => f()); });
 
 // the tempo sliders' range (Settings, or right-click a tempo slider; ±16% unless changed), the same for every deck
 const TEMPO_RANGES = [4, 6, 8, 10, 16, 25, 50];
