@@ -28,8 +28,9 @@ TWO DECK and FOUR DECK work without a controller. Deck 1 is under the left hand 
 | Hot cues 1-4 (an empty one is set; shift clears) | `1` `2` `3` `4` | `7` `8` `9` `0` |
 | Stems on / off: vocals, melody, bass, drums (shift: alone) | `Q` `W` `E` `R` | `U` `I` `O` `P` |
 | Nudge slower / faster (held) | `A` `S` | `J` `K` |
+| Jump back / forward a bar (shift: 8 bars) | `D` `F` | `L` `;` |
 | CUE, PLAY, SYNC | `Z` `X` `C` | `M` `,` `.` |
-| Load the chosen song | shift `D` | shift `L` |
+| Load the chosen song | shift `G` | shift `H` |
 
 Space plays or stops the last deck you used. Enter opens the library.
 

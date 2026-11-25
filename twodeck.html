@@ -973,19 +973,21 @@ addEventListener("keydown", e => {
 //   hot cues 1-4          1 2 3 4  |  7 8 9 0    an empty one is set where the deck is; shift: clear it
 //   stems on / off        Q W E R  |  U I O P    vocals, melody, bass, drums; shift: that stem alone (again: all back)
 //   nudge slower/faster   A S      |  J K        while held
+//   jump back / forward   D F      |  L ;        a bar; shift: 8 bars (the song's own bar length)
 //   CUE  PLAY  SYNC       Z X C    |  M , .      CUE as a CDJ's: held, it plays from the cue point
-//   load the chosen song  shift D  |  shift L
+//   load the chosen song  shift G  |  shift H
 const KEYMAP = (() => {
   const m = {};
-  const side = (k, cues, stems, nudge, [cue, play, sync], load) => {
+  const side = (k, cues, stems, nudge, jump, [cue, play, sync], load) => {
     cues.forEach((c, i) => { m[c] = { k, cue: i + 1 }; });
     stems.forEach((c, i) => { m[c] = { k, stem: i + 1 }; });
     nudge.forEach((c, i) => { m[c] = { k, a: "bend", v: i ? 1 : -1, up: 0 }; });
+    jump.forEach((c, i) => { m[c] = { k, bars: i ? 1 : -1 }; });
     m[cue] = { k, a: "cue", v: 1, up: 0 }; m[play] = { k, a: "play", v: -1 }; m[sync] = { k, a: "sync" };
     m[load] = { k, a: "load", shift: true };
   };
-  side(0, ["Digit1", "Digit2", "Digit3", "Digit4"], ["KeyQ", "KeyW", "KeyE", "KeyR"], ["KeyA", "KeyS"], ["KeyZ", "KeyX", "KeyC"], "KeyD");
-  side(1, ["Digit7", "Digit8", "Digit9", "Digit0"], ["KeyU", "KeyI", "KeyO", "KeyP"], ["KeyJ", "KeyK"], ["KeyM", "Comma", "Period"], "KeyL");
+  side(0, ["Digit1", "Digit2", "Digit3", "Digit4"], ["KeyQ", "KeyW", "KeyE", "KeyR"], ["KeyA", "KeyS"], ["KeyD", "KeyF"], ["KeyZ", "KeyX", "KeyC"], "KeyG");
+  side(1, ["Digit7", "Digit8", "Digit9", "Digit0"], ["KeyU", "KeyI", "KeyO", "KeyP"], ["KeyJ", "KeyK"], ["KeyL", "Semicolon"], ["KeyM", "Comma", "Period"], "KeyH");
   return m;
 })();
 const KEYHELD = new Map();   // a held key's code → what letting it go does
@@ -1001,6 +1003,9 @@ addEventListener("keydown", e => {
     if (e.shiftKey) { __midiAction({ deck: k, a: "hotCueClear", v: b.cue }); return; }
     __midiAction({ deck: k, a: "hotCue", v: b.cue });
     KEYHELD.set(e.code, () => __midiAction({ deck: k, a: "hotCue", v: -b.cue }));
+  } else if (b.bars) {
+    const bpb = (dk.info && dk.info.beatsPerBar) || 4;
+    __midiAction({ deck: k, a: "beatJump", v: b.bars * bpb * (e.shiftKey ? 8 : 1) });
   } else if (b.stem) {
     const g = PAD_STEMS[b.stem - 1], on = dk.stemOn || {};
     if (e.shiftKey && SOLO_STEMS.every(x => !!on[x] === (x === g))) stemsTo(k, null);
