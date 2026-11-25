@@ -39,6 +39,7 @@ import grid_edits
 import song_edits
 import own_songs
 import phrase_grids
+import server_log
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -3407,19 +3408,57 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self.send(500, json.dumps({"error": f"{type(e).__name__}: {e}"}))
 
+    # Slow requests: normal ones stay quiet; one that takes over SLOW_REQUEST s is logged (method, path without its
+    # query string, which can hold file paths, status, and time). The clock starts once the request line is read, so a
+    # kept-alive connection idling between requests doesn't count.
+    SLOW_REQUEST = 1.0
+
+    def parse_request(self):
+        self._t0 = time.monotonic()
+        return super().parse_request()
+
+    def send_response(self, code, message=None):
+        if self._t_status is None:
+            self._t_status, self._status = time.monotonic(), code
+        super().send_response(code, message)
+
+    def handle_one_request(self):
+        self._t0 = self._t_status = self._status = None
+        try:
+            super().handle_one_request()
+        finally:
+            if self._t0 is not None:
+                total = time.monotonic() - self._t0
+                first = (self._t_status or time.monotonic()) - self._t0
+                path = (getattr(self, "path", None) or "").split("?", 1)[0]
+                # (audio is streamed at the player's pace: only its wait for the first byte counts)
+                if first > self.SLOW_REQUEST or (total > self.SLOW_REQUEST and not path.startswith("/audio/")):
+                    print(f"slow request: {self.command} {path} -> {self._status} in {total * 1000:.0f} ms"
+                          f" (status after {first * 1000:.0f} ms) [{threading.current_thread().name}]",
+                          file=sys.stderr, flush=True)
+
     def log_message(self, fmt, *args):
         pass
 
 
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        server_log.request_error("server", client_address)
+
+
 def main():
+    server_log.setup()
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8777)
     ap.add_argument("--no-open", action="store_true")
     args = ap.parse_args()
+    print(f"server starting: python {sys.version.split()[0]}, pid {os.getpid()}, port {args.port}, "
+          f"{'packaged: ' + config.BUNDLE if config.BUNDLE else 'from source'}, cwd {os.getcwd()}",
+          file=sys.stderr, flush=True)
     LIB.refresh()
     url = f"http://127.0.0.1:{args.port}/"
     try:
-        srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+        srv = Server(("127.0.0.1", args.port), Handler)
         srv.daemon_threads = True
         resumed = restore_queue()
         threading.Thread(target=warm_autodj, daemon=True).start()
