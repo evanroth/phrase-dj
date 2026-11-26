@@ -394,10 +394,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     func buildMenu() {
+        let ix = SettingsIndex.load()
         let main = NSMenu()
         let appItem = NSMenuItem(); main.addItem(appItem)
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "About Phrase DJ", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(updates.menuItem())
+        appMenu.addItem(.separator())
+        appMenu.addItem(settingsMenuItem())
+        appMenu.addItem(.separator())
+        let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: ""), servicesMenu = NSMenu(title: "Services")
+        services.submenu = servicesMenu; NSApp.servicesMenu = servicesMenu
+        appMenu.addItem(services)
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Hide Phrase DJ", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h").keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit Phrase DJ", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
@@ -413,10 +425,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         view.addItem(withTitle: "Reload Page", action: #selector(reloadPage), keyEquivalent: "r").target = self
         view.addItem(withTitle: "Back", action: #selector(goBack), keyEquivalent: "[").target = self
         view.addItem(withTitle: "Forward", action: #selector(goForward), keyEquivalent: "]").target = self
+        view.addItem(.separator())
+        view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f").keyEquivalentModifierMask = [.command, .control]
         viewItem.submenu = view
+        main.addItem(goMenuItem(ix))
+        main.addItem(windowMenuItem())
         if Diag.devMode { main.addItem(debugMenuItem()) }
         main.addItem(helpMenuItem())
         NSApp.mainMenu = main
+        registerSettingsSearch(ix)
     }
 
     @objc func reloadPage() { web.reload() }

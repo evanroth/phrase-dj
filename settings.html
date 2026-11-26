@@ -36,13 +36,14 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 var(--body); }
-.wrap { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto; }
+.wrap { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto; }
 button, select { font: 500 13px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 11px; cursor: pointer; }
 select { padding: 5px 6px; }
 button:hover:not(:disabled) { border-color: var(--muted); }
 button:focus-visible, select:focus-visible, .seg input:focus-visible + label { outline: 2px solid var(--seq); outline-offset: 2px; }
-/* the system bar, as on the other pages: back on the left, the modes (and settings) on the right */
-.sysbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+/* the system bar, as on the other pages: back on the left, the modes (and settings) on the right; it stays at the top
+   as the page scrolls (--bar: its height, set by the script, for what sticks under it) */
+.sysbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 10px 0 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; background: var(--bg); }
 .sysbar h1 { margin: 0; font: 700 17px var(--display); }
 /* the mode menu (SINGLE / TWO DECK / AUTO-MODE) and the settings gear, right; the same on every page */
 .overlay .modes { display: none; }   /* (over another page: that page has the mode menu) */
@@ -55,7 +56,7 @@ button:focus-visible, select:focus-visible, .seg input:focus-visible + label { o
 /* sections with their navigation on the left (a row on top when narrow) */
 .layout { width: min(940px, 100%); margin: 0 auto; display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px; align-items: start; }
 .layout > * { min-width: 0; }
-.toc { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
+.toc { position: sticky; top: calc(var(--bar, 52px) + 14px); display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
 .toc .grp { font: 600 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 10px 0 2px 8px; }
 .toc .grp:first-child { margin-top: 0; }
 .toc a { color: var(--ink-2); text-decoration: none; padding: 5px 8px; border-radius: 6px; font-size: 13.5px; border-left: 2px solid transparent; }
@@ -63,16 +64,19 @@ button:focus-visible, select:focus-visible, .seg input:focus-visible + label { o
 .toc a[aria-current="true"] { color: var(--ink); background: var(--panel); border-left-color: var(--seq); font-weight: 600; }
 .toc a:focus-visible { outline: 2px solid var(--seq); outline-offset: 1px; }
 .body { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
-section { scroll-margin-top: 8px; }
+section { scroll-margin-top: calc(var(--bar, 52px) + 14px); }
 @media (max-width: 760px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .toc { flex-direction: row; overflow-x: auto; gap: 4px; background: var(--bg); z-index: 2; padding: 4px 0; }
+  .toc { flex-direction: row; overflow-x: auto; gap: 4px; background: var(--bg); z-index: 2; padding: 4px 0; top: var(--bar, 52px); }
+  section h2 { position: static !important; }   /* (the sections' row sticks instead) */
   .toc .grp { display: none; }
   .toc a { white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }
   .toc a[aria-current="true"] { border-bottom-color: var(--seq); }
 }
 section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-section h2 { margin: 0; font: 700 15px var(--display); }
+/* a section's title stays at the top while its section is in view */
+section h2 { margin: -14px -16px -4px; padding: 14px 16px 8px; font: 700 15px var(--display); position: sticky; top: var(--bar, 52px); z-index: 2; background: var(--panel); border-radius: 8px 8px 0 0; }
+.row.flash { outline: 2px solid var(--seq); outline-offset: 6px; border-radius: 4px; }
 section h2 small { font: 500 11px var(--mono); letter-spacing: 0.06em; color: var(--muted); margin-left: 8px; text-transform: uppercase; }
 .row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 6px 16px; align-items: center; }
 .row > label, .row > .lab { font-weight: 600; }
@@ -1078,8 +1082,10 @@ $("resync").onclick = async () => {
 {
   const links = [...document.querySelectorAll(".toc a")], scroller = document.querySelector(".wrap");
   const mark = id => links.forEach(a => a.setAttribute("aria-current", String(a.getAttribute("href") === `#${id}`)));
+  const bar = document.querySelector(".sysbar"), setBar = () => document.documentElement.style.setProperty("--bar", `${bar.offsetHeight}px`);
+  setBar(); new ResizeObserver(setBar).observe(bar);
   const spy = () => {
-    const top = scroller.getBoundingClientRect().top + 60;
+    const top = scroller.getBoundingClientRect().top + bar.offsetHeight + 30;
     let cur = links[0].getAttribute("href").slice(1);
     for (const a of links) { const sec = document.getElementById(a.getAttribute("href").slice(1)); if (sec && sec.getBoundingClientRect().top <= top) cur = sec.id; }
     if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) cur = links[links.length - 1].getAttribute("href").slice(1);   // (the end: the last one)
@@ -1088,6 +1094,17 @@ $("resync").onclick = async () => {
   links.forEach(a => a.onclick = e => { e.preventDefault(); const sec = document.getElementById(a.getAttribute("href").slice(1)); if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" }); mark(sec.id); history.replaceState(null, "", a.getAttribute("href")); });
   scroller.addEventListener("scroll", spy, { passive: true }); spy();
 }
+
+// ---- a row asked for by its label (#row=<label>: the app's Help menu search finds Settings' rows): scrolled to, marked
+function toRow() {
+  const m = /^#row=(.+)$/.exec(location.hash); if (!m) return;
+  const want = decodeURIComponent(m[1]).trim(), lab = r => ((r.querySelector(":scope > .lab, :scope > label") || {}).textContent || "").replace(/\s+/g, " ").trim();
+  const rows = [...document.querySelectorAll(".row")].filter(r => r.offsetParent);
+  const r = rows.find(r => lab(r) === want) || rows.find(r => lab(r).startsWith(want));
+  if (!r) return;
+  r.scrollIntoView({ block: "center" }); r.classList.add("flash"); setTimeout(() => r.classList.remove("flash"), 2000);
+}
+addEventListener("hashchange", toRow); setTimeout(toRow, 300);   // (once the rows filled in by the script are there)
 
 // ---- AUTO-MODE & MASHUP settings (localStorage djay.autodj; MASHUP's playlists in djay.mashPl)
 const AUTO = { blendMin: 4, blendMax: 16, transitionMax: 32, bpmRange: 5, keyRange: 2, playTime: 60, stretch: 8, artistGap: 1, playlist: "", exportMin: 60, jumpBack: true };

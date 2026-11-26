@@ -10,7 +10,7 @@ extension AppDelegate {
       let frame = null, before = null, orig = null;
       const snap = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith("djay.")) o[k] = localStorage.getItem(k); } } catch (_) {} return o; };
       function open(hash) {
-        if (frame) return;
+        if (frame) { if (hash) try { frame.contentWindow.location.hash = hash; } catch (_) {} return; }   // (open: to that place in it)
         before = snap();
         frame = document.createElement("iframe");
         frame.src = "/settings?overlay=1" + (hash || "");
