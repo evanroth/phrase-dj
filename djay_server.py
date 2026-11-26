@@ -531,11 +531,12 @@ def stem_quality():
 # real-time stems (stems/live.py, which the app runs): a song without a STEM file is separated as it plays, by the
 # engine chosen in Settings ▸ Stems. stems/LIVE.md compares them.
 LIVE_FILE = os.path.join(config.STATE_DIR, "live_stems")
+LIVE_COLD_FILE = os.path.join(config.STATE_DIR, "live_stems_cold")   # there: the model loads with the first song, not at launch
 LIVE_ENGINES = {
-    "roformer": {"name": "BS-RoFormer", "note": "Clean: the same model as Best. Stems a few seconds after a song loads or "
-                 "jumps somewhere new. Uses the GPU, so older Macs may fall behind."},
-    "stemgen": {"name": "StemgenRT", "note": "Stems within a second, even after a jump, on the CPU, but more bleed between "
-                "them. Its model is for non-commercial use only (CC BY-NC-SA 4.0), so it isn't part of the app."},
+    "roformer": {"name": "BS-RoFormer", "note": "The same model as Best's drums and bass, nearly as clean. Stems about a "
+                 "second after a song loads or jumps somewhere new. Uses the GPU, so older Macs may fall behind."},
+    "stemgen": {"name": "StemgenRT", "dev": True, "note": "For comparison only: stems sooner, but far more bleed between them. Its "
+                "model is for non-commercial use (CC BY-NC-SA 4.0), so it isn't part of the app; it shows here when it's downloaded."},
 }
 
 
@@ -543,7 +544,27 @@ def live_engines():
     """Each engine and whether its model is here."""
     have = {"roformer": os.path.exists(os.path.join(config.STEM_MODELS, "model_bs_roformer_ep_17_sdr_9.6568.ckpt")),
             "stemgen": all(os.path.exists(os.path.join(config.STEM_MODELS, "stemgenrt", f"{k}.onnx")) for k in ("drums", "bass", "vocals"))}
-    return {k: {**v, "available": have[k] and os.path.exists(STEMS_PY)} for k, v in LIVE_ENGINES.items()}
+    out = {k: {**v, "available": have[k] and os.path.exists(STEMS_PY)} for k, v in LIVE_ENGINES.items()}
+    return {k: v for k, v in out.items() if v["available"] or not v.get("dev")}   # (a dev-only engine: only once it's here)
+
+
+def live_preload():
+    """Whether the app loads the engine's model at launch (on unless turned off): the first song's stems come ~3 s sooner,
+    at the cost of the model's memory from launch."""
+    return not os.path.exists(LIVE_COLD_FILE)
+
+
+def set_live_preload(on):
+    if on:
+        if os.path.exists(LIVE_COLD_FILE):
+            os.remove(LIVE_COLD_FILE)
+    else:
+        os.makedirs(config.STATE_DIR, exist_ok=True)
+        open(LIVE_COLD_FILE, "w").close()
+
+
+def live_settings():
+    return {"engine": live_engine(), "engines": live_engines(), "preload": live_preload()}
 
 
 def live_engine():
@@ -2930,8 +2951,8 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 LIB.refresh()
                 return self.send(200, json.dumps({"items": grid_checks()}))
-        if u.path == "/api/stems/live":   # real-time stems: the engine chosen, and each one's
-            return self.send(200, json.dumps({"engine": live_engine(), "engines": live_engines()}))
+        if u.path == "/api/stems/live":   # real-time stems: the engine chosen, each one's, and whether it loads at launch
+            return self.send(200, json.dumps(live_settings()))
         if u.path == "/api/estimate":   # ?uuid=: how that song is doing; ?candidates=1: how many songs could have one
             q = parse_qs(u.query)
             out = estimate_status((q.get("uuid") or [None])[0])
@@ -3277,9 +3298,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 body = json.loads(self.rfile.read(n) or b"{}")
-                if path == "/api/stems/live":
-                    set_live_engine(body.get("engine"))
-                    return self.send(200, json.dumps({"engine": live_engine(), "engines": live_engines()}))
+                if path == "/api/stems/live":   # {"engine"} and / or {"preload"}
+                    if "engine" in body:
+                        set_live_engine(body["engine"])
+                    if "preload" in body:
+                        set_live_preload(bool(body["preload"]))
+                    return self.send(200, json.dumps(live_settings()))
                 return self.send(200, json.dumps(upgrade_stems(body)))
             except (ValueError, KeyError, TypeError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))

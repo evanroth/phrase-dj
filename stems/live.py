@@ -222,6 +222,10 @@ class RoFormer:
         self.model = r.model.to(self.device).eval()
         self.order = cfg["training"]["instruments"]          # drums, bass, other, vocals
         self.hop = cfg["model"]["stft_hop_length"]
+        # one small run now, while it loads: the GPU's first run is ~0.7 s slower (the first song's stems came that late)
+        n = 4 * SR + (-4 * SR) % self.hop + self.hop
+        with torch.inference_mode():
+            self.model(torch.from_numpy(np.random.default_rng(0).normal(0, .01, (1, 2, n)).astype(np.float32)).to(self.device))
 
     def separate(self, song, a, b, fade_in, fade_out):
         torch = self.torch

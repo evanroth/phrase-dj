@@ -144,8 +144,8 @@ def run_engine(w, engine, mix, ref, sid, wav_dir, label):
     t0 = time.time()
     w.ask("loaded", op="load", engine=engine)
     res["load_s"] = round(time.time() - t0, 2)
-    piece = 22 if engine == "stemgen" else 97   # blocks a job (~2 s, ~9 s), as the app asks
-    first = 22 if engine == "stemgen" else 43   # the first job after a load or jump: shorter (~1 s / ~4 s)
+    piece = 22 if engine == "stemgen" else 97   # blocks a job (~2 s, ~9 s) while catching up, as the app asks (LiveStems.swift jobBlocks)
+    first = 22   # the first job after a load or jump: ~2 s
 
     song = Song(mix)
     try:
