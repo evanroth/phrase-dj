@@ -17,6 +17,8 @@ void cstretch_process(CStretch *s, float *const *in, int inFrames, float *const 
 void cstretch_seek(CStretch *s, float *const *in, int inFrames, double rate);
 // Start output exactly at a new place (after cstretch_reset): `in` = that place's audio, cstretch_output_seek_length(rate) frames.
 void cstretch_output_seek(CStretch *s, float *const *in, int inFrames);
+// The same where the audio is silence (`in`: inFrames of zeros): far cheaper, and its output stays aligned.
+void cstretch_output_seek_silent(CStretch *s, float *const *in, int inFrames);
 int cstretch_output_seek_length(const CStretch *s, double rate);
 int cstretch_input_latency(const CStretch *s);
 int cstretch_output_latency(const CStretch *s);
