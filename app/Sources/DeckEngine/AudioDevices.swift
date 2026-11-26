@@ -62,13 +62,24 @@ public func setOutputDevice(_ engine: AVAudioEngine, uid: String?, in devs: [Out
     pointOutput(engine, uid: uid, in: devs) != nil
 }
 
+/// Each engine's device, as last pointed at or started on (main thread only). An engine whose device vanished can
+/// report the new default as its device while it still waits on the old one, silent: this says it was elsewhere.
+private nonisolated(unsafe) var playedOn: [ObjectIdentifier: AudioDeviceID] = [:]
+
+/// Note the device an engine plays on now (after it starts).
+public func rememberOutput(_ engine: AVAudioEngine, in devs: [OutputDevice]? = nil) {
+    if let d = currentDevice(engine, in: devs) { playedOn[ObjectIdentifier(engine)] = d.id }
+}
+
 /// setOutputDevice, giving the device it chose.
 private func pointOutput(_ engine: AVAudioEngine, uid: String?, in devs: [OutputDevice]? = nil) -> OutputDevice? {
     let all = devs ?? listOutputDevices()
     guard let dev = uid.flatMap({ u in all.first { $0.uid == u } }) ?? (uid == nil ? defaultOutputDevice(in: all) : nil),
           let au = engine.outputNode.audioUnit else { return nil }
     var id = dev.id
-    return AudioUnitSetProperty(au, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr ? dev : nil
+    guard AudioUnitSetProperty(au, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr else { return nil }
+    playedOn[ObjectIdentifier(engine)] = dev.id
+    return dev
 }
 
 /// Move a running (or stopped) engine to another device, restarting it if it was running. `label` names the engine
@@ -86,6 +97,19 @@ public func moveOutput(_ engine: AVAudioEngine, uid: String?, bufferFrames: UInt
     if was { engine.prepare(); do { try engine.start() } catch { problem += " (restart failed: \(error))" } }
     engineLog("\(label) output → \(dev?.name ?? uid ?? "system default") in \(msSince(t0)) ms\(problem)")
     return dev != nil
+}
+
+/// After the devices change: an engine still on the device it wants (`uid`; nil, or not connected now: the system's
+/// default), else moved there. macOS doesn't always tell an engine that the device it plays on went away (a display's
+/// speakers, when the display sleeps or unplugs): it kept "playing" there, silent, its decks standing still, while
+/// saying it was on the new default. So a device gone from the list moves it too. True if it moved.
+@discardableResult
+public func followDevice(_ engine: AVAudioEngine, uid: String?, in devs: [OutputDevice], bufferFrames: UInt32, label: String) -> Bool {
+    let chosen = uid.flatMap { u in devs.first { $0.uid == u } }
+    guard let want = chosen ?? defaultOutputDevice(in: devs) else { return false }
+    let gone = playedOn[ObjectIdentifier(engine)].map { was in !devs.contains { $0.id == was } } ?? false
+    guard gone || currentDevice(engine, in: devs)?.id != want.id else { return false }
+    return moveOutput(engine, uid: chosen?.uid, bufferFrames: bufferFrames, label: label)
 }
 
 /// Main queue only: the listeners' pending call and how many notifications it stands for.
