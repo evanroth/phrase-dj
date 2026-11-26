@@ -320,7 +320,7 @@ def build(skip=()):
     best = max(methods, key=lambda m: stat([scores[m][u] for u in common], "beat15"))
 
     # example songs: live drift, not djay switching tempo octave mid-song (that's most of the "> 8%" group). Real music
-    # (some method found a decent grid) drifting 3-12%, oldest first, from soul/funk and rock most, plus one steady track
+    # (some method found a decent grid) drifting 3-12%, oldest first, from soul/funk and rock most
     live = [u for u in common if 1.03 < dr[u] < 1.12 and max((scores[m][u].get("beatF") or 0) for m in methods) > .8]
     live.sort(key=lambda u: (year(t[u]) or 9999, -dr[u]))
     quota = {"Soul, funk, jazz, disco": 3, "Rock & live": 3, "Hip hop": 1, "Pop & other": 1}
@@ -330,10 +330,17 @@ def build(skip=()):
         if quota.get(g):
             picks.append(u)
             quota[g] -= 1
-    steady = sorted([u for u in common if dr[u] < 1.005 and "Dance" in genre_of(t[u])], key=lambda u: t[u]["name"])[:1]
     ex_methods = [m for m in ("phrase", "fluid", "beatgrid-variable", "hybrid", "mixxx", "essentia") if m in methods]
-    examples = "".join(example(u, t[u], res, ex_methods, f"example-{i + 1}" if i < 4 else None)
-                       for i, u in enumerate(picks[:8] + steady))
+    examples = "<h3>Live and drifting: rock, soul, funk</h3>" + "".join(
+        example(u, t[u], res, ex_methods, f"example-{i + 1}" if i < 4 else None) for i, u in enumerate(picks[:8]))
+    # and a typical steady song from each DJ genre: Phrase today at about its genre's median, the hybrid on the beat
+    for g, slug in (("Hip hop", "hiphop"), ("Dance / electronic", "dance"), ("Drum & bass / jungle", "jungle")):
+        us = dict(by_genre).get(g) or set()
+        mid = stat([scores["phrase"][u] for u in us], "beat15") / 100 if us else 0
+        cands = sorted((u for u in us if dr[u] < 1.03 and not scores["hybrid"][u].get("fail") and scores["hybrid"][u]["beat15"] > .9
+                        and scores["phrase"][u].get("tempo") == "same"), key=lambda u: (abs(scores["phrase"][u]["beat15"] - mid), t[u]["name"]))
+        if cands:
+            examples += f"<h3>{html.escape(g)}: {html.escape(t[cands[0]]['name'])}</h3>" + example(cands[0], t[cands[0]], res, ex_methods, f"example-{slug}")
     order = ["Drum & bass / jungle", "Dance / electronic", "Hip hop", "Pop & other", "Soul, funk, jazz, disco", "Rock & live"]
     rows = [(g, dict(by_genre)[g]) for g in order if g in dict(by_genre)] + [(f"tempo moves {g}", us) for g, us in by_drift]
     rows.append(("all songs", common))
