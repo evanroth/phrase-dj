@@ -136,10 +136,20 @@ def edit_grid(grid, edit):
     return g
 
 
+def estimate_wins(has_djay_grid, edit=None):
+    """Phrase's estimate is the song's grid, when it has one: the song has no djay grid; you edited the estimate (your
+    edit stays on what you saw, even once djay has analysed the song); or Settings prefers Phrase DJ's own grids and you
+    haven't edited djay's grid (an edit made on djay's grid keeps the song on djay's grid)."""
+    edit = edit or {}
+    if not has_djay_grid or edit.get("baseSource") == "phrase":
+        return True
+    return not config.grids().get("useDjay", True) and not edit
+
+
 def base_estimate(uuid, grid, edit=None):
-    """Put Phrase's estimate under a beatGrid dict in place, where it applies: the song has no djay grid, or you edited
-    the estimate (your edit stays on what you saw, even once djay has analysed the song). Any other grid is untouched."""
-    if grid.get("beats") and (edit or {}).get("baseSource") != "phrase":
+    """Put Phrase's estimate under a beatGrid dict in place, where it wins (estimate_wins). Any other grid, and a song
+    with no estimate yet, is untouched: djay's grid is the fallback."""
+    if grid.get("beats") and not estimate_wins(True, edit):
         return grid
     est = phrase_grids.load(uuid)
     if est:

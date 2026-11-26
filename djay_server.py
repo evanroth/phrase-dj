@@ -113,7 +113,7 @@ class Library:
         def add_row(key, item, paths, own=False):
             title = item.get("title") or item.get("titleID", {}).get("title", "")
             artist = item.get("titleID", {}).get("artist", "")
-            est = ests.get(key) if key not in has_grid or (grids.get(key) or {}).get("baseSource") == "phrase" else None
+            est = ests.get(key) if grid_edits.estimate_wins(key in has_grid, grids.get(key)) else None
             bpm0 = (est or {}).get("bpm") or analyzed.get(key, (None, None))[0] or item.get("bpm")
             djay_key = item.get("musicalKeySignatureIndex") if item.get("musicalKeySignatureIndex") is not None else analyzed.get(key, (None, None))[1]
             self.tracks.append({
@@ -125,6 +125,7 @@ class Library:
                 "rating": ratings.get(key), "plays": plays.get(key) or 0,
                 "duration": item.get("duration"), "paths": paths, "own": own, "djayShift": key in shifted,
                 "phaseShare": (est or {}).get("phaseShare"), "barsClean": (est or {}).get("barsClean"),
+                "picked": (est or {}).get("picked"), "review": (est or {}).get("review"),
                 "names": {os.path.basename(p).lower() for p in paths},
                 "stems": {norm(os.path.splitext(os.path.basename(p))[0]) for p in paths},
                 "nt": norm(title), "na": norm(artist),   # (djay's: what songs are matched by)
@@ -1144,19 +1145,24 @@ def _est_file(t):
 
 
 def estimate_candidates():
-    """The library's songs an estimate could help: a file on this Mac, no analysis from djay, no estimate yet."""
+    """The library's songs an estimate could help: a file on this Mac, and no estimate yet or one made another way than
+    Settings now asks (not one imported from a DJ app). Songs djay has analysed only when Settings prefers Phrase's grids."""
     s = config.load_settings()
     analysed, allowed = _analysed(s["djay"].get("metadata") or config.DJAY_METADATA)
     if not allowed and dx.available():
         return []
-    made = phrase_grids.summaries()
+    if not config.grids().get("useDjay", True):
+        analysed = set()
+    algo = config.grids()["algorithm"]
+    made = {u for u, e in phrase_grids.summaries().items() if e.get("trusted") or e.get("algorithm") == algo}
     with LOCK:
         rows = [t for t in LIB.tracks if t["uuid"] not in analysed and t["uuid"] not in made]
     return [t["uuid"] for t in rows if _est_file(t)]
 
 
 def estimate_request(uuids):
-    """Add songs to the queue. A song with a djay grid is refused here and checked again before saving."""
+    """Add songs to the queue. A song with a djay grid is refused here, while djay's grids are preferred (Settings), and
+    checked again before saving."""
     if not config.drive_ready():
         raise ValueError(f"{config.drive_label()} isn't connected, so an estimate can't be saved right now")
     with LOCK:
@@ -1166,8 +1172,8 @@ def estimate_request(uuids):
         t = by_id.get(u)
         if not t:
             raise ValueError("that song isn't in your library")
-        if not _no_djay_grid(u):
-            raise ValueError("that song has djay's grid, which is kept")
+        if config.grids().get("useDjay", True) and not _no_djay_grid(u):
+            raise ValueError("that song has djay's grid, which is kept (Settings ▸ Library can prefer Phrase DJ's own)")
         if not _est_file(t):
             raise ValueError("this song's file isn't on this Mac: is its drive connected?")
         added.append(u)
@@ -1216,8 +1222,9 @@ def _est_held():
 
 
 def _est_one(p, uuid, t):
-    """One song through the worker: its answer, saved if the song still has no djay grid. False: the worker is gone."""
-    p.stdin.write(json.dumps({"uuid": uuid, "path": _est_file(t)}) + "\n")
+    """One song through the worker: its answer, saved unless djay's grid is preferred and the song has one by now.
+    False: the worker is gone."""
+    p.stdin.write(json.dumps({"uuid": uuid, "path": _est_file(t), "algorithm": config.grids()["algorithm"]}) + "\n")
     p.stdin.flush()
     if not select.select([p.stdout], [], [], 600)[0]:   # (ten minutes is no song's time: something has hung)
         p.kill()
@@ -1227,11 +1234,12 @@ def _est_one(p, uuid, t):
     a = json.loads(line)
     if a.get("error"):
         raise ValueError(a["error"])
-    if not _no_djay_grid(uuid):   # djay analysed it meanwhile: its grid stands, and no estimate is needed
+    if config.grids().get("useDjay", True) and not _no_djay_grid(uuid):   # djay analysed it meanwhile: its grid stands
         return True
     phrase_grids.save(uuid, a["grid"], t.get("title"), t.get("artist"))
     with LOCK:
-        t.update(bpm=a["grid"]["bpm"], bpm0=a["grid"]["bpm"], estimated=True, phaseShare=a["grid"].get("phaseShare"), barsClean=a["grid"].get("barsClean"))
+        t.update(bpm=a["grid"]["bpm"], bpm0=a["grid"]["bpm"], estimated=True, phaseShare=a["grid"].get("phaseShare"), barsClean=a["grid"].get("barsClean"),
+                 picked=a["grid"].get("picked"), review=a["grid"].get("review"))
         if t.get("key") is None:
             t.update(key=a["grid"]["key"], keyEstimated=True)
     return True
@@ -1649,8 +1657,10 @@ GRIDS_TO_CHECK = "00000000-0000-0000-0000-000000000004"   # a pseudo-playlist: g
 
 
 def grid_check_of(t, edit=None):
-    """Why this song's grid needs a look, or None. The odds are from the benchmark of 1,065 songs, by how much the estimate's
-    downbeats agree with each other (phaseShare, the better predictor): how many had the same downbeats as djay."""
+    """Why this song's grid needs a look, or None. The odds are how many estimates like it had the same downbeats as djay:
+    an estimate made before there was a choice of algorithm, from the benchmark of 1,065 songs by phaseShare (how much
+    Beat This!'s downbeats agree with each other); one made since, from the 1,171-song benchmark (gridbench/report.html),
+    by whose grid it kept: beatgrid's, where it agreed with Beat This!'s beats, is right about 85% of the time."""
     edit = edit or {}
     if edit.get("confirmed"):
         return None
@@ -1658,12 +1668,20 @@ def grid_check_of(t, edit=None):
         share = t.get("phaseShare") or 0
         fix = ("Fix it by hand in PHRASE EDITOR's Grid mode (or, if you use djay, add it there and load it on a deck)" if t.get("own")
                else "Load it on a deck in djay: that's likely quicker than fixing it by hand")
+        if t.get("picked") == "beatgrid":
+            flagged = "; ".join(t.get("review") or [])
+            if t.get("phaseShare") is not None:   # (the hybrid: beatgrid's grid, checked against Beat This!'s)
+                return {"level": 2, "label": "Likely right", "why": "About 6 in 7 estimates like this had the same downbeats as djay."
+                        + (f" beatgrid says: {flagged}." if flagged else "")}
+            return {"level": 1, "label": "Unsure", "why": f"beatgrid says: {flagged}." if flagged else
+                    "beatgrid's grid, with no second opinion to check it against (Settings ▸ Library ▸ Grid estimates: Best checks it)."}
+        odds = ("1 in 5", "1 in 3", "2 in 3") if t.get("picked") else ("1 in 5", "1 in 3", "3 in 4")
         if share < .5:
-            c = {"level": 0, "label": "Likely wrong", "why": f"About 1 in 5 estimates like this had the same downbeats as djay. {fix}."}
+            c = {"level": 0, "label": "Likely wrong", "why": f"About {odds[0]} estimates like this had the same downbeats as djay. {fix}."}
         elif share < .7:
-            c = {"level": 1, "label": "Unsure", "why": "About 1 in 3 estimates like this had the same downbeats as djay."}
+            c = {"level": 1, "label": "Unsure", "why": f"About {odds[1]} estimates like this had the same downbeats as djay."}
         else:
-            c = {"level": 2, "label": "Likely right", "why": "About 3 in 4 estimates like this had the same downbeats as djay."}
+            c = {"level": 2, "label": "Likely right", "why": f"About {odds[2]} estimates like this had the same downbeats as djay."}
         return c
     if t.get("djayShift"):
         return {"level": 3, "label": "djay edit", "why": "You shifted this grid in djay with an edit Phrase DJ can't read, so here it's djay's automatic grid."}
@@ -1675,7 +1693,7 @@ def grid_checks():
     edits = grid_edits.all_edits()
     rows = [(t, grid_check_of(t, edits.get(t["uuid"]))) for t in LIB.tracks]
     rows = [(t, c) for t, c in rows if c]
-    rows.sort(key=lambda r: (r[1]["level"] == 3, r[0].get("phaseShare") or 0, r[0].get("barsClean") or 0, (r[0].get("title") or "").lower()))
+    rows.sort(key=lambda r: (r[1]["level"], r[0].get("phaseShare") or 0, r[0].get("barsClean") or 0, (r[0].get("title") or "").lower()))
     return [{"uuid": t["uuid"], "title": t["title"], "artist": t["artist"], **c} for t, c in rows]
 
 
@@ -2534,7 +2552,21 @@ def setup_status():
                      "tracks": len(LIB.tracks) if in_use else 0, "playlists": len(LIB.playlists) if in_use else 0},
             "data": {"root": root, "default": config.DEFAULT_DATA_ROOT, "exists": os.path.isdir(root), "writable": _writable(root),
                      "free": free, "driveReady": config.drive_ready(), "inUse": os.path.realpath(root) == os.path.realpath(config.STEMS_ROOT)},
-            "djson": _djson_info(root), "watch": watch_status(), "otherDJs": _other_djs()}
+            "djson": _djson_info(root), "watch": watch_status(), "otherDJs": _other_djs(),
+            "grids": {**s["grids"], "beatgridInstalled": _beatgrid_installed()}}
+
+
+_BEATGRID = {}
+
+
+def _beatgrid_installed():
+    """Whether the estimate worker's Python has beatgrid (without it, every estimate is Beat This!'s). Asked once."""
+    if "ok" not in _BEATGRID:
+        try:
+            _BEATGRID["ok"] = subprocess.run([*config.STEMS_RUN, "-c", "import beatgrid"], capture_output=True, timeout=60).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            _BEATGRID["ok"] = False
+    return _BEATGRID["ok"]
 
 
 def _djson_info(root):
@@ -2614,16 +2646,26 @@ def save_setup(body):
         WATCH["wake"].set()   # (looked at at once)
     if "autoUpdate" in (body.get("djson") or {}):
         s["djson"] = {**(s.get("djson") or {}), "autoUpdate": bool(body["djson"]["autoUpdate"])}
+    grids = dict(s["grids"])   # {useDjay, algorithm}: how songs get their beat grids (config.grids)
+    if "useDjay" in (body.get("grids") or {}):
+        grids["useDjay"] = bool(body["grids"]["useDjay"])
+    if "algorithm" in (body.get("grids") or {}):
+        if body["grids"]["algorithm"] not in config.GRID_ALGORITHMS:
+            return 400, {"error": f"There's no grid algorithm called {body['grids']['algorithm']}."}
+        grids["algorithm"] = body["grids"]["algorithm"]
+    source_changed = grids["useDjay"] != s["grids"].get("useDjay", True)
+    s["grids"] = grids
     s["djay"] = dj
     config.save_settings(s)
     config.SETTINGS.update(s)
-    if (dx.LIB, dx.META, dx.ENABLED) != (dj["library"], dj["metadata"], dj["enabled"]):
+    if (dx.LIB, dx.META, dx.ENABLED) != (dj["library"], dj["metadata"], dj["enabled"]) or source_changed:
         dx.LIB, dx.META, dx.ENABLED = dj["library"], dj["metadata"], dj["enabled"]
         LIB.stamp = None; LIB.refresh()
         p = AUTODJ["proc"]
         if p is not None and p.poll() is None:
-            p.kill()   # (the Auto-DJ helper reads djay itself: it starts again with the settings)
-    print(f"setup saved: djay {'on' if dj['enabled'] else 'off'} ({dj['library']}), writes {'allowed' if dj['allowCueWrites'] else 'off'}, data {s['dataRoot']}{' (restarting)' if restart else ''}", file=sys.stderr, flush=True)
+            p.kill()   # (the Auto-DJ helper reads djay and the grid settings itself: it starts again with the settings)
+    print(f"setup saved: djay {'on' if dj['enabled'] else 'off'} ({dj['library']}), writes {'allowed' if dj['allowCueWrites'] else 'off'}, "
+          f"grids {'djay first' if grids['useDjay'] else 'Phrase first'} ({grids['algorithm']}), data {s['dataRoot']}{' (restarting)' if restart else ''}", file=sys.stderr, flush=True)
     if restart:
         _restart_server()
     return 200, {"ok": True, "restart": restart, "status": setup_status()}

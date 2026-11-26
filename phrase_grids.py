@@ -1,6 +1,6 @@
-"""Phrase DJ's own estimate of a song's beat grid and key, for a song djay hasn't analysed. One file per song on the
-data drive, only ever made because you asked (estimate_worker.py works it out from the audio; never djay's files).
-grid_edits.base_estimate decides when one is used: a song with a djay grid never uses it. Standard library only."""
+"""Phrase DJ's own estimate of a song's beat grid and key. One file per song on the data drive, only ever made because
+you asked (estimate_worker.py works it out from the audio; never djay's files). grid_edits.estimate_wins decides when one
+is used: by default, only for a song with no djay grid (Settings ▸ Library can prefer it). Standard library only."""
 import datetime
 import json
 import os
@@ -9,7 +9,9 @@ import config
 
 VERSION = 1
 DIR = os.path.join(config.META_ROOT, "phrase-grids")
-SUMMARY = ("bpm", "key", "keyMargin", "phaseShare", "barsClean", "model", "created", "trusted")
+SUMMARY = ("bpm", "key", "keyMargin", "phaseShare", "barsClean", "model", "algorithm", "picked", "review", "created", "trusted")
+# algorithm: the setting it was made with (config.GRID_ALGORITHMS; none: before there was a choice, so out of date);
+# picked: whose grid the hybrid kept, beatgrid or beat_this; review: beatgrid's reasons to check the grid by ear
 # trusted: a grid and key from a DJ app (a OneLibrary import: onelibrary.py), not estimated here: shown and used as djay's
 # are (not in Grids to check; the key syncs and matches); "model" says where it came from
 

@@ -8,7 +8,8 @@ Usage (the benchmark Python, arm64):
   python gridbench/eval_grid.py run --method final0 [--limit 30] [--device cpu]
   python gridbench/eval_grid.py report --method final0
   python gridbench/eval_grid.py compare --methods phrase,beatgrid,librosa   (the same songs for each)
-Methods: a Beat This! checkpoint (final0, small0) as its raw beats; phrase (estimate_worker.py, what the app ships);
+Methods: a Beat This! checkpoint (final0, small0) as its raw beats; phrase (the estimate the app made before 2026-11-26);
+est-hybrid, est-beat_this, est-beatgrid (estimate_worker.py as the app ships it, with that Grid estimates setting);
 beatgrid, beatgrid-auto, beatgrid-variable (github.com/tha23rd/beatgrid at that tempo setting); librosa (a baseline).
 mixxx, mixxx-variable (Mixxx 2.5's Queen Mary analyser: its constant grid, or its beat map with constant tempo off).
 Results: work/grid-bench/ (never pushed).
@@ -112,9 +113,15 @@ def detect(path, method, device):
     if method in ("mixxx", "mixxx-variable"):
         import mixxx_beats
         return mixxx_beats.mixxx_grid(path, constant=method == "mixxx")
-    if method == "phrase":
+    if method == "phrase":   # (Beat This!'s bars, folded, carried to the ends: before the fluid grid and beatgrid)
+        import estimate_worker as ew
+        y = audio.load(path)
+        b, d = phrase_grid.beat_model(os.path.join(ew.config.STEM_MODELS, f"beat_this-{ew.MODEL}.ckpt"))(y, audio.SR)
+        g = ew.fold_tempo(phrase_grid.to_grid_bars(b, d))
+        return ew.fill_ends(g, len(y) / audio.SR)
+    if method.startswith("est-"):
         import estimate_worker
-        return estimate_worker.estimate(path)
+        return estimate_worker.estimate(path, method[4:])
     return phrase_grid.detect(path, method, device)
 
 

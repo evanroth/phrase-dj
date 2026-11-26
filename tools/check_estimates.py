@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Phrase's estimate is used only for a song with no djay grid, or one you edited on the estimate. Standard library only;
-everything here is in a temporary folder. Run: python3 tools/check_estimates.py"""
+"""Phrase's estimate is used for a song with no djay grid, or one you edited on the estimate, and, with Settings ▸ Use djay
+Pro's beat grids off, wherever there is one. Standard library only; everything here is in a temporary folder.
+Run: python3 tools/check_estimates.py"""
 import copy
 import json
 import os
@@ -16,6 +17,7 @@ tmp = tempfile.mkdtemp()
 phrase_grids.DIR = os.path.join(tmp, "phrase-grids")
 config.GRID_DIR = os.path.join(tmp, "grid-edits")
 config.makedirs_on_drive = lambda p: os.makedirs(p, exist_ok=True)
+config.SETTINGS["grids"] = {"useDjay": True, "algorithm": "hybrid"}   # (the defaults, whatever this Mac's settings say)
 U = "a" * 32
 EST = {"beats": [i * .5 for i in range(40)], "firstDownBeatIndex": 2, "beatsPerBar": 4, "bpm": 120.0, "key": 7, "keyMargin": .1,
        "phaseShare": .9, "barsClean": .8, "model": "beat_this-final0"}
@@ -63,5 +65,15 @@ grid_edits.save_edit("d" * 32, {"confirmed": True}, grid_edits.base_estimate("d"
 phrase_grids.save("d" * 32, EST)
 g = grid_edits.apply("d" * 32, {})
 ok("confirming an estimate keeps it the estimate", g["beats"] == EST["beats"] and g["firstDownBeatIndex"] == 2 and g["estimate"]["key"] == 7 and g["gridEdit"]["confirmed"])
+config.SETTINGS["grids"]["useDjay"] = False   # Settings ▸ Use djay Pro's beat grids: off
+E = "e" * 32
+ok("Phrase's grids preferred, no estimate yet: djay's grid is the fallback", grid_edits.apply(E, copy.deepcopy(DJAY)) == DJAY)
+phrase_grids.save(E, EST)
+g = grid_edits.apply(E, copy.deepcopy(DJAY))
+ok("Phrase's grids preferred: the estimate replaces djay's grid", g["beats"] == EST["beats"] and g["bpm"] == 120.0 and g["estimate"]["key"] == 7)
+g = grid_edits.apply(U, copy.deepcopy(DJAY))
+ok("Phrase's grids preferred: an edit made on djay's grid keeps djay's grid", g["bpm"] == 200.0 and "estimate" not in g)
+config.SETTINGS["grids"]["useDjay"] = True
+ok("djay's grids preferred again: djay's grid", grid_edits.apply(E, copy.deepcopy(DJAY)) == DJAY)
 print("all passed" if not fails else f"{fails} FAILED")
 sys.exit(bool(fails))
