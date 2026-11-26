@@ -7,7 +7,7 @@
 //   cast.newLink                            a new private key (old links stop working)
 //   cast.twitch {on, picture: app|video|card, quality: 720p|1080p, test}
 //   cast.twitchKey {key}                    the stream key, into the Keychain ("" removes it); an rtmp(s):// URL works too
-//   cast.record {on}                        save what goes out (~/Music/DJ Deck Broadcasts)
+//   cast.record {on}                        save what goes out (~/Music/Phrase DJ Broadcasts)
 //   cast.radio {on?, server?: {host, port, mount, user, tls}}   a radio station's DJ input (RadioCast.swift); the server is kept
 //   cast.radioPassword {password}           its password, into the Keychain ("" removes it)
 //   cast.copy {text} / cast.openURL {url} / cast.reveal
