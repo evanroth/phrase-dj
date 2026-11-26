@@ -4,10 +4,10 @@ on stdin ({"uuid", "path", "algorithm"}), answers one JSON line on stdout, one s
 nothing. Runs in the stems Python (torch, librosa, beat_this, beatgrid):
 arch -arm64 stems/.venv/bin/python estimate_worker.py
 
-The algorithms (config.GRID_ALGORITHMS), from the benchmark of 1,171 songs against djay Pro's grids (gridbench/report.html):
+The algorithms (config.GRID_ALGORITHMS), from the benchmark of 1,171 songs against djay Pro's grids (research/beat-grids-2026-11):
   beat_this  every beat placed on its own, so it follows a band that drifts (rock, soul, funk): 79% of beats within 15 ms
              of djay's, against 64% for the grid made here before
-  beatgrid   one tempo, or a few, fitted exactly: 96-98% on dance, hip hop and drum & bass, 53% on rock
+  beatgrid   one tempo, or a few, fitted exactly: 94-98% on dance, hip hop and drum & bass, 53% on rock
   hybrid     beatgrid's grid where it agrees with Beat This!'s beats, else Beat This!'s: the best of both (81% overall)
 beatgrid not installed: Beat This!'s grid, whatever the setting."""
 import importlib.metadata

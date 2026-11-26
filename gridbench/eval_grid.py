@@ -12,7 +12,7 @@ Methods: a Beat This! checkpoint (final0, small0) as its raw beats; phrase (the 
 est-hybrid, est-beat_this, est-beatgrid (estimate_worker.py as the app ships it, with that Grid estimates setting);
 beatgrid, beatgrid-auto, beatgrid-variable (github.com/tha23rd/beatgrid at that tempo setting); librosa (a baseline).
 mixxx, mixxx-variable (Mixxx 2.5's Queen Mary analyser: its constant grid, or its beat map with constant tempo off).
-Results: work/grid-bench/ (never pushed).
+Results: work/grid-bench/ (never pushed); a dated snapshot, with how it was measured: research/beat-grids-2026-11.
 """
 import argparse
 import bisect

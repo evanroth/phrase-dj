@@ -1659,7 +1659,7 @@ GRIDS_TO_CHECK = "00000000-0000-0000-0000-000000000004"   # a pseudo-playlist: g
 def grid_check_of(t, edit=None):
     """Why this song's grid needs a look, or None. The odds are how many estimates like it had the same downbeats as djay:
     an estimate made before there was a choice of algorithm, from the benchmark of 1,065 songs by phaseShare (how much
-    Beat This!'s downbeats agree with each other); one made since, from the 1,171-song benchmark (gridbench/report.html),
+    Beat This!'s downbeats agree with each other); one made since, from the 1,171-song benchmark (research/beat-grids-2026-11),
     by whose grid it kept: beatgrid's, where it agreed with Beat This!'s beats, is right about 85% of the time."""
     edit = edit or {}
     if edit.get("confirmed"):

@@ -20,7 +20,7 @@ DEFAULT_DATA_ROOT = os.path.expanduser("~/Music/Phrase DJ")
 
 
 # How songs get their beat grids (Settings ▸ Library). algorithm: what estimate_worker.py makes a grid with (hybrid:
-# beatgrid where it fits, Beat This! where the tempo moves; the benchmark in gridbench/report.html). useDjay: djay Pro's
+# beatgrid where it fits, Beat This! where the tempo moves; the benchmark: research/beat-grids-2026-11). useDjay: djay Pro's
 # grid wins wherever djay has one; off, Phrase DJ's own estimate wins, and djay's grid is the fallback until there is one.
 GRID_ALGORITHMS = ("hybrid", "beat_this", "beatgrid")
 
