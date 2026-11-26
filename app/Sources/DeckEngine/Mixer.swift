@@ -1945,6 +1945,12 @@ public final class Mixer: @unchecked Sendable {
         guard moveOutput(engine, uid: uid, bufferFrames: 256, label: "mixer") else { return false }
         outputUID = uid; return true
     }
+
+    /// After the devices change: back on its device (or the default, as it is now). See followDevice.
+    @discardableResult
+    public func followOutput(in devs: [OutputDevice]) -> Bool {
+        followDevice(engine, uid: outputUID, in: devs, bufferFrames: 256, label: "mixer")
+    }
 }
 
 /// A level meter's running average (the mean of |sample| since last read), written from the audio thread and read
