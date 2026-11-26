@@ -337,12 +337,17 @@ extension AppDelegate {
 
     /// The device the main mix plays on (the chosen one, or what the system default is now).
     var effectiveMainUID: String? { mainOutputUID ?? defaultOutputDevice()?.uid }
+    /// The same, from a device list already made this pass (each list is a burst of round trips to Core Audio).
+    func mainUID(in devs: [OutputDevice]) -> String? { mainOutputUID ?? defaultOutputDevice(in: devs)?.uid }
 
     /// Headphones on the chosen device (two-deck mode), or off if there's none or it isn't connected.
-    func startCue() {
+    /// `devs`: a device list already made this pass (nil: list them now).
+    func startCue(_ devs: [OutputDevice]? = nil) {
         stopCue()
         guard !mixer.cuePairOn else { return }   // (the S3's own headphone outputs instead)
-        guard mixerOn, let uid = cueOutputUID, uid != effectiveMainUID, listOutputDevices().contains(where: { $0.uid == uid }) else { return }
+        guard mixerOn, let uid = cueOutputUID else { return }
+        let devs = devs ?? listOutputDevices()
+        guard uid != mainUID(in: devs), let dev = devs.first(where: { $0.uid == uid }) else { return }
         cueOutput.lost = { [weak self] in
             guard let self else { return }
             self.mixer.cueSend.store(false, ordering: .releasing)
@@ -350,8 +355,9 @@ extension AppDelegate {
             self.emitDevices()
         }
         mixer.cueSend.store(true, ordering: .releasing)   // the ring fills first, so the headphones start primed
-        if !cueOutput.start(deviceUID: uid) { mixer.cueSend.store(false, ordering: .releasing); djLog("headphone output: %@ wouldn't start", uid) }
-        else { djLog("headphone output on: %@", listOutputDevices().first { $0.uid == uid }?.name ?? uid) }
+        let t0 = DispatchTime.now()
+        if !cueOutput.start(deviceUID: uid, in: devs) { mixer.cueSend.store(false, ordering: .releasing); djLog("headphone output: %@ wouldn't start", uid) }
+        else { djLog("headphone output on: %@ (%d ms)", dev.name, msSince(t0)) }
     }
 
     func stopCue() {
@@ -359,20 +365,29 @@ extension AppDelegate {
         if cueOutput.isRunning || cueOutput.deviceUID != nil { cueOutput.stop() }
     }
 
-    /// A device connected or went away: headphones back on if theirs came back, the page told.
+    /// A device connected or went away: headphones back on if theirs came back, the page told. (one pass per burst of
+    /// device notifications; the devices listed once and shared, each step timed: a slow one holds the main thread)
     func outputsChanged() {
+        let t0 = DispatchTime.now(), devs = listOutputDevices(), main = mainUID(in: devs)
+        let listed = msSince(t0)
         // (the S3's sound card came after its controls, or the default output moved to it or away: the mix follows)
-        if controllers?.s3?.connected == true || mixer.cuePairOn { controllers?.applyRouting() } else { controllers?.routeEditor() }
-        if cueOutput.isRunning, cueOutput.deviceUID == effectiveMainUID { stopCue(); djLog("headphone output off: the main output moved to its device") }
-        if mixerOn, cueOutputUID != nil, !cueOutput.isRunning, cueWanted { startCue() }
-        emitDevices()
+        if controllers?.s3?.connected == true || mixer.cuePairOn { controllers?.applyRouting(devs) } else { controllers?.routeEditor(devs) }
+        let routed = msSince(t0)
+        if cueOutput.isRunning, cueOutput.deviceUID == main { stopCue(); djLog("headphone output off: the main output moved to its device") }
+        if mixerOn, cueOutputUID != nil, !cueOutput.isRunning, cueWanted { startCue(devs) }
+        let cued = msSince(t0)
+        emitDevices(devs)
+        djLog("outputs changed: %d devices, default %@; listing %d ms, routing %d ms, headphones %d ms, page %d ms",
+              devs.count, defaultOutputDevice(in: devs)?.name ?? "none", listed, routed - listed, cued - routed, msSince(t0) - cued)
     }
 
-    func emitDevices() {
-        let list = listOutputDevices().filter { !$0.name.isEmpty }.map { ["uid": $0.uid, "name": $0.name, "bluetooth": $0.isBluetooth] as [String: Any] }
+    /// The device list to the page. `devs`: a list already made this pass (nil: list them now).
+    func emitDevices(_ devs: [OutputDevice]? = nil) {
+        let devs = devs ?? listOutputDevices()
+        let list = devs.filter { !$0.name.isEmpty }.map { ["uid": $0.uid, "name": $0.name, "bluetooth": $0.isBluetooth] as [String: Any] }
         // (cuePair: the controller's own headphone outputs, the S3's 3-4)
         emitADJ("devices", ["list": list, "main": mainOutputUID ?? "", "cue": cueOutputUID ?? "", "cueRunning": cueOutput.isRunning || mixer.cuePairOn, "cuePair": mixer.cuePairOn,
-                            "defaultName": defaultOutputDevice()?.name ?? ""])
+                            "defaultName": defaultOutputDevice(in: devs)?.name ?? ""])
     }
 
     /// The headphone ring's health, into the log once a minute while the headphones play (or now).

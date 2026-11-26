@@ -89,6 +89,7 @@ public final class CueOutput {
     public private(set) var deviceUID: String?
     private var node: AVAudioSourceNode?
     private var watch: NSObjectProtocol?
+    private var restartPending = false
     /// Called (main queue) when the device went away and the output stopped.
     public var lost: (() -> Void)?
     let bufferFrames: UInt32 = 256
@@ -111,24 +112,37 @@ public final class CueOutput {
 
     public var isRunning: Bool { engine.isRunning }
 
-    /// Play the ring on the device `uid`. False if it isn't connected or won't start.
+    /// Play the ring on the device `uid`. False if it isn't connected or won't start. `devs`: a device list already
+    /// made this pass (nil: list them now).
     @discardableResult
-    public func start(deviceUID uid: String) -> Bool {
+    public func start(deviceUID uid: String, in devs: [OutputDevice]? = nil) -> Bool {
         stop()
-        guard setOutputDevice(engine, uid: uid) else { return false }
+        guard setOutputDevice(engine, uid: uid, in: devs) else { return false }
         if let au = engine.outputNode.audioUnit {
             var frames = bufferFrames
             AudioUnitSetProperty(au, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, UInt32(MemoryLayout<UInt32>.size))
         }
         ring.resetReader()
+        let t0 = DispatchTime.now()
         engine.prepare()
-        do { try engine.start() } catch { return false }
+        do { try engine.start() } catch { engineLog("headphone output start failed in \(msSince(t0)) ms: \(error)"); return false }
         deviceUID = uid
-        // the device changed under it (a reconnect, a sample rate change): back on the same device, or stop if it's gone
+        // the device changed under it (a reconnect, a sample rate change): back on the same device, or stop if it's
+        // gone. (a switch can send several back to back: once, a moment later, if it's still stopped then)
         watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            guard let self, let uid = self.deviceUID, !self.engine.isRunning else { return }
-            if listOutputDevices().contains(where: { $0.uid == uid }) && self.start(deviceUID: uid) { return }
-            self.stop(); self.lost?()
+            guard let self, !self.restartPending else { return }
+            self.restartPending = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self else { return }
+                self.restartPending = false
+                guard let uid = self.deviceUID, !self.engine.isRunning else { return }
+                let t0 = DispatchTime.now(), devs = listOutputDevices()
+                if devs.contains(where: { $0.uid == uid }) && self.start(deviceUID: uid, in: devs) {
+                    engineLog("headphone output restarted after a configuration change in \(msSince(t0)) ms"); return
+                }
+                engineLog("headphone output: its device is gone or won't start after a configuration change (\(msSince(t0)) ms)")
+                self.stop(); self.lost?()
+            }
         }
         return true
     }

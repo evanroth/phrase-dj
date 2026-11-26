@@ -345,14 +345,16 @@ public final class DeckEngine: @unchecked Sendable {
             var frames = want
             AudioUnitSetProperty(au, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, UInt32(MemoryLayout<UInt32>.size))
         }
+        let t0 = DispatchTime.now()
         engine.prepare()
         try engine.start()
+        engineLog("deck output started on \(currentDevice(engine)?.name ?? "unknown device") in \(msSince(t0)) ms")
         if let au = engine.outputNode.audioUnit {
             var frames: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
             AudioUnitGetProperty(au, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, &size)
             bufferFrames = frames
         }
-        deviceWatch = restartOnDeviceChange(engine, bufferFrames: want, device: { [weak self] in self?.outputUID }) { [weak self] e in
+        deviceWatch = restartOnDeviceChange(engine, label: "deck", bufferFrames: want, device: { [weak self] in self?.outputUID }) { [weak self] e in
             guard let au = e.outputNode.audioUnit else { return }
             var frames: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
             AudioUnitGetProperty(au, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, &size)
@@ -363,7 +365,7 @@ public final class DeckEngine: @unchecked Sendable {
     /// Play on another device (nil: the system default). False if it isn't connected.
     @discardableResult
     public func setOutput(uid: String?) -> Bool {
-        guard moveOutput(engine, uid: uid, bufferFrames: bufferFrames > 0 ? bufferFrames : 128) else { return false }
+        guard moveOutput(engine, uid: uid, bufferFrames: bufferFrames > 0 ? bufferFrames : 128, label: "deck") else { return false }
         outputUID = uid; return true
     }
 

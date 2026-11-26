@@ -375,32 +375,34 @@ final class Controllers {
         }
     }
     /// The controller's sound card, if the mix goes there: the Rane's while it's connected; the S3's if it's the chosen
-    /// output (Settings, or the system default)
-    var outputDevice: OutputDevice? {
-        let devs = listOutputDevices()
+    /// output (Settings, or the system default). `devs`: the device list this pass made.
+    func outputDevice(in devs: [OutputDevice]) -> OutputDevice? {
         if raneName != nil, let d = devs.first(where: { $0.name == Self.raneName }) { return d }
-        if s3?.connected == true, let d = devs.first(where: { $0.name == KontrolS3.productName }), app.effectiveMainUID == d.uid { return d }
+        if s3?.connected == true, let d = devs.first(where: { $0.name == KontrolS3.productName }), app.mainUID(in: devs) == d.uid { return d }
         return nil
     }
     /// PHRASE EDITOR's deck (not the mixer's) on the same device as the mix: the controller's, else the chosen output
     /// (it stayed on the chosen one, the laptop's speakers, while the other modes played on the Rane)
-    func routeEditor() {
-        let want = outputDevice?.uid ?? app.mainOutputUID
-        if app.deck.outputUID != want, app.deck.setOutput(uid: want) { djLog("editor deck output → %@", outputDevice?.name ?? want ?? "system default") }
+    /// `devs`: a device list already made this pass (nil: list them now); so for applyRouting's.
+    func routeEditor(_ devs: [OutputDevice]? = nil) {
+        let dev = outputDevice(in: devs ?? listOutputDevices())
+        let want = dev?.uid ?? app.mainOutputUID
+        if app.deck.outputUID != want, app.deck.setOutput(uid: want) { djLog("editor deck output → %@", dev?.name ?? want ?? "system default") }
     }
     /// With the Rane connected and the deck mixer running: the decks to its outputs, each on its own; else as chosen
     /// in Settings (or the system's default output), mixed: on the S3's own outputs if that's it.
-    func applyRouting() {
-        routeEditor()
+    func applyRouting(_ devs: [OutputDevice]? = nil) {
+        let devs = devs ?? listOutputDevices()
+        routeEditor(devs)
         guard app.mixerOn else { return }
         platLock.lock(); platMixerOn = true; platLock.unlock()
         let mx = app.mixer
-        if raneName != nil, let dev = listOutputDevices().first(where: { $0.name == Self.raneName }) {
+        if raneName != nil, let dev = devs.first(where: { $0.name == Self.raneName }) {
             if mx.outputUID != dev.uid { mx.setOutput(uid: dev.uid) }
             mx.setExternalMixer(channels: mx.outputChannels)
             djLog("controllers: decks to the %@ outputs, each its own pair (%d channels; channel map %@)", Self.raneName, mx.externalChannels, "\(mx.outputChannelMap)")
             startFXReturn(dev)
-        } else if s3?.connected == true, let dev = listOutputDevices().first(where: { $0.name == KontrolS3.productName }), app.effectiveMainUID == dev.uid {
+        } else if s3?.connected == true, let dev = devs.first(where: { $0.name == KontrolS3.productName }), app.mainUID(in: devs) == dev.uid {
             // the S3, chosen as the output (in Settings, or the system's default): the app mixes; the mix on its outputs
             // 1-2, the headphones on 3-4. Another output chosen: the S3 only controls, the mix plays there
             if mx.externalChannels > 0 { mx.setFXReturn(returnFirst: nil); mx.setPaddle(0, false); mx.setPaddle(1, false); mx.setExternalMixer(channels: 0) }
@@ -409,13 +411,13 @@ final class Controllers {
                 app.stopCue(); mx.setCuePair(true)
                 djLog("controllers: the mix on the %@ outputs 1-2, the headphones on 3-4 (%@)", KontrolS3.productName, mx.cuePairOn ? "on" : "it has fewer than 4 outputs: the mix only")
             }
-            app.emitDevices()
+            app.emitDevices(devs)
         } else if mx.externalChannels > 0 || mx.cuePairOn {
             mx.setFXReturn(returnFirst: nil); mx.setPaddle(0, false); mx.setPaddle(1, false)
             mx.setExternalMixer(channels: 0); mx.setCuePair(false)
             mx.setOutput(uid: app.mainOutputUID)
-            if app.cueWanted { app.startCue() }
-            app.emitDevices()
+            if app.cueWanted { app.startCue(devs) }
+            app.emitDevices(devs)
             djLog("controllers: decks mixed again, on the chosen output")
         }
     }
