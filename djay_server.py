@@ -3059,11 +3059,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(*phrasing(u.path.split("/")[3]))
         if u.path == "/api/spotify":   # Settings ▸ Library ▸ Spotify: the login, and the sync running (or last done)
             return self.send(200, json.dumps(spotify_sync.status()))
-        if u.path in ("/api/spotify/playlists", "/api/spotify/tracks"):   # the account's playlists; ?id=: one's tracks
+        if u.path in ("/api/spotify/playlists", "/api/spotify/tracks"):   # the account's playlists; ?id=: one's tracks (?fresh=1: read again)
             try:
+                fresh = bool(q.get("fresh"))
                 if u.path.endswith("playlists"):
-                    return self.send(200, json.dumps({"playlists": spotify_sync.playlists()}))
-                return self.send(200, json.dumps({"tracks": spotify_sync.with_have(spotify_sync.tracks((q.get("id") or [""])[0]))}))
+                    return self.send(200, json.dumps({"playlists": spotify_sync.playlists(fresh)}))
+                ts = spotify_sync.with_have(spotify_sync.tracks((q.get("id") or [""])[0], fresh=fresh))
+                with LOCK:   # (a song taken out of the library since: not loadable from here)
+                    have = {t["uuid"] for t in LIB.tracks}
+                return self.send(200, json.dumps({"tracks": [{**t, "uuid": t["uuid"] if t["uuid"] in have else None} for t in ts]}))
             except (ValueError, OSError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
         with LOCK:
@@ -3326,7 +3330,7 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "sync":
                     ids = body.get("tracks")
                     out = spotify_sync.start(str(body.get("id") or ""), str(body.get("name") or "Spotify playlist").strip()[:200],
-                                             [str(i) for i in ids] if isinstance(ids, list) else None, spotify_add, spotify_playlist)
+                                             [str(i) for i in ids] if isinstance(ids, list) else None)
                 elif act == "client":
                     out = spotify_sync.set_client(body.get("clientId"), body.get("redirectUri"))
                 elif act in ("logout", "switch"):
@@ -3598,6 +3602,7 @@ def main():
         server_log.write_pid(args.port)
         resumed = restore_queue()
         threading.Thread(target=warm_autodj, daemon=True).start()
+        spotify_sync.attach(spotify_add, spotify_playlist)   # (Spotify syncs: how they reach the library; any a restart cut short go on)
         threading.Thread(target=stems_worker, daemon=True).start()
         threading.Thread(target=estimate_worker, daemon=True).start()
         threading.Thread(target=_watch_loop, daemon=True).start()   # (watched music folders: Settings ▸ Library)

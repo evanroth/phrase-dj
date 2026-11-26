@@ -295,20 +295,35 @@ def key(pid, uid=None):
     return f"{LIKED}:{uid or current()}" if pid == LIKED else pid
 
 
-def playlists():
+CACHE, CACHE_FOR = {}, 600   # {(user id, "playlists" or a playlist id): (when read, what)}: the library tab asks often
+
+
+def _cached(k, fresh, read):
+    hit = CACHE.get(k)
+    if fresh or not hit or time.time() - hit[0] > CACHE_FOR:
+        hit = CACHE[k] = (time.time(), read())
+    return hit[1]
+
+
+def playlists(fresh=False):
     """The account's Liked Songs, then its playlists (its own and those it follows): [{id, name, owner, mine, count,
-    synced}]."""
+    synced}]. Read again after CACHE_FOR, or when fresh."""
     uid = current()
     if not uid:
         raise SpotifyError("not logged in to Spotify")
     synced = manifest()["playlists"] if config.drive_ready() else {}
+    out = _cached((uid, "playlists"), fresh, lambda: _read_playlists(uid))
+    return [{**p, "synced": key(p["id"], uid) in synced} for p in out]
+
+
+def _read_playlists(uid):
     try:
         liked = get("me/tracks", uid, limit=1).get("total")
     except SpotifyError as e:
         if e.status not in (401, 403):   # (logged in before Liked Songs were asked for: shown, and opening it says so)
             raise
         liked = None
-    out = [{"id": LIKED, "name": "Liked Songs", "owner": None, "mine": True, "count": liked, "synced": key(LIKED, uid) in synced}]
+    out = [{"id": LIKED, "name": "Liked Songs", "owner": None, "mine": True, "count": liked}]
     page = get("me/playlists", uid, limit=50)
     while True:
         for p in page.get("items") or []:
@@ -317,7 +332,7 @@ def playlists():
             n = (p.get("items") or p.get("tracks") or {}).get("total")
             owner = p.get("owner") or {}
             out.append({"id": p["id"], "name": clean(p.get("name")) or "Untitled", "owner": owner.get("display_name") or owner.get("id"),
-                        "mine": owner.get("id") == uid, "count": n, "synced": p["id"] in synced})
+                        "mine": owner.get("id") == uid, "count": n})
         if not page.get("next"):
             return out
         page = get(page["next"], uid)
@@ -345,12 +360,18 @@ def _first_page(pid, uid):
     return get(f"playlists/{pid}/tracks", uid, limit=100, additional_types="track")
 
 
-def tracks(pid, uid=None):
-    """A playlist's tracks (or Liked Songs'), in its order, read as the account uid (None: the one in use). The Web API
-    serves a playlist's at /items (since February 2026) or /tracks (apps from before), and only for a playlist the
-    account owns or collaborates on; others come from Spotify's public embed page, which shows only the first 100."""
+def tracks(pid, uid=None, fresh=False):
+    """A playlist's tracks (or Liked Songs'), in its order, read as the account uid (None: the one in use); read again
+    after CACHE_FOR, or when fresh. The Web API serves a playlist's at /items (since February 2026) or /tracks (apps
+    from before), and only for a playlist the account owns or collaborates on; others come from Spotify's public embed
+    page, which shows only the first 100."""
     if not re.fullmatch(r"[A-Za-z0-9]+", pid or ""):
         raise ValueError("no such playlist")
+    uid = uid or current()
+    return _cached((uid, pid), fresh, lambda: _read_tracks(pid, uid))
+
+
+def _read_tracks(pid, uid):
     try:
         page = _first_page(pid, uid)
     except SpotifyError as e:
@@ -397,9 +418,9 @@ def _have(man, sid):
 
 
 def with_have(ts):
-    """The tracks, each with whether it's been downloaded (have)."""
+    """The tracks, each with whether it's been downloaded (have), and its song's uuid then."""
     man = manifest() if config.drive_ready() else {"tracks": {}}
-    return [{**t, "have": bool(_have(man, t["id"]))} for t in ts]
+    return [{**t, "have": bool(e), "uuid": e.get("uuid") if e else None} for t, e in ((t, _have(man, t["id"])) for t in ts)]
 
 
 # ---- YouTube: find each track, download it
@@ -496,9 +517,12 @@ def download(t, stop):
         shutil.rmtree(work, ignore_errors=True)
 
 
-# ---- the sync job: one at a time, the rest queued, followed by status()["job"]
+# ---- the sync job: one at a time, the rest queued, followed by status()["job"]. The one running and those queued are
+# kept in QUEUE_FILE, so a server restart (a new version, --reload) picks them up again where the downloads got to
 
-JOB = {"lock": threading.Lock(), "state": {}, "queue": [], "stop": threading.Event(), "proc": None}
+JOB = {"lock": threading.Lock(), "state": {}, "item": None, "queue": [], "stop": threading.Event(), "proc": None}
+QUEUE_FILE = os.path.join(config.STATE_DIR, "spotify_queue.json")
+LIBRARY = {}   # the server's side (attach): add(path) -> uuid; make(sidebar id or None, name, uuids) -> sidebar id
 
 
 def job():
@@ -514,15 +538,40 @@ def _set(**kw):
 def _begin(item):
     """(JOB's lock held) the state of a sync starting."""
     JOB["stop"].clear()
+    JOB["item"] = item
     JOB["state"] = {"running": True, "playlist": item["name"], "id": item["pid"], "phase": "Reading the playlist", "done": 0,
-                    "total": 0, "current": None, "failed": [], "error": None, "result": None}
+                    "total": 0, "current": None, "currentId": None, "failed": [], "error": None, "result": None}
 
 
-def start(pid, name, ids, add, make_playlist):
+def _save_queue():
+    """(JOB's lock held)"""
+    todo = ([JOB["item"]] if JOB["item"] else []) + JOB["queue"]
+    try:
+        os.makedirs(os.path.dirname(QUEUE_FILE), exist_ok=True)
+        datafile.write(QUEUE_FILE, [{**q, "ids": sorted(q["ids"]) if q["ids"] else None} for q in todo])
+    except OSError as e:
+        print(f"spotify: couldn't save the sync queue ({e})", flush=True)
+
+
+def attach(add, make_playlist):
+    """The server's library: how a download comes in, and how a synced playlist is made (see start). Syncs a restart
+    cut short start again."""
+    LIBRARY.update(add=add, make=make_playlist)
+    saved = [q for q in datafile.read_or_empty(QUEUE_FILE, [], kind=list) if isinstance(q, dict) and q.get("pid") and q.get("uid")]
+    if not saved or not config.drive_ready():
+        return
+    with JOB["lock"]:
+        JOB["queue"] = [{"pid": q["pid"], "uid": q["uid"], "name": q.get("name") or "Spotify playlist", "ids": set(q["ids"]) if q.get("ids") else None} for q in saved]
+        first = JOB["queue"].pop(0)
+        _begin(first)
+    print(f"spotify: {len(saved)} sync(s) from before the restart, started again", flush=True)
+    threading.Thread(target=_worker, args=(first,), daemon=True).start()
+
+
+def start(pid, name, ids):
     """Sync a playlist (or Liked Songs) of the account in use, in the background, after any sync already running: its
-    tracks not yet here (ids: only these) are downloaded and added (add(path) -> the song's uuid), then the playlist is
-    made or brought up to date with every track of it that's here (make_playlist(sidebar id or None, name, uuids) ->
-    its sidebar id)."""
+    tracks not yet here (ids: only these) are downloaded and added (LIBRARY's add), then the playlist is made or
+    brought up to date with every track of it that's here (LIBRARY's make)."""
     if not config.drive_ready():
         raise ValueError(f"{config.drive_label()} isn't connected: songs from Spotify are saved there")
     uid = current()
@@ -530,14 +579,15 @@ def start(pid, name, ids, add, make_playlist):
         raise SpotifyError("not logged in to Spotify")
     if pid == LIKED:   # (each account's own)
         name = f"Liked Songs ({_accounts()[uid]['user']['name']})"
-    item = {"pid": pid, "uid": uid, "name": name, "ids": set(ids) if ids else None, "add": add, "make": make_playlist}
-    same = lambda q: (q["pid"], q["uid"], q["ids"]) == (pid, uid, item["ids"])
+    item = {"pid": pid, "uid": uid, "name": name, "ids": set(ids) if ids else None}
+    same = lambda q: q and (q["pid"], q["uid"], q["ids"]) == (pid, uid, item["ids"])
     with JOB["lock"]:
         go = not JOB["state"].get("running")
         if go:
             _begin(item)
-        elif not any(same(q) for q in JOB["queue"]):
+        elif not same(JOB["item"]) and not any(same(q) for q in JOB["queue"]):
             JOB["queue"].append(item)
+        _save_queue()
     if go:
         threading.Thread(target=_worker, args=(item,), daemon=True).start()
     return job()
@@ -547,6 +597,8 @@ def stop():
     """Stop the sync running, and drop those queued."""
     with JOB["lock"]:
         JOB["queue"].clear()
+        JOB["item"] = None
+        _save_queue()
     JOB["stop"].set()
     p = JOB["proc"]
     if p is not None and p.poll() is None:
@@ -562,7 +614,9 @@ def _worker(item):
             if item:
                 _begin(item)
             else:
-                JOB["state"].update(end, running=False, current=None)
+                JOB["item"] = None
+                JOB["state"].update(end, running=False, current=None, currentId=None)
+            _save_queue()
 
 
 def _record(man):
@@ -574,7 +628,7 @@ def _run(item):
     """One sync; how it ended (phase, result or error)."""
     pid, ids = item["pid"], item["ids"]
     try:
-        ts = tracks(pid, item["uid"])
+        ts = tracks(pid, item["uid"], fresh=True)
         os.makedirs(FOLDER, exist_ok=True)
         man = manifest()
         pick = [t for t in ts if ids is None or t["id"] in ids]
@@ -584,10 +638,10 @@ def _run(item):
         for k, t in enumerate(todo):
             if JOB["stop"].is_set():
                 break
-            _set(current=f"{t['artist']} - {t['title']}")
+            _set(current=f"{t['artist']} - {t['title']}", currentId=t["id"])
             try:
                 f, vid = download(t, JOB["stop"])
-                man["tracks"][t["id"]] = {"file": f, "uuid": item["add"](os.path.join(FOLDER, f)), "youtube": vid, "title": t["title"], "artist": t["artist"]}
+                man["tracks"][t["id"]] = {"file": f, "uuid": LIBRARY["add"](os.path.join(FOLDER, f)), "youtube": vid, "title": t["title"], "artist": t["artist"]}
                 _record(man)
                 got += 1
             except (ValueError, OSError, subprocess.SubprocessError) as e:
@@ -599,7 +653,7 @@ def _run(item):
         uuids = [e["uuid"] for e in (_have(man, t["id"]) for t in ts) if e and e.get("uuid")]
         k = key(pid, item["uid"])
         if uuids or man["playlists"].get(k):   # (nothing here yet: no empty playlist)
-            man["playlists"][k] = item["make"](man["playlists"].get(k), item["name"], uuids)
+            man["playlists"][k] = LIBRARY["make"](man["playlists"].get(k), item["name"], uuids)
             _record(man)
         return {"phase": "Stopped" if JOB["stop"].is_set() else "Done",
                 "result": {"downloaded": got, "already": len(pick) - len(todo), "failed": len(failed), "inPlaylist": len(uuids), "tracks": len(ts)}}
