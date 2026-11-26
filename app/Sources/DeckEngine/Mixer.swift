@@ -294,6 +294,10 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
     var jfPos = 0, jfLen = 0
     let jfTail: UnsafeMutablePointer<Float> = { let b = UnsafeMutablePointer<Float>.allocate(capacity: 8); b.initialize(repeating: 0, count: 8); return b }()
     let jfLast: UnsafeMutablePointer<Float> = { let b = UnsafeMutablePointer<Float>.allocate(capacity: 8); b.initialize(repeating: 0, count: 8); return b }()
+    // while the stretchers are primed (a jump, a loop roll, play): which lanes have sound of their own there, not counting
+    // the jump's tail (outputSeek primes only those: a stem not separated yet, or turned off, is silence)
+    var primingLanes = false
+    let laneSound: UnsafeMutablePointer<Bool> = { let b = UnsafeMutablePointer<Bool>.allocate(capacity: 4); b.initialize(repeating: false, count: 4); return b }()
     var echoBuf: UnsafeMutablePointer<Float>                 // per group (vocals, drums, other+bass): a stereo ring of its recent audio
     let echoCap = 2 * 44100 * 2                              // floats per group: 2 s, stereo
     var echoWrite = 0
@@ -332,10 +336,18 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
         chL = .allocate(capacity: srcCap); chR = .allocate(capacity: srcCap)
         preL = .allocate(capacity: srcCap); preR = .allocate(capacity: srcCap)
         preL.initialize(repeating: 0, count: srcCap); preR.initialize(repeating: 0, count: srcCap)
+        chL.initialize(repeating: 0, count: srcCap); chR.initialize(repeating: 0, count: srcCap)
+        // each stretcher run once here, on silence: their first run touches their buffers (page faults), which on the
+        // audio thread made the first play's first render take ~7 ms of its 5.8 (livecheck)
+        let warm = min(16384, Int(cstretch_output_seek_length(stretches[0], 1)))
+        withUnsafeTemporaryAllocation(of: UnsafeMutablePointer<Float>?.self, capacity: 2) { ins in
+            ins[0] = srcs[0]; ins[1] = srcs[1]
+            for st in stretches { cstretch_output_seek(st, ins.baseAddress!, Int32(warm)); cstretch_reset(st) }
+        }
     }
     deinit { handT.deallocate(); handF.deallocate(); stretches.forEach { cstretch_destroy($0) }; echoBuf.deallocate(); fx.deallocate()
              (srcs + lane + grp).forEach { $0.deallocate() }; volBuf.deallocate(); sig.deallocate(); retL.deallocate(); retR.deallocate()
-             chL.deallocate(); chR.deallocate(); preL.deallocate(); preR.deallocate() }
+             chL.deallocate(); chR.deallocate(); preL.deallocate(); preR.deallocate(); jfTail.deallocate(); jfLast.deallocate(); laneSound.deallocate() }
 
     // MARK: main thread
 
@@ -852,7 +864,7 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
         let p = Int(scratchPos.rounded(.down)), len = Int(cstretch_output_seek_length(stretch, rate))
         if coastPlay && !atEdge && len > 0 && len <= srcCap && p + len < frames {
             // playing on: the stretcher primed with the audio from here, so its next output starts exactly here
-            mixChunk(from: p, count: len, into: 0)
+            beginPriming(); mixChunk(from: p, count: len, into: 0)
             outputSeek(len)
             pos.store(p + len, ordering: .releasing); primeOnPlay.store(false, ordering: .releasing); primeScratch.store(false, ordering: .releasing)
             playing.store(true, ordering: .releasing)
@@ -862,11 +874,24 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
     }
 
     private func resetStretchers() { for st in stretches { cstretch_reset(st) } }
-    /// Each lane's stretcher primed with `len` source frames (srcs, from 0): its next output starts there
+    private func beginPriming() { primingLanes = true; laneSound.update(repeating: false, count: 4) }
+    /// Each lane's stretcher primed with `len` source frames (srcs, from 0): its next output starts there. A lane with no
+    /// sound of its own (live stems not ready there yet: three of the four lanes, after a jump) is only reset, as one
+    /// that's been silent for a while: priming a lane is ~0.5 ms of the audio thread's 5.8, more with the GPU busy
+    /// separating (a jump went over: stembench/report.html). The jump's tail on it goes to the other lane instead.
     private func outputSeek(_ len: Int) {
         withUnsafeTemporaryAllocation(of: UnsafeMutablePointer<Float>?.self, capacity: 2) { ins in
-            for l in 0..<4 { ins[0] = srcs[2 * l]; ins[1] = srcs[2 * l + 1]; cstretch_output_seek(stretches[l], ins.baseAddress!, Int32(len)) }
+            for l in 0..<4 {
+                ins[0] = srcs[2 * l]; ins[1] = srcs[2 * l + 1]
+                if primingLanes && l != 2 && !laneSound[l] {
+                    for c in 0..<2 { let s = srcs[2 * l + c], o = srcs[4 + c]; for i in 0..<len { o[i] += s[i]; s[i] = 0 } }
+                    cstretch_output_seek_silent(stretches[l], ins.baseAddress!, Int32(len))
+                } else {
+                    cstretch_output_seek(stretches[l], ins.baseAddress!, Int32(len))
+                }
+            }
         }
+        primingLanes = false
     }
 
     /// Fill the stretchers with the audio from position - `lead` on, so the next output starts there (lead inputLatency:
@@ -875,7 +900,7 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
         let h = max(-Deck.preroll, pos.load(ordering: .acquiring) - lead), len = Int(cstretch_output_seek_length(stretch, max(0.05, rate)))
         guard len > 0, len <= srcCap, h + len < frames else { return }
         resetStretchers(); inFrac = 0
-        mixChunk(from: h, count: len, into: 0)
+        beginPriming(); mixChunk(from: h, count: len, into: 0)
         outputSeek(len)
         pos.store(h + len, ordering: .releasing)
     }
@@ -890,6 +915,7 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
         while done < len {
             let c = min(len - done, looped ? loopEnd - h : len, frames - h)
             guard c > 0 else { return }
+            if done == 0 { beginPriming() }
             mixChunk(from: h, count: c, into: done)
             h += c; done += c
             if looped && h == loopEnd { h = loopStart }
@@ -1220,6 +1246,7 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
             srcs[2][off + i] = (bsl * gainNow.2 + pbl) * tr; srcs[3][off + i] = (bsr * gainNow.2 + pbr) * tr
             srcs[4][off + i] = ((otl + ol - ol0) * gainNow.2 + eol + ptl) * tr; srcs[5][off + i] = ((otr + or_ - or0) * gainNow.2 + eor + ptr) * tr
             srcs[6][off + i] = (vl * gainNow.0 + evl) * tr; srcs[7][off + i] = (vr * gainNow.0 + evr) * tr
+            if primingLanes { for l in 0..<4 where srcs[2 * l][off + i] != 0 || srcs[2 * l + 1][off + i] != 0 { laneSound[l] = true } }
             if jfLen > 0 {   // a jump's fade-in, and the tail of what it cut decaying under it
                 let x = Float(jfPos) / Float(jfLen), e = 0.5 - 0.5 * cos(Float.pi * x)
                 for l in 0..<8 { srcs[l][off + i] = srcs[l][off + i] * e + jfTail[l]; jfTail[l] *= 0.985 }
@@ -1718,14 +1745,14 @@ public final class Mixer: @unchecked Sendable {
     public func startOutput(bufferFrames want: UInt32 = 256, volume: Float = 1, deviceUID: String? = nil) throws {
         attachNode(channels: 0)
         engine.mainMixerNode.outputVolume = volume
-        outputUID = deviceUID
-        if deviceUID != nil && !setOutputDevice(engine, uid: deviceUID) { outputUID = nil }
+        outputUID = deviceUID   // (kept when it isn't connected: the default meanwhile, and back on it when it is: followOutput)
+        if deviceUID != nil { setOutputDevice(engine, uid: deviceUID) }
         if let au = engine.outputNode.audioUnit {
             var frames = want
             AudioUnitSetProperty(au, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, UInt32(MemoryLayout<UInt32>.size))
         }
         let t0 = DispatchTime.now()
-        engine.prepare(); try engine.start()
+        engine.prepare(); try engine.start(); rememberOutput(engine)
         engineLog("mixer output started on \(currentDevice(engine)?.name ?? "unknown device") in \(msSince(t0)) ms")
         deviceWatch = restartOnDeviceChange(engine, label: "mixer", bufferFrames: want, device: { [weak self] in self?.outputUID })
     }
@@ -1751,6 +1778,7 @@ public final class Mixer: @unchecked Sendable {
         guard let fmt = made else { return }
         unowned(unsafe) let me = self
         let node = AVAudioSourceNode(format: fmt) { _, _, frameCount, abl -> OSStatus in
+            me.heartbeat.beat()   // (the output's alive: OutputHeartbeat)
             let bufs = UnsafeMutableAudioBufferListPointer(abl), n = Int(frameCount)
             guard bufs.count >= 2, let l = bufs[0].mData?.assumingMemoryBound(to: Float.self),
                   let r = bufs[1].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
@@ -1945,6 +1973,17 @@ public final class Mixer: @unchecked Sendable {
         guard moveOutput(engine, uid: uid, bufferFrames: 256, label: "mixer") else { return false }
         outputUID = uid; return true
     }
+
+    /// After the devices change: back on its device (or the default, as it is now). See followDevice.
+    @discardableResult
+    public func followOutput(in devs: [OutputDevice]) -> Bool {
+        followDevice(engine, uid: outputUID, in: devs, bufferFrames: 256, label: "mixer")
+    }
+    /// About once a second: restarted if its output stalled (OutputHeartbeat). True if it was.
+    public func checkOutput() -> Bool { heartbeat.check(engine, uid: outputUID, bufferFrames: 256, label: "mixer") }
+    /// The device it plays on now. `devs`: a device list already made this pass (nil: list them now).
+    public func outputName(in devs: [OutputDevice]? = nil) -> String? { currentDevice(engine, in: devs)?.name }
+    public let heartbeat = OutputHeartbeat()
 }
 
 /// A level meter's running average (the mean of |sample| since last read), written from the audio thread and read

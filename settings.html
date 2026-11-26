@@ -297,10 +297,15 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <span class="lab" id="l-live">Real-time stems</span>
         <div class="seg" role="radiogroup" aria-labelledby="l-live">
           <input type="radio" name="live" id="lv-roformer" value="roformer"><label for="lv-roformer">BS-RoFormer</label>
-          <input type="radio" name="live" id="lv-stemgen" value="stemgen"><label for="lv-stemgen">StemgenRT</label>
+          <input type="radio" name="live" id="lv-stemgen" value="stemgen" hidden><label for="lv-stemgen" id="lv-stemgen-l" hidden>StemgenRT</label>
           <input type="radio" name="live" id="lv-off" value="off"><label for="lv-off">Off</label>
         </div>
         <div class="help" id="lv-help">A song without stems is separated as it plays, a little ahead of the playhead. Until the stems reach a part of the song, it plays as it is there (the stem buttons work once they do).</div>
+      </div>
+      <div class="row">
+        <label class="lab" for="lv-preload">Load at launch</label>
+        <div class="ctl"><input type="checkbox" id="lv-preload" checked></div>
+        <div class="help">Loads the real-time stems' model when Phrase DJ opens, so the first song's stems come about 3 seconds sooner. Off: it loads with the first song without stems, and its memory is free until then. From the next launch.</div>
       </div>
       <div class="row">
         <label class="lab" for="up-pl">Separate and save</label>
@@ -1191,7 +1196,8 @@ autoUI();
 let LV = null;
 const lvUI = () => {
   if (!LV) return;
-  for (const [k, e] of Object.entries(LV.engines)) { $(`lv-${k}`).disabled = !e.available; }
+  for (const [k, e] of Object.entries(LV.engines)) { $(`lv-${k}`).disabled = !e.available; $(`lv-${k}`).hidden = false; const l = $(`lv-${k}-l`); if (l) l.hidden = false; }
+  $("lv-preload").checked = LV.preload !== false; $("lv-preload").disabled = LV.engine === "off";
   $(`lv-${LV.engine}`).checked = true;
   const e = LV.engines[LV.engine];
   $("lv-help").textContent = (e ? e.note + " " : "Songs without stems play as they are; the stem buttons are off. ") +
@@ -1203,6 +1209,10 @@ document.querySelectorAll('input[name="live"]').forEach(r => r.onchange = () => 
   fetch("/api/stems/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ engine: r.value }) })
     .then(x => x.json()).then(j => { if (j.engines) { LV = j; lvUI(); } }).catch(() => {});
 });
+$("lv-preload").onchange = () => {
+  fetch("/api/stems/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preload: $("lv-preload").checked }) })
+    .then(x => x.json()).then(j => { if (j.engines) { LV = j; lvUI(); } }).catch(() => {});
+};
 $("up-go").onclick = () => {
   const pl = $("up-pl").value; if (!pl) { $("up-note").textContent = "Choose a playlist first."; return; }
   $("up-go").disabled = true;
@@ -1335,12 +1345,15 @@ document.querySelectorAll('input[name="range"]').forEach(r => r.onchange = () =>
 function outputs(d) {
   const name = x => `${x.name}${x.bluetooth ? " · Bluetooth (~0.2 s late)" : ""}`;
   const mainUid = d.main || (d.list.find(x => x.name === d.defaultName) || {}).uid || "";
+  const away = d.main && !d.list.some(x => x.uid === d.main);   // (chosen, but not connected now: the default plays meanwhile)
   $("out-main").innerHTML = `<option value="">System default${d.defaultName ? ` (${esc(d.defaultName)})` : ""}</option>` +
+    (away ? `<option value="${esc(d.main)}" selected>${esc(d.mainName || "Your chosen device")} · not connected</option>` : "") +
     d.list.map(x => `<option value="${esc(x.uid)}"${x.uid === d.main ? " selected" : ""}>${esc(name(x))}</option>`).join("");
   $("out-cue").innerHTML = `<option value="">Off</option>` +
     d.list.filter(x => x.uid !== mainUid).map(x => `<option value="${esc(x.uid)}"${x.uid === d.cue ? " selected" : ""}>${esc(name(x))}</option>`).join("");
   const cue = d.list.find(x => x.uid === d.cue);
-  $("out-note").textContent = !d.cue ? "Off. Choose a second device to cue songs in headphones in TWO or FOUR DECK (each channel's headphone button)."
+  $("out-note").textContent = away ? `${d.mainName || "Your chosen device"} isn't connected: playing on ${d.playing || d.defaultName || "the system default"} until it's back.`
+    : !d.cue ? "Off. Choose a second device to cue songs in headphones in TWO or FOUR DECK (each channel's headphone button)."
     : !cue ? "That device isn't connected: cueing is off until it's back."
     : `Cueing in TWO and FOUR DECK plays on ${cue.name}; it has to be a different device from the main output.`;
 }

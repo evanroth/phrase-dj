@@ -22,6 +22,28 @@ extension AppDelegate {
         sep.environment = env
         sep.logFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/PhraseDJ-server.log")
         sep.log = { msg in djLog("%@", msg) }
+        preloadLiveEngine()
+    }
+
+    /// The chosen engine's model loaded now, once the server answers (Settings ▸ Stems ▸ Load at launch, on unless turned
+    /// off): the first song's stems then come ~3 s sooner, and the model doesn't load while songs play. On its own thread.
+    private func preloadLiveEngine() {
+        DispatchQueue.global(qos: .utility).async {
+            let deadline = Date().addingTimeInterval(90)
+            while Date() < deadline {
+                var req = URLRequest(url: URL(string: "\(server)/api/stems/live")!); req.timeoutInterval = 2
+                let sem = DispatchSemaphore(value: 0); var got: Data?
+                URLSession.shared.dataTask(with: req) { d, r, _ in if (r as? HTTPURLResponse)?.statusCode == 200 { got = d }; sem.signal() }.resume()
+                sem.wait()
+                if let got, let j = try? JSONSerialization.jsonObject(with: got) as? [String: Any] {
+                    if (j["preload"] as? Bool) != false, let e = j["engine"] as? String, e != "off" {
+                        djLog("live stems: loading %@ at launch", e); LiveSeparator.shared.prepare(e)
+                    }
+                    return
+                }
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
     }
 
     /// A song without a STEM file, decoded progressively into live stems that `engine` separates as it plays; or, with

@@ -26,21 +26,23 @@ flowchart LR
 - The page shows `stems 12 s ahead` (or `stems coming…`) on the deck's line, fills the stem lanes in as they arrive,
   and draws a strip under the overview showing what's separated so far.
 
-## The two engines (Settings ▸ Stems ▸ Real-time stems)
+## The engines (Settings ▸ Stems ▸ Real-time stems)
 
-| | BS-RoFormer (default) | StemgenRT |
+BS-RoFormer is the one the app ships with. StemgenRT is for comparison in a development copy: Settings shows it only
+once its model is downloaded (below). `stembench/report.html` compares them, Best and Demucs on real studio stems.
+
+| | BS-RoFormer (default) | StemgenRT (dev only) |
 |---|---|---|
 | Model | the same 4-stem model as Best's drums and bass | [StemgenRT](https://github.com/sweetspotsoundsystem/stemgen-rt) 0.8.0, three causal ONNX models |
-| Runs on | GPU (MPS), 9 s pieces with 1 s of context either side | CPU, 3 threads, 128-sample hops |
-| Speed (M3 Max) | 4.6–4.8× real time | 4.6–5.0× real time |
-| Stems after a load | 3.6–3.8 s (2 s of that is loading the model) | 0.8–0.9 s |
-| Stems after a jump | 1.7–2.7 s | 0.7–0.9 s |
-| Share of the first 12 s with stems | ~70 % | ~95 % |
-| Quality | clean | more bleed, OTHER weakest |
+| Runs on | GPU (MPS): ~2 s pieces after a jump, ~9 s while a deck catches up, ~3 s once every deck is 20 s ahead; 1 s of context either side | CPU, 3 threads, 128-sample hops |
+| Speed (M3 Max) | 4.5× real time catching up | 4.6–5.0× real time |
+| Stems after a load | 0.6–1.5 s (the model loads at launch) | 0.8–0.9 s |
+| Stems after a jump ahead | ~2 s (0.8–4.5) | 0.7–1.3 s |
+| Against real studio stems (MUSDB18, SDR) | 8.3 dB, a little under Best's 8.9 | 3.2 dB |
 | Licence | MIT, ships in the app | weights CC BY-NC-SA 4.0: **not** packaged, a development copy only |
 
-Pick StemgenRT when stems have to be there right away, BS-RoFormer when they have to be clean. Either way, Best (saved)
-is cleaner still: three vocal passes with Mel-Band RoFormer.
+Load at launch (Settings ▸ Stems, on unless turned off): the app loads the model and runs it once when it opens, so the
+first song's stems come ~3 s sooner. Off, its memory is free until the first song without stems.
 
 StemgenRT's model files go in `stems/models/stemgenrt/`. `live.py` checks their sha256 before using them:
 
@@ -50,7 +52,7 @@ mkdir -p stems/models/stemgenrt && for k in drums bass vocals; do
 done
 ```
 
-## Measured (2026-11-25, M3 Max, 36 GB)
+## Measured (2026-11-25, M3 Max, 36 GB; updated 2026-11-26)
 
 Quality is the median 1 s SDR against the song's offline Best stems (`tools/check_live_stems.py --library 3`), in dB.
 Higher is closer to Best. Best's drums and bass come from the same model as BS-RoFormer, so its numbers there run
@@ -73,11 +75,13 @@ Listen before trusting it on drum-led hip-hop.
 - **StemgenRT after a jump:** the models start cold 1 s before the target. Their quality settles within 0.5–1 s of a
   cold start (it matched a continuous run from there).
 - **Two decks at once** (`livecheck --two`): StemgenRT keeps both covered (~96 %, stems within ~1.3 s). With
-  BS-RoFormer, the second deck waits ~7 s for its first stems, then both are covered.
-- **The audio thread:** one deck renders in 0.17–0.3 ms on average, 99 % of the time within ~1 ms of its 5.8 ms. The
-  exception is a jump while BS-RoFormer is busy on the GPU. Refilling the time-stretchers takes 2 ms with StemgenRT
-  running, but 3–10 ms then: in 2 of 5 runs, one render ran past its 5.8 ms (a possible dropout, right at the jump).
-  StemgenRT never did. Two decks with BS-RoFormer: 0.44 ms on average, 2.8 ms at the 99th percentile.
+  BS-RoFormer (2026-11-25), the second deck waited ~7 s for its first stems, then both were covered.
+- **The audio thread:** one deck renders in 0.17–0.3 ms on average, 99 % of the time within ~1 ms of its 5.8 ms. A jump
+  used to refill all four lanes' time-stretchers at once, 3–10 ms with BS-RoFormer busy on the GPU: 2 of 15 runs went
+  over (a possible click). Now only the lanes with sound are refilled (right after a jump that's one: the stems aren't
+  there yet), and none of 11 runs went over, the longest render 4.1 ms (2026-11-26, `stembench/`). With other work
+  busy on the same GPU (another app separating), 6 of 14 runs still went over once, never at a jump: at play start or
+  in the first seconds after a load.
 
 ## Checking it
 
