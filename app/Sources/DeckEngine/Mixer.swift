@@ -1,7 +1,6 @@
 import AVFoundation
 import QuartzCore
 import CStretch
-import Synchronization
 
 /// Stem groups for transitions: vocals, drums, and other + bass (they move together).
 public enum Group: Int, CaseIterable, Sendable { case vocals = 0, drums = 1, otherBass = 2 }

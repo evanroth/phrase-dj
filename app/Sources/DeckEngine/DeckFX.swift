@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// A deck's effects (TWO / FOUR DECK): three slots in series, after the channel's EQ and filter knob and before its
 /// fader. Each slot: an effect, two parameters (0…1, what they mean depends on the effect) and dry / wet (0…1). The

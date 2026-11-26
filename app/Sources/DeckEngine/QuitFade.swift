@@ -1,4 +1,3 @@
-import Synchronization
 
 /// Quitting: every output fades to silence (~60 ms) before its engine stops, so the music doesn't end on a cut (a
 /// click, or a buzz from a block left half rendered as the process goes). One flag for all; each output's render keeps
