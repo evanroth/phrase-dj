@@ -1,0 +1,14 @@
+group | method | songs | beat F ±70 ms | beats ±30 ms | beats ±15 ms | same tempo | downbeats right | s/song
+---|---|---|---|---|---|---|---|---
+all | phrase | 300 | 0.965 | 90.8% | 58.0% | 83.7% | 60.3% | 1.0
+all | est-hybrid | 300 | 0.984 | 93.9% | 79.4% | 83.7% | 60.0% | 1.8
+all | est-beatgrid | 300 | 1.000 | 97.9% | 86.0% | 87.0% | 61.7% | 1.2
+all | beatgrid-variable | 300 | 1.000 | 97.9% | 85.4% | 85.7% | 60.3% | 0.6
+steady | phrase | 232 | 0.980 | 93.1% | 65.7% | 89.2% | 69.8% | 1.0
+steady | est-hybrid | 232 | 1.000 | 97.9% | 84.7% | 89.7% | 70.3% | 1.8
+steady | est-beatgrid | 232 | 1.000 | 99.5% | 93.0% | 92.7% | 76.3% | 1.2
+steady | beatgrid-variable | 232 | 1.000 | 99.4% | 92.9% | 90.1% | 74.6% | 0.6
+tempo moves | phrase | 68 | 0.825 | 71.5% | 42.4% | 64.7% | 27.9% | 1.0
+tempo moves | est-hybrid | 68 | 0.806 | 73.9% | 55.1% | 63.2% | 25.0% | 1.9
+tempo moves | est-beatgrid | 68 | 0.747 | 56.7% | 31.0% | 67.6% | 11.8% | 1.4
+tempo moves | beatgrid-variable | 68 | 0.747 | 56.7% | 31.0% | 70.6% | 11.8% | 0.7

@@ -27,7 +27,7 @@
         const s = await (await fetch("/api/estimate", { cache: "no-store" })).json();
         if (s.done !== done) { done = s.done; tell({}); }
         if (!s.running) {
-          say(s.failed ? `Grids estimated, except ${songs(s.failed)}: open a song to see why` : "Grids estimated: they're under Grids to check, in the library. About half are right first time");
+          say(s.failed ? `Grids estimated, except ${songs(s.failed)}: open a song to see why` : "Grids estimated: most land on the beat. Check the downbeats of the ones under Grids to check, in the library");
           return;
         }
         say(s.held || `Estimating grids: ${s.done} of ${s.total} done`, true);

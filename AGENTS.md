@@ -19,12 +19,15 @@ analysis (dev.sh warns).
 
 ## Set up by hand
 
-- macOS on Apple Silicon, Xcode (or its command line tools), Python 3, ffmpeg, and djay Pro for its library.
+- macOS on Apple Silicon, Xcode (or its command line tools), Python 3, ffmpeg, and djay Pro for its library. A Rust
+  toolchain (rustup) too, for beatgrid, which builds from source.
 - The helper Pythons the server starts (`config.py`: `HELPER_PY`, `STEMS_PY`):
   ```
   python3 -m venv phrasing/.venv && phrasing/.venv/bin/pip install -r phrasing/requirements.txt
   python3 -m venv stems/.venv && stems/.venv/bin/pip install -r stems/requirements.txt
   ```
+  plus the lines `stems/requirements.txt` says to run by hand: Beat This! and beatgrid, for Phrase DJ's own beat grids
+  (`estimate_worker.py`). `tools/dev.sh` runs them. Without beatgrid, grids are Beat This!'s only, and Settings says so.
 - Stem models go in `stems/models/` (gitignored). `tools/package.sh` lists the ones it needs (`MODELS`). Copy them from
   a packaged app's `Contents/Resources/models`, or download them. `stems/separate.py` says where each one comes from.
 
@@ -48,7 +51,11 @@ There's no single test suite. Run the checks for what you touched:
   beside the app; `swift build --show-bin-path` says where) measure the engine, the mixer, the controller mapping, the
   recorder and real-time stems (a real deck in real time, no window). Each file's header says how to run it.
 - Python: `tools/check_*.py`. Each says at the top what it checks and whether it needs `phrasing/.venv`.
-  `tools/check_live_stems.py` checks the real-time separator alone (`stems/LIVE.md`).
+  `tools/check_live_stems.py` checks the real-time separator alone (`stems/LIVE.md`). `tools/check_estimates.py`
+  covers which grid a song gets (djay's or Phrase DJ's own, Settings ▸ Library).
+- Beat grids: `gridbench/eval_grid.py` scores a grid estimator against djay's grids on your library, and
+  `gridbench/grid_report.py` draws the results. `research/beat-grids-2026-11` is the last full run: what was tested,
+  how, the numbers, and how to run it again.
 - Page logic: `node tools/check_lights.js` and `node tools/autodj_drawcheck.js`.
 - Sound: `tools/audio_report.py` (stems venv) draws WAVs (waveform, spectrogram, level) as a PNG and finds clicks.
 - UI changes: run the app and look. For an agent, without a person: `DJDeck --silent --always-draw --quit-after 30

@@ -25,10 +25,11 @@ venv() {   # venv <dir> <requirements>
     arch -arm64 python3 -m venv $1/.venv
     arch -arm64 $1/.venv/bin/python -m pip install -q -r $2
   fi
-  # what the requirements file says to install by hand (its "#   arch -arm64 stems/.venv/bin/python -m pip install …" lines)
+  # what the requirements file says to install by hand (its "#   arch -arm64 stems/.venv/bin/python -m pip install …"
+  # lines). One that fails (beatgrid needs a Rust toolchain) is reported, not fatal: the app manages without it
   sed -n 's/^#   arch -arm64 [a-z]*\/.venv\/bin\/python -m pip install //p' $2 | while read -r line; do
     if (( $+commands[uv] )); then eval "VIRTUAL_ENV=$ROOT/$1/.venv uv pip install -q $line"
-    else eval "arch -arm64 $1/.venv/bin/python -m pip install -q $line"; fi
+    else eval "arch -arm64 $1/.venv/bin/python -m pip install -q $line"; fi || say "couldn't install, skipped: $line (see $2)"
   done
 }
 venv phrasing phrasing/requirements.txt
