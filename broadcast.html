@@ -58,6 +58,7 @@ section h2 small { font: 500 11px var(--mono); letter-spacing: 0.06em; color: va
 .msg.warn { border-color: var(--warn); }
 .msg.err { border-color: var(--live); color: var(--live); }
 .help { color: var(--muted); font-size: 12.5px; margin: 0; }
+.steps { margin: 0; padding-left: 1.4em; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
 .seg { display: inline-flex; }
 .seg input { position: absolute; opacity: 0; pointer-events: none; width: auto; }
 .seg label { font: 500 12.5px var(--mono); background: var(--panel); border: 1px solid var(--line); padding: 6px 11px; cursor: pointer; margin-left: -1px; white-space: nowrap; }
@@ -146,6 +147,19 @@ a { color: var(--seq); cursor: pointer; }
     </div>
     <div class="msg" id="tw-msg" hidden></div>
     <p class="help">The stream title and category are set on Twitch (Creator Dashboard). Showing the Phrase DJ or VIDEO window needs the Screen Recording permission the first time (macOS asks); the card needs none. Playing commercial music on Twitch needs the Twitch DJ Program, otherwise Twitch may take streams down and strike your channel.</p>
+  </section>
+
+  <section aria-labelledby="h-radio">
+    <h2 id="h-radio">Internet radio <small>Icecast · with BUTT</small></h2>
+    <p class="help">Phrase DJ doesn't connect to radio stations itself. A free app, BUTT, sends your mix to the station. Set it up once:</p>
+    <ol class="steps">
+      <li>Install <a href="https://existential.audio/blackhole/" data-url>BlackHole 2ch</a> and <a href="https://danielnoethen.de/butt/" data-url>BUTT</a>. Both are free.</li>
+      <li>Open Audio MIDI Setup (Applications ▸ Utilities). Press + ▸ Create Multi-Output Device, tick your speakers and BlackHole 2ch, and tick Drift Correction next to BlackHole.</li>
+      <li>In Phrase DJ, pick that Multi-Output Device in Settings ▸ Sound ▸ Main. You still hear the mix, and BlackHole passes it to BUTT. Headphones stay as they are.</li>
+      <li>In BUTT's settings, set Audio ▸ Audio Device to BlackHole 2ch. Under Main ▸ Server, press Add, choose Icecast, and type the address, port, mount, user and password your station gave you.</li>
+      <li>Press BUTT's ▶ to go live, and ■ to end the show.</li>
+    </ol>
+    <p class="help">Only Phrase DJ plays into the Multi-Output Device, so other apps' sounds stay off air. Pick Icecast, not Shoutcast, unless your station says otherwise. If BUTT's meter doesn't move while a song plays, check the device in steps 3 and 4.</p>
   </section>
 
   <section aria-labelledby="h-rec">
@@ -255,6 +269,7 @@ $("key").onkeydown = e => { if (e.key === "Enter") $("key-save").click(); };
 $("key-change").onclick = () => { $("key-saved").hidden = true; $("key-new").hidden = false; $("key").focus(); };
 $("key-remove").onclick = () => post({ cmd: "cast.twitchKey", key: "" });
 $("key-find").onclick = () => post({ cmd: "cast.openURL", url: "https://dashboard.twitch.tv/settings/stream" });
+document.querySelectorAll("a[data-url]").forEach(a => a.onclick = e => { if (NATIVE) { e.preventDefault(); post({ cmd: "cast.openURL", url: a.href }); } });
 document.querySelectorAll('input[name="pic"]').forEach(r => r.onchange = () => { PREF.pic = r.value; savePref(); render(); });
 document.querySelectorAll('input[name="ql"]').forEach(r => r.onchange = () => { PREF.ql = r.value; savePref(); });
 $("tw-test").onchange = e => { PREF.test = e.target.checked; savePref(); };
