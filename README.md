@@ -15,9 +15,33 @@ Website: <https://phrasedj.evan-roth.com>
 - **AUTO-MODE** (`autodj.html`, `autodj/`): mixes a playlist by itself, phrase to phrase, and can export the mix.
 - **MASHUP** (`mashup.html`): an acapella over an instrumental, matched in key and tempo.
 - **PHRASE EDITOR** (`viz_template.html`): edit a song's sections, beat grid and cues.
-- **VIDEO** (`video.html`, `videowave.html`, `video3d.js`): visuals driven by the mix; broadcast to friends, Twitch
-  or an internet radio station (`broadcast.html`).
+- **VIDEO** (`video.html`, `videowave.html`, `video3d.js`): visuals driven by the mix.
+- **BROADCAST** (`broadcast.html`, the antenna button in the top bar): your mix, live (see below).
 - **Settings** (`settings.html`): themes, controller mappings, stems, the library.
+
+## Broadcasting
+
+The antenna button opens BROADCAST. One encoder (AAC, 192 kbps) feeds every destination at once, so you can go live
+in several places together:
+
+- **Friends**: a private link. Your Mac serves the stream, and friends listen in a browser.
+- **Twitch**: public, with a picture (the Phrase DJ window, the VIDEO output or a card). Needs your stream key.
+- **Internet radio**: a station's DJ input (Icecast), encrypted (TLS) when the station has it. The show's name and
+  each song's title go to the station.
+- **Recording**: what went out, saved to `~/Music/Phrase DJ Broadcasts`.
+
+To go live on [Stuy Radio](https://stuyradio.org):
+
+1. Open BROADCAST and press **Stuy Radio** under Internet radio. It fills in `stuyradio.org`, port `8006`, mount
+   `/live`, user `source` and TLS.
+2. Copy the password from the station's Control Center (Live & Talk ▸ Live DJ input) and press **Save**. It's kept
+   in the Keychain.
+3. Fill in **Your show** at the top: listeners see its name.
+4. Press **Go live on the radio**. The music on the station fades out, and listeners hear you about 4 seconds late.
+   Press **Stop radio** to end the show.
+
+Another station works the same way: type its address, port, mount, user and password. A station that only takes MP3
+or Shoutcast needs BUTT instead; BROADCAST has the steps.
 
 ## How it's built
 
