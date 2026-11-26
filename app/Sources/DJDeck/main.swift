@@ -118,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         RunLoop.main.add(t, forMode: .common)
         timer = t
         NSApp.activate()
+        reloadPagesOnChange()   // (a development server with --reload: DevReload.swift)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }

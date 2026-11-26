@@ -3,7 +3,21 @@
 Notes for people and coding agents working in this repo. `README.md` covers what the app is and how it's put together;
 this file covers how to build it, run it, check it and debug it. `CLAUDE.md` is a link to this file.
 
-## Set up once
+## Run it
+
+`tools/dev.sh` (pass app options after it, e.g. `--no-controllers`) runs this folder's Phrase DJ, any worktree, beside
+djay Pro and an installed copy:
+
+- sets up what's missing, once: both venvs and the stem models (linked from the main checkout or a packaged app)
+- starts this folder's server on its own port, with `--reload`: it starts again when its Python changes, and the app
+  reloads its page when a page changes
+- builds and opens the app. Quit it (⌘Q) and press Enter to rebuild and reopen it (Swift changes). Ctrl-C stops it all
+- the server's and app's logs follow in the terminal as `[server]` and `[app]` lines
+
+Songs saying "djay hasn't analysed this song yet" when djay has: the terminal needs Full Disk Access to read djay's
+analysis (dev.sh warns).
+
+## Set up by hand
 
 - macOS on Apple Silicon, Xcode (or its command line tools), Python 3, ffmpeg, and djay Pro for its library.
 - The helper Pythons the server starts (`config.py`: `HELPER_PY`, `STEMS_PY`):
