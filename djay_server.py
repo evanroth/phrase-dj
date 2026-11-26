@@ -434,6 +434,7 @@ import rekordbox_lib  # noqa: E402  (rekordbox's own library on this Mac: the sa
 import djay_midi_import  # noqa: E402  (djay's controller mappings, for any MIDI controller: Settings ▸ Controller mapping)
 import phrase_cues  # noqa: E402  (your hot cues, kept in Phrase DJ)
 import djay_cues  # noqa: E402  (the one writer to djay's library: hot cues, on request)
+import spotify_sync  # noqa: E402  (Spotify: log in, list playlists, sync them to files through YouTube)
 
 QUEUE_FILE = os.path.join(config.STATE_DIR, "stem_queue.json")
 SHUTTING_DOWN = False  # survives server restarts
@@ -703,6 +704,43 @@ def songs_remove(uuids):
     with LOCK:
         LIB.refresh()
     return {"ok": True, "removed": len(uuids)}
+
+
+# ---- Spotify (spotify_sync.py): a synced playlist's downloads come in as dropped songs, and the playlist as one of ours,
+# in a Spotify folder
+
+def spotify_add(path):
+    """A downloaded song into the library: its uuid (the song already here, if it is)."""
+    r = songs_add([path])
+    got = r["added"] + r["existing"]
+    if got:
+        return got[0]["uuid"]
+    with LOCK:
+        LIB.refresh()
+        key = own_songs.same_path(path)
+        t = next((t for t in LIB.tracks if any(own_songs.same_path(p) == key for p in t["paths"])), None)
+    if not t:
+        raise ValueError((r["skipped"] or [{}])[0].get("why") or "couldn't add it to the library")
+    return t["uuid"]
+
+
+def spotify_playlist(pid, name, uuids):
+    """The synced playlist: ours with this id brought up to date (Spotify's order and name), else a new one in the
+    Spotify folder. Its id."""
+    with LOCK:
+        LIB.refresh()
+        cur = sidebar.find(LIB, pid) if pid else None
+        if cur and cur.get("own") and not cur.get("folder"):
+            sidebar.change(LIB, {"op": "remove-tracks", "id": pid, "tracks": cur["tracks"]})
+            sidebar.change(LIB, {"op": "add-tracks", "id": pid, "tracks": uuids})
+            if cur["name"] != name:
+                sidebar.change(LIB, {"op": "rename", "id": pid, "name": name})
+        else:
+            folder = next((n["id"] for n in sidebar.flat(LIB) if n.get("folder") and n.get("own") and n["name"] == "Spotify"), None)
+            folder = folder or sidebar.change(LIB, {"op": "new-folder", "name": "Spotify"})["id"]
+            pid = sidebar.change(LIB, {"op": "new-playlist", "name": name, "tracks": uuids, "parent": folder})["id"]
+        LIB.refresh()
+    return pid
 
 
 # ---- OneLibrary drives (rekordbox's USB format, djay Pro's too: onelibrary.py): import playlists, songs, grids, keys and
@@ -3019,6 +3057,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.peaks(u.path.split("/")[3])
         if u.path.startswith("/api/phrasing/"):  # runs in its own process; no lock needed
             return self.send(*phrasing(u.path.split("/")[3]))
+        if u.path == "/api/spotify":   # Settings ▸ Library ▸ Spotify: the login, and the sync running (or last done)
+            return self.send(200, json.dumps(spotify_sync.status()))
+        if u.path in ("/api/spotify/playlists", "/api/spotify/tracks"):   # the account's playlists; ?id=: one's tracks
+            try:
+                if u.path.endswith("playlists"):
+                    return self.send(200, json.dumps({"playlists": spotify_sync.playlists()}))
+                return self.send(200, json.dumps({"tracks": spotify_sync.with_have(spotify_sync.tracks((q.get("id") or [""])[0]))}))
+            except (ValueError, OSError) as e:
+                return self.send(400, json.dumps({"error": str(e)}))
         with LOCK:
             self.get_locked(u, q)
 
@@ -3270,6 +3317,24 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(n) or b"{}")
                 return self.send(200, json.dumps(songs_add(list(body.get("paths") or [])) if path.endswith("add") else songs_remove(list(body.get("uuids") or []))))
             except (ValueError, OSError, subprocess.SubprocessError) as e:
+                return self.send(400, json.dumps({"error": str(e)}))
+        if path.startswith("/api/spotify/"):   # login, logout, client {clientId, redirectUri?}, sync {id, name, tracks?}, stop
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                body = json.loads(self.rfile.read(n) or b"{}")
+                act = path.rpartition("/")[2]
+                if act == "sync":
+                    ids = body.get("tracks")
+                    out = spotify_sync.start(str(body.get("id") or ""), str(body.get("name") or "Spotify playlist").strip()[:200],
+                                             [str(i) for i in ids] if isinstance(ids, list) else None, spotify_add, spotify_playlist)
+                elif act == "client":
+                    out = spotify_sync.set_client(body.get("clientId"), body.get("redirectUri"))
+                elif act in ("login", "logout", "stop"):
+                    out = getattr(spotify_sync, act)()
+                else:
+                    return self.send(404, json.dumps({"error": "not found"}))
+                return self.send(200, json.dumps(out))
+            except (ValueError, OSError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
         if path == "/api/stems/missing/queue":   # queue every library song without stems
             return self.send(200, json.dumps(missing_stems(queue=True)))

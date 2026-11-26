@@ -14,3 +14,5 @@ sqlcipher3-wheels==0.5.7
 # their keys come from pyrekordbox (not kept in Phrase DJ's source). --no-deps: only what it imports, numpy and packaging
 # are above
 #   arch -arm64 stems/.venv/bin/python -m pip install --no-deps pyrekordbox==0.5.0 SQLAlchemy==2.1.9 construct==2.10.70 psutil==7.2.2 bidict==0.24.1 python-dateutil==2.9.0.post0
+# Spotify sync (spotify_sync.py) downloads with this when there's no yt-dlp on PATH (Homebrew's is kept more up to date)
+yt-dlp==2026.10.26

@@ -74,3 +74,4 @@ beat-this @ https://github.com/CPJKU/beat_this/archive/b95c8ab0c58c2d9fcfd40508a
 tqdm==4.70.1
 typing_extensions==4.16.0
 urllib3==2.8.0
+yt-dlp==2026.10.26   # Spotify sync (spotify_sync.py), used when there's no yt-dlp on PATH: Unlicense

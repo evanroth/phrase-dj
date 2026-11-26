@@ -103,6 +103,8 @@ section.mix .sub { margin: 6px 0 -2px; font: 600 11px var(--mono); letter-spacin
 #ol-xpick { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 8px; max-width: 100%; }
 #ol-xpick .ol-pls { display: flex; flex-direction: column; gap: 2px; max-height: 16em; overflow: auto; }
 #ol-pick .ol-pls { display: flex; flex-direction: column; gap: 2px; max-height: 14em; overflow: auto; }
+#sp-list, #sp-tracks { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 8px; max-width: 100%; max-height: 18em; overflow: auto; }
+#sp-list[hidden], #sp-tracks[hidden] { display: none; }
 .row.future > .lab, .row.future .ctl > :not(.tag) { opacity: 0.5; }
 .row.future input { cursor: not-allowed; }
 .tag { font: 600 10.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; }
@@ -604,6 +606,11 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="ctl lib-paths"><div id="rb-list"></div><div id="rb-pick" hidden></div><div><span id="rb-note" class="unit" role="status"></span></div></div>
         <div class="help">If you use rekordbox (6 or 7) on this Mac, import its library: its playlists and folders, in a folder named rekordbox, and its songs where they are (nothing is copied), with rekordbox's beat grid, key, BPM, hot cues A–H and saved loops (memory cues aren't brought over), and your History. Songs you already have keep their grid and cues and just join the playlists. Changed something in rekordbox? <b>Import again</b>: the playlists are made again, and new grids and cues come across for songs whose grid or cues you haven't changed here. <b>Read only:</b> nothing in rekordbox's library or in your song files is changed; rekordbox can stay open.</div>
       </div>
+      <div class="row">
+        <span class="lab">Spotify</span>
+        <div class="ctl lib-paths"><div id="sp-acct"></div><div id="sp-list" hidden></div><div id="sp-tracks" hidden></div><div><button type="button" id="sp-stop" hidden>Stop</button> <span id="sp-note" class="unit" role="status"></span></div><div id="sp-failed" class="unit"></div></div>
+        <div class="help">Log in to Spotify to see your playlists, then <b>Sync</b> one, or open it and get single tracks. Spotify's audio can't be downloaded, so each track is found on YouTube (the upload whose length matches best, the artist's own audio first), saved in your data folder (<span class="path">Spotify</span>) tagged with Spotify's title and artist, and added as if you'd dragged it in. A synced playlist becomes one of yours, in a folder named Spotify; sync it again for its new tracks. Check what you get: now and then YouTube's match is another version. Phrase DJ has no Spotify app of its own yet: make one at developer.spotify.com, add the redirect URI <span class="path">http://127.0.0.1:8888/callback</span>, and paste its client ID here.</div>
+      </div>
       <div class="row" id="est-row" hidden>
         <label for="est-all">Songs without a grid</label>
         <div class="ctl"><button type="button" id="est-all"></button><button type="button" id="est-stop" hidden>Stop</button><span id="est-note" class="unit" role="status"></span></div>
@@ -873,6 +880,69 @@ async function olExportPick() {
   };
 }
 $("ol-export").onclick = olExportPick;
+// Spotify: log in, the account's playlists, sync one or some of its tracks (spotify_sync.py; djay_server /api/spotify*)
+let SP = { st: null, pls: null, open: null }, spT = 0;
+const spGet = async u => { const r = await fetch(u, { cache: "no-store" }), j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
+const spPost = async (act, body) => { const r = await fetch(`/api/spotify/${act}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }), j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
+const spTime = s => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "";
+async function spLoad() {
+  const wasRunning = SP.st && SP.st.job && SP.st.job.running;
+  try { SP.st = await spGet("/api/spotify"); } catch (e) { $("sp-note").textContent = e.message; return; }
+  if (!SP.st.linked) SP.pls = SP.open = null;
+  else if (!SP.pls) spPlaylists();
+  if (wasRunning && !SP.st.job.running && SP.open) spOpen(SP.open.id, SP.open.name);   // (what's here now)
+  spShow();
+}
+async function spPlaylists() {
+  SP.pls = []; SP.loading = true;
+  try { SP.pls = (await spGet("/api/spotify/playlists")).playlists; } catch (e) { SP.pls = null; $("sp-note").textContent = `Couldn't list your playlists: ${e.message}`; }
+  SP.loading = false; spShow();
+}
+async function spOpen(id, name) {
+  SP.open = { id, name, tracks: null }; spShow();
+  try { SP.open.tracks = (await spGet(`/api/spotify/tracks?id=${encodeURIComponent(id)}`)).tracks; } catch (e) { SP.open = null; $("sp-note").textContent = `Couldn't read “${name}”: ${e.message}`; }
+  spShow();
+}
+async function spSync(id, name, tracks) {
+  try { SP.st.job = await spPost("sync", { id, name, tracks }); } catch (e) { $("sp-note").textContent = `Couldn't sync: ${e.message}`; }
+  spShow();
+}
+function spShow() {
+  const st = SP.st; if (!st) return;
+  const job = st.job || {}, busy = !!job.running;
+  $("sp-acct").innerHTML = st.linked ? `Logged in as <b>${wesc(st.user && st.user.name)}</b> <button type="button" id="sp-out">Log out</button>`
+    : `<label>Client ID <input id="sp-cid" size="34" spellcheck="false" value="${wesc(st.clientId)}" placeholder="from developer.spotify.com"></label> <button type="button" id="sp-csave">Save</button> ` +
+      (st.clientId ? `<button type="button" class="primary" id="sp-in"${st.waiting ? " disabled" : ""}>Log in to Spotify…</button> ` : "") +
+      `<span class="unit">${st.waiting ? "Finish logging in on Spotify's page, in your browser…" : st.loginError ? wesc(st.loginError) : ""}</span>`;
+  if ($("sp-out")) $("sp-out").onclick = async () => { SP.st = await spPost("logout"); SP.pls = SP.open = null; spShow(); };
+  if ($("sp-csave")) $("sp-csave").onclick = async () => { try { SP.st = await spPost("client", { clientId: $("sp-cid").value }); $("sp-note").textContent = "Saved"; } catch (e) { $("sp-note").textContent = e.message; } spShow(); };
+  if ($("sp-in")) $("sp-in").onclick = async () => { try { SP.st = await spPost("login"); } catch (e) { $("sp-note").textContent = e.message; } spShow(); };
+  const list = $("sp-list"); list.hidden = !st.linked || !!SP.open;
+  list.innerHTML = !SP.pls ? "" : SP.loading ? `<div class="unit">Reading your playlists…</div>` : !SP.pls.length ? `<div class="unit">No playlists.</div>` : SP.pls.map(p =>
+    `<div><span class="path">${wesc(p.name)}</span> <span class="unit">${p.count != null ? `${p.count} track${p.count === 1 ? "" : "s"}` : ""}${p.mine ? "" : ` · ${wesc(p.owner)}`}</span> ` +
+    `<button type="button" data-sp-open="${wesc(p.id)}">Tracks…</button> <button type="button" data-sp-sync="${wesc(p.id)}"${busy ? " disabled" : ""}>Sync</button></div>`).join("");
+  const pl = id => SP.pls.find(p => p.id === id);
+  list.querySelectorAll("[data-sp-open]").forEach(b => b.onclick = () => spOpen(b.dataset.spOpen, pl(b.dataset.spOpen).name));
+  list.querySelectorAll("[data-sp-sync]").forEach(b => b.onclick = () => spSync(b.dataset.spSync, pl(b.dataset.spSync).name));
+  const box = $("sp-tracks"), o = SP.open; box.hidden = !o;
+  if (o) {
+    const ts = o.tracks || [], left = ts.filter(t => !t.have).length;
+    box.innerHTML = `<div><b>${wesc(o.name)}</b> <span class="unit">${o.tracks ? `${ts.length} track${ts.length === 1 ? "" : "s"}, ${ts.length - left} here` : "Reading…"}</span> ` +
+      `<button type="button" id="sp-all"${busy || !o.tracks ? " disabled" : ""}>Sync all</button> <button type="button" id="sp-back">Back</button></div>` +
+      ts.map(t => `<div>${t.have ? "✓" : `<button type="button" data-sp-get="${wesc(t.id)}"${busy ? " disabled" : ""}>Get</button>`} ${wesc(t.artist)} – ${wesc(t.title)} <span class="unit">${spTime(t.duration)}</span></div>`).join("");
+    $("sp-back").onclick = () => { SP.open = null; spShow(); };
+    $("sp-all").onclick = () => spSync(o.id, o.name);
+    box.querySelectorAll("[data-sp-get]").forEach(b => b.onclick = () => spSync(o.id, o.name, [b.dataset.spGet]));
+  }
+  const r = job.result;
+  $("sp-stop").hidden = !busy;
+  $("sp-note").textContent = busy ? `${job.phase}${job.total ? ` ${Math.min(job.done + 1, job.total)} of ${job.total}` : ""}${job.current ? `: ${job.current}` : ""}…`
+    : job.error ? `Sync stopped: ${job.error}` : r ? `${job.phase === "Stopped" ? "Stopped" : "Synced"} “${job.playlist}”: ${r.downloaded} downloaded, ${r.already} already here${r.failed ? `, ${r.failed} not found` : ""}. In the library under Spotify ▸ ${job.playlist}.` : "";
+  $("sp-failed").innerHTML = (job.failed || []).map(f => `<div>Not found: ${wesc(f.artist)} – ${wesc(f.title)} (${wesc(f.why)})</div>`).join("");
+  clearTimeout(spT); if (busy || st.waiting) spT = setTimeout(spLoad, 1500);
+}
+$("sp-stop").onclick = async () => { try { SP.st.job = await spPost("stop"); } catch (_) {} spShow(); };
+spLoad();
 olLoad();
 $("watch-add").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-watch", prompt: "Watch this folder" });
 function libShow() {
