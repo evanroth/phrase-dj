@@ -1443,12 +1443,15 @@ document.querySelectorAll('input[name="range"]').forEach(r => r.onchange = () =>
 function outputs(d) {
   const name = x => `${x.name}${x.bluetooth ? " · Bluetooth (~0.2 s late)" : ""}`;
   const mainUid = d.main || (d.list.find(x => x.name === d.defaultName) || {}).uid || "";
+  const away = d.main && !d.list.some(x => x.uid === d.main);   // (chosen, but not connected now: the default plays meanwhile)
   $("out-main").innerHTML = `<option value="">System default${d.defaultName ? ` (${esc(d.defaultName)})` : ""}</option>` +
+    (away ? `<option value="${esc(d.main)}" selected>${esc(d.mainName || "Your chosen device")} · not connected</option>` : "") +
     d.list.map(x => `<option value="${esc(x.uid)}"${x.uid === d.main ? " selected" : ""}>${esc(name(x))}</option>`).join("");
   $("out-cue").innerHTML = `<option value="">Off</option>` +
     d.list.filter(x => x.uid !== mainUid).map(x => `<option value="${esc(x.uid)}"${x.uid === d.cue ? " selected" : ""}>${esc(name(x))}</option>`).join("");
   const cue = d.list.find(x => x.uid === d.cue);
-  $("out-note").textContent = !d.cue ? "Off. Choose a second device to cue songs in headphones in TWO or FOUR DECK (each channel's headphone button)."
+  $("out-note").textContent = away ? `${d.mainName || "Your chosen device"} isn't connected: playing on ${d.playing || d.defaultName || "the system default"} until it's back.`
+    : !d.cue ? "Off. Choose a second device to cue songs in headphones in TWO or FOUR DECK (each channel's headphone button)."
     : !cue ? "That device isn't connected: cueing is off until it's back."
     : `Cueing in TWO and FOUR DECK plays on ${cue.name}; it has to be a different device from the main output.`;
 }

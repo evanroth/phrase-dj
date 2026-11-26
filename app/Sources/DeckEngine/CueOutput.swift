@@ -99,7 +99,8 @@ public final class CueOutput {
         self.ring = ring
         let fmt = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
         unowned(unsafe) let r = ring
-        let node = AVAudioSourceNode(format: fmt) { _, _, frameCount, abl -> OSStatus in
+        let node = AVAudioSourceNode(format: fmt) { [heartbeat] _, _, frameCount, abl -> OSStatus in
+            heartbeat.beat()   // (the output's alive: OutputHeartbeat)
             let bufs = UnsafeMutableAudioBufferListPointer(abl)
             guard bufs.count >= 2, let l = bufs[0].mData?.assumingMemoryBound(to: Float.self),
                   let rr = bufs[1].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
@@ -112,6 +113,18 @@ public final class CueOutput {
     }
 
     public var isRunning: Bool { engine.isRunning }
+    public let heartbeat = OutputHeartbeat()
+
+    /// About once a second: an output that stalled (OutputHeartbeat) started again on its device, or stopped (and
+    /// `lost` called) if that's gone. True if either.
+    public func checkOutput() -> Bool {
+        guard let uid = deviceUID, let ms = heartbeat.stalled(engine) else { return false }
+        let devs = listOutputDevices()
+        engineLog("headphone output stalled for \(ms) ms")
+        if devs.contains(where: { $0.uid == uid }) && start(deviceUID: uid, in: devs) { return true }
+        stop(); lost?()
+        return true
+    }
 
     /// Play the ring on the device `uid`. False if it isn't connected or won't start. `devs`: a device list already
     /// made this pass (nil: list them now).

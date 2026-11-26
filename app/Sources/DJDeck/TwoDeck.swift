@@ -286,11 +286,19 @@ extension AppDelegate {
 
 // MARK: outputs (main and headphones)
 
+@MainActor private var outputCheckAt = Date.distantPast   // (checkOutputs: once a second)
+@MainActor private var lastOutputName: String?            // (outputsChanged: where the main output was, to say when it moves)
+
 extension AppDelegate {
     /// The chosen devices, kept between launches (nil: the system default / no headphones).
     var mainOutputUID: String? {
         get { UserDefaults.standard.string(forKey: "mainOutputUID") }
         set { UserDefaults.standard.set(newValue, forKey: "mainOutputUID") }
+    }
+    /// The chosen main device's name, as it was when chosen (to say which one isn't connected).
+    var mainOutputName: String? {
+        get { UserDefaults.standard.string(forKey: "mainOutputName") }
+        set { UserDefaults.standard.set(newValue, forKey: "mainOutputName") }
     }
     var cueOutputUID: String? {
         get { UserDefaults.standard.string(forKey: "cueOutputUID") }
@@ -308,12 +316,14 @@ extension AppDelegate {
                 let uid = (m["main"] as? String).flatMap { $0.isEmpty ? nil : $0 }
                 if uid != nil && uid == cueOutputUID { problem = "That device is the headphones' — choose another for one of them." }
                 else {
+                    mainOutputName = uid.flatMap { u in listOutputDevices().first { $0.uid == u }?.name } ?? (uid != nil && uid == mainOutputUID ? mainOutputName : nil)
                     mainOutputUID = uid
                     if mixerOn {
                         controllers?.applyRouting()   // (the S3 chosen: onto its outputs; another chosen: off them)
                         if !mixer.cuePairOn && !mixer.setOutput(uid: uid) { problem = "That device isn't connected." }
                     }
                     deck.setOutput(uid: uid); controllers?.routeEditor()   // (PHRASE EDITOR's deck: the controller's card if the mix is there)
+                    lastOutputName = (mixerOn ? mixer : nil)?.outputName() ?? deck.outputName()   // (your choice: no note that it moved)
                     djLog("main output → %@", uid ?? "system default")
                 }
             }
@@ -368,28 +378,60 @@ extension AppDelegate {
     /// A device connected or went away: headphones back on if theirs came back, the page told. (one pass per burst of
     /// device notifications; the devices listed once and shared, each step timed: a slow one holds the main thread)
     func outputsChanged() {
-        let t0 = DispatchTime.now(), devs = listOutputDevices(), main = mainUID(in: devs)
+        let t0 = DispatchTime.now(), devs = listOutputDevices(), main = mainUID(in: devs), cueWas = cueOutput.isRunning
         let listed = msSince(t0)
         // (the S3's sound card came after its controls, or the default output moved to it or away: the mix follows)
         if controllers?.s3?.connected == true || mixer.cuePairOn { controllers?.applyRouting(devs) } else { controllers?.routeEditor(devs) }
-        // (a device that went away without the engines hearing of it, as the display's speakers did: on the right one again)
+        // (the chosen device back, or gone, or the system's default moved: the engines on the right one, whether or not
+        // macOS told them; it doesn't always, as with a display's speakers)
         deck.followOutput(in: devs); mixer.followOutput(in: devs)
         let routed = msSince(t0)
+        if cueOutput.isRunning, let u = cueOutput.deviceUID, !devs.contains(where: { $0.uid == u }) {
+            stopCue(); djLog("headphone output off: its device went away"); pageNote("Headphones off: their device went away. They come back on when it does")
+        }
         if cueOutput.isRunning, cueOutput.deviceUID == main { stopCue(); djLog("headphone output off: the main output moved to its device") }
         if mixerOn, cueOutputUID != nil, !cueOutput.isRunning, cueWanted { startCue(devs) }
+        if !cueWas, cueOutput.isRunning, let u = cueOutput.deviceUID, let d = devs.first(where: { $0.uid == u }) { pageNote("Headphones on \(d.name)") }
         let cued = msSince(t0)
+        // the main output somewhere else now: said, so the sound moving (or stopping on speakers you didn't expect) isn't a mystery
+        let now = (mixerOn ? mixer : nil)?.outputName(in: devs) ?? deck.outputName(in: devs)
+        if let now, let was = lastOutputName, now != was {
+            let chosenGone = mainOutputUID.map { u in !devs.contains { $0.uid == u } } ?? false
+            pageNote(chosenGone ? "\(mainOutputName ?? "Your chosen output") isn't connected: playing on \(now) until it's back" : "Sound now on \(now)")
+            djLog("main output now on %@%@", now, chosenGone ? " (the chosen one isn't connected)" : "")
+        }
+        lastOutputName = now
         emitDevices(devs)
         djLog("outputs changed: %d devices, default %@; listing %d ms, routing %d ms, headphones %d ms, page %d ms",
               devs.count, defaultOutputDevice(in: devs)?.name ?? "none", listed, routed - listed, cued - routed, msSince(t0) - cued)
     }
 
+    /// About once a second (the app's tick): an output whose audio stopped coming while its engine says it runs is
+    /// started again (OutputHeartbeat), then everything is put right as after a device change.
+    func checkOutputs() {
+        guard -outputCheckAt.timeIntervalSinceNow >= 1 else { return }
+        outputCheckAt = Date()
+        let a = deck.checkOutput(), b = mixer.checkOutput(), c = cueOutput.checkOutput()
+        if a || b || c { outputsChanged() }
+    }
+
+    /// A short note on the page (the mode pages' toast, from SettingsOverlay.swift).
+    func pageNote(_ text: String) {
+        guard let d = try? JSONSerialization.data(withJSONObject: [text]), let a = String(data: d, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.__settingsToast && window.__settingsToast(\(a.dropFirst().dropLast()))")
+    }
+
     /// The device list to the page. `devs`: a list already made this pass (nil: list them now).
     func emitDevices(_ devs: [OutputDevice]? = nil) {
         let devs = devs ?? listOutputDevices()
+        let playing = (mixerOn ? mixer : nil)?.outputName(in: devs) ?? deck.outputName(in: devs)
+        if lastOutputName == nil { lastOutputName = playing }   // (where it starts: a later move is said)
         let list = devs.filter { !$0.name.isEmpty }.map { ["uid": $0.uid, "name": $0.name, "bluetooth": $0.isBluetooth] as [String: Any] }
-        // (cuePair: the controller's own headphone outputs, the S3's 3-4)
+        // (cuePair: the controller's own headphone outputs, the S3's 3-4; mainName: the chosen device's name, for
+        // when it isn't connected; playing: where the main output is now)
         emitADJ("devices", ["list": list, "main": mainOutputUID ?? "", "cue": cueOutputUID ?? "", "cueRunning": cueOutput.isRunning || mixer.cuePairOn, "cuePair": mixer.cuePairOn,
-                            "defaultName": defaultOutputDevice(in: devs)?.name ?? ""])
+                            "defaultName": defaultOutputDevice(in: devs)?.name ?? "", "mainName": mainOutputName ?? "",
+                            "playing": playing ?? ""])
     }
 
     /// The headphone ring's health, into the log once a minute while the headphones play (or now).
