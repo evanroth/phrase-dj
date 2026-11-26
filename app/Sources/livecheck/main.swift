@@ -1,6 +1,6 @@
 // livecheck: real-time stems (LiveStems.swift with stems/live.py) as a deck uses them, in real time, headless (no window,
 // no audio output: the mixer rendered on this thread at the pace the output would ask for it).
-//   livecheck <song> [--engine stemgen|roformer|both] [--two <song>] [--out DIR] [--json FILE] [--play S] [--mute]
+//   livecheck <song> [--engine stemgen|roformer|both] [--two <song>] [--out DIR] [--json FILE] [--play S] [--mute] [--cold]
 // Run from the project folder (it starts stems/.venv/bin/python stems/live.py). A deck loads the song as the app does
 // (its start decoded, then playable) and plays: from the start, then a jump to 60 % of the song, then one back to 25 %.
 // --two: a second deck plays another song from its start at the same time (both separated at once).
@@ -11,6 +11,7 @@
 //     render must match a reference made once the whole song is separated (the same timeline, no swaps). The residual
 //     (live - reference) is measured everywhere and near each swap; a click there is a burst in it.
 // --mute: vocals off instead (to hear them go as the stems come: the WAVs; the residual is then the vocals, unchecked).
+// --cold: the model loads as the first song does (the app loads it at launch, unless turned off: Settings ▸ Stems).
 // --out: the renders as WAVs (live, reference, residual: tools/audio_report.py draws them) and report.json. Exits 1 if a
 // check fails.
 import AVFoundation
@@ -20,9 +21,9 @@ import Foundation
 setbuf(stdout, nil)
 let args = CommandLine.arguments
 func opt(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
-let mute = args.contains("--mute")
+let mute = args.contains("--mute"), cold = args.contains("--cold")
 guard args.count > 1, !args[1].hasPrefix("--") else {
-    print("usage: livecheck <song> [--engine stemgen|roformer|both] [--two <song>] [--out DIR] [--json FILE] [--play S] [--mute]"); exit(2)
+    print("usage: livecheck <song> [--engine stemgen|roformer|both] [--two <song>] [--out DIR] [--json FILE] [--play S] [--mute] [--cold]"); exit(2)
 }
 let root = FileManager.default.currentDirectoryPath
 let py = "\(root)/stems/.venv/bin/python", script = "\(root)/stems/live.py"
@@ -31,6 +32,10 @@ let T0 = Date()
 func now() -> Double { -T0.timeIntervalSinceNow }
 LiveSeparator.shared.command = [FileManager.default.fileExists(atPath: py) ? py : "/usr/bin/python3", script]
 LiveSeparator.shared.log = { print(String(format: "  [%6.2f s] %@", now(), $0)) }
+// every job (for report.json: what the separator did when, around a jump)
+let jobLock = NSLock()
+var jobs: [(id: Int, a: Int, b: Int, at: Double, took: Double)] = []
+LiveSeparator.shared.onJob = { id, a, b, t0, took in jobLock.lock(); jobs.append((id, a, b, t0.timeIntervalSince(T0), took)); jobLock.unlock() }
 let engines = (opt("--engine") ?? "both") == "both" ? ["stemgen", "roformer"] : [opt("--engine")!]
 let songs = [args[1]] + (opt("--two").map { [$0] } ?? [])
 let outDir = opt("--out"), playFrom = Double(opt("--play") ?? "12") ?? 12
@@ -63,6 +68,10 @@ for engine in engines {
         dk.load(mix: tracks[k].0, stems: tracks[k].1, beats: [])
         if mute { dk.setGain(.vocals, 0, rampFrames: 1) }   // (vocals out: where the stems are, they're gone; where not yet, there)
         dk.seek(frame: dk.inputLatency); dk.play()
+    }
+    if !cold {   // (as the app does at launch: the model loaded before any song)
+        let t = now(); LiveSeparator.shared.prepare(engine)
+        while !LiveSeparator.shared.loaded(engine) && now() - t < 60 { usleep(50_000) }
     }
     for (k, path) in songs.enumerated() {
         let t = now()
@@ -146,8 +155,11 @@ for engine in engines {
     for k in 0..<songs.count {
         var r: [String: Any] = ["engine": engine, "deck": k + 1, "song": (songs[k] as NSString).lastPathComponent]
         r["segments"] = segs[k].map { s -> [String: Any] in
-            ["what": s.name, "stemsAfter": s.firstStems.map { (($0 * 100).rounded()) / 100 } ?? NSNull(),
+            ["what": s.name, "stemsAfter": s.firstStems.map { (($0 * 100).rounded()) / 100 } ?? NSNull(), "at": (s.startT * 1000).rounded() / 1000,
              "withStems": s.blocks > 0 ? ((Double(s.withStems) / Double(s.blocks)) * 1000).rounded() / 1000 : 0, "seconds": Double(s.blocks * N) / sampleRate]
+        }
+        r["jobs"] = jobLock.withLock { jobs.filter { $0.id == lives[k].id } }.map { j -> [String: Any] in
+            ["from": Double(j.a) / sampleRate, "to": Double(j.b) / sampleRate, "at": (j.at * 1000).rounded() / 1000, "took": (j.took * 1000).rounded() / 1000]
         }
         r["separated"] = (lives[k].done * 1000).rounded() / 1000
         let p99 = renders.sorted()[min(renders.count - 1, renders.count * 99 / 100)]

@@ -20,7 +20,7 @@ public final class LiveStems: @unchecked Sendable {
     /// One flag a block, set once its stems are written (the audio thread reads it: no locks).
     let ready: UnsafeMutablePointer<Atomic<UInt8>>
     let readyCount = Atomic<Int>(0)
-    var id = 0                                                 // (the separator's)
+    public internal(set) var id = 0                            // (the separator's)
     private weak var mixTrack: PCM?
 
     // what the separator says of it (any thread)
@@ -186,6 +186,8 @@ public final class LiveSeparator: @unchecked Sendable {
     public var environment: [String: String]?
     /// Logs one line per event (the app's log): helper started, engine loaded, a job slow or failed.
     public var log: (String) -> Void = { _ in }
+    /// For the checks (livecheck): each job as it's done: the song, its frames [a, b), when it began, seconds it took.
+    public var onJob: ((Int, Int, Int, Date, Double) -> Void)?
     /// Where the helper's own log (its stderr) goes, appended (nil: this process's stderr).
     public var logFile: URL?
 
@@ -228,6 +230,9 @@ public final class LiveSeparator: @unchecked Sendable {
 
     /// For the log and the checks: jobs done, frames separated, seconds spent, per engine; the helper's state.
     public var stats: [String: Any] { statsLock.lock(); defer { statsLock.unlock() }; return _stats }
+    /// Whether an engine's model is loaded and ready (prepare starts it).
+    public func loaded(_ engine: String) -> Bool { statsLock.lock(); defer { statsLock.unlock() }; return loadedEngines.contains(engine) }
+    private var loadedEngines: Set<String> = []
     private func count(_ engine: String, frames: Int, seconds: Double) {
         statsLock.lock()
         var e = _stats[engine] as? [String: Double] ?? [:]
@@ -286,26 +291,30 @@ public final class LiveSeparator: @unchecked Sendable {
                 if b < avail { let score = 1200 + Double(b) / Double(s.blocks); if best == nil || score < best!.score { best = (score, s, b) } }
             }
         }
-        guard let (_, s, b) = best else { return nil }
+        guard let (score, s, b) = best else { return nil }
         let cold = b == 0 || !s.isReady(block: b - 1)
-        let len = jobBlocks(s.engine, cold: cold), avail = available(s)
+        let len = jobBlocks(s.engine, cold: cold, ahead: score), avail = available(s)
         var e = b + 1
         while e < min(avail, b + len) && !s.isReady(block: e) { e += 1 }
         return Job(song: s, start: b, end: e, fadeIn: !cold, fadeOut: e < s.blocks && s.isReady(block: e))
     }
     /// Blocks whose mix is decoded, with 1 s more after them (the models' context).
     private func available(_ s: LiveStems) -> Int { s.mixComplete ? s.blocks : max(0, s.decodedFrames - Int(sampleRate)) >> LiveStems.shift }
-    /// A job's length: StemgenRT ~1 s after a jump (and its 1 s run-up), ~2 s carrying on; BS-RoFormer ~4 s, then ~9 s
-    /// (it needs its own context either side: shorter pieces cost nearly as much each).
-    private func jobBlocks(_ engine: String, cold: Bool) -> Int { engine == "roformer" ? (cold ? 43 : 97) : (cold ? 11 : 22) }
+    /// A job's length: StemgenRT ~1 s after a jump (and its 1 s run-up), ~2 s carrying on. BS-RoFormer ~2 s after a
+    /// jump; then ~9 s while a playing deck has under 20 s ahead (`ahead`: pick's score), to catch up fastest; then
+    /// ~3 s once every deck is that far ahead. A job can't be stopped once it starts, so a jump waits for the one under
+    /// way: short ones keep that wait short, though they cost more per second of music (each runs over 1 s of context
+    /// either side; M3 Max: 3 s in 0.9 s, 9 s in 2 s; stembench/report.html).
+    private func jobBlocks(_ engine: String, cold: Bool, ahead: Double = 0) -> Int {
+        engine == "roformer" ? (cold ? 22 : ahead < 20 ? 97 : 32) : (cold ? 11 : 22)
+    }
     /// How long a job takes, from the ones so far: seconds per frame of audio it runs over (a moving average), and what
-    /// each costs anyway. BS-RoFormer runs over 1 s of context either side, and ~0.85 s a job goes on getting going
-    /// (M3 Max: 5 s in 1.3 s, 11 s in 1.9 s); StemgenRT runs its 1 s run-up after a jump.
-    private var perFrame: [String: Double] = ["roformer": 0.095 / sampleRate, "stemgen": 1 / (4.5 * sampleRate)]
+    /// each costs anyway. BS-RoFormer runs over 1 s of context either side; StemgenRT runs its 1 s run-up after a jump.
+    private var perFrame: [String: Double] = ["roformer": 0.17 / sampleRate, "stemgen": 1 / (4.5 * sampleRate)]
     private func ranOver(_ engine: String, frames: Int, cold: Bool) -> Double {
         Double(frames) + (engine == "roformer" ? 2 * sampleRate : cold ? sampleRate : 0)
     }
-    private func fixed(_ engine: String) -> Double { engine == "roformer" ? 0.85 : 0.02 }
+    private func fixed(_ engine: String) -> Double { 0.02 }
     private func estimate(_ engine: String, cold: Bool) -> Double {
         fixed(engine) + ranOver(engine, frames: jobBlocks(engine, cold: cold) * LiveStems.block, cold: cold) * perFrame[engine, default: 1 / sampleRate]
     }
@@ -326,6 +335,7 @@ public final class LiveSeparator: @unchecked Sendable {
             let t0 = Date()
             let r = try ask(["op": "sep", "id": s.id, "start": a, "end": b, "engine": s.engine, "fadeIn": j.fadeIn, "fadeOut": j.fadeOut], want: "done")
             s.setReady(j.start..<j.end)
+            onJob?(s.id, a, b, t0, -t0.timeIntervalSinceNow)
             let took = (r["seconds"] as? Double) ?? -t0.timeIntervalSinceNow
             count(s.engine, frames: b - a, seconds: took)
             let pf = max(0, took - fixed(s.engine)) / ranOver(s.engine, frames: b - a, cold: !j.fadeIn)
@@ -350,6 +360,7 @@ public final class LiveSeparator: @unchecked Sendable {
             let r = try ask(["op": "load", "engine": engine], want: "loaded")
             let why = (r["ok"] as? Bool) == true ? nil : (r["message"] as? String) ?? "it didn't load"
             engines[engine] = .some(why)
+            if why == nil { statsLock.lock(); loadedEngines.insert(engine); statsLock.unlock() }
             log(String(format: "live stems: %@ %@ in %.1f s", engine, why.map { "failed: \($0)" } ?? "loaded", -t0.timeIntervalSinceNow))
         } catch HelperError.gone(let msg) { helperGone(msg) } catch { helperGone("\(error)") }
     }
@@ -364,7 +375,7 @@ public final class LiveSeparator: @unchecked Sendable {
 
     private func ensureHelper() throws {
         if let p = proc, p.isRunning { return }
-        proc = nil; opened = []; engines = [:]
+        proc = nil; opened = []; engines = [:]; statsLock.lock(); loadedEngines = []; statsLock.unlock()
         guard !command.isEmpty else { throw HelperError.gone("no helper set up (LiveSeparator.command)") }
         restarts = restarts.filter { $0.timeIntervalSinceNow > -60 }
         if restarts.count >= 3 { throw HelperError.gone("it stopped 3 times in a minute; not starting it again for now") }
@@ -386,7 +397,7 @@ public final class LiveSeparator: @unchecked Sendable {
 
     private func helperGone(_ msg: String) {
         log("live stems: the helper stopped: \(msg)")
-        proc?.terminate(); proc = nil; engines = [:]
+        proc?.terminate(); proc = nil; engines = [:]; statsLock.lock(); loadedEngines = []; statsLock.unlock()
         if let f = fromHelper { fclose(f) }; fromHelper = nil
         // the songs it had open can't go on (their shared memory's name was let go once it had them: nothing left
         // behind if anything ends badly): they play as they are, stems where they're done. A song loaded after this
