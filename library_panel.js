@@ -18,30 +18,35 @@ const api = h.api || ((u, body) => fetch(u, { ...(body ? { method: "POST", heade
 const LIB = { playlists: [], pl: "", items: null, filter: "", sort: { by: "title", dir: 1 } };
 try { const sv = JSON.parse(localStorage.getItem("djay.ddLib") || "null"); if (sv) { LIB.pl = sv.pl || ""; if (sv.sort) LIB.sort = sv.sort; } } catch (_) {}
 const saveLib = () => { try { localStorage.setItem("djay.ddLib", JSON.stringify({ pl: LIB.pl, sort: LIB.sort })); } catch (_) {} };
-// ---- the sources, as tabs at the top of the sidebar: Library (djay's and Phrase DJ's: everything below) and the
-// streaming services (Spotify; Tidal or SoundCloud would be one more entry). A source other than Library draws the
-// sidebar, the header and the list itself: side() #side, list(quiet) reads what it shows, render() #lname, its tools
-// and #lt, show() when its tab is picked. renderSide, loadList and renderLib go to it while its tab is up
+// ---- the sources, as tabs above the whole library (its header and sidebar both change with them): Library (djay's and
+// Phrase DJ's: everything below) and the streaming services (Spotify; Tidal or SoundCloud would be one more entry). A
+// source other than Library draws the sidebar, the header and the list itself: side() #side, list(quiet) reads what it
+// shows, render() #lname, its tools and #lt, show() when its tab is picked. renderSide, loadList and renderLib go to it
+// while its tab is up
 const SOURCES = [{ id: "library", name: "Library" }, { id: "spotify", name: "Spotify", side: spSide, list: spList, render: spRender, show: spShow }];
 const SRC = { tab: "library", on: null, q: {} };   // (on: the source shown, null for Library; q: each tab's search)
 try { const t = localStorage.getItem("djay.libSource"); if (SOURCES.some(s => s.id === t)) { SRC.tab = t; SRC.on = SOURCES.find(s => s.id === t && s.side) || null; } } catch (_) {}
-const tabsHtml = () => `<div class="stabs" role="tablist" aria-label="Sources">${SOURCES.map(s => `<button type="button" role="tab" class="stab" data-src="${s.id}" aria-selected="${s.id === SRC.tab}" tabindex="${s.id === SRC.tab ? 0 : -1}">${esc(s.name)}</button>`).join("")}</div>`;
-function wireTabs() {
-  const tabs = [...$("side").querySelectorAll(".stab")];
+const TABS = document.createElement("div");   // (the bar of tabs: put above the library's header, .lh, in the page)
+TABS.className = "stabs"; TABS.setAttribute("role", "tablist"); TABS.setAttribute("aria-label", "Sources");
+$("lname").closest(".lh").before(TABS);
+function renderTabs() {
+  TABS.innerHTML = SOURCES.map(s => `<button type="button" role="tab" class="stab" data-src="${s.id}" aria-selected="${s.id === SRC.tab}" tabindex="${s.id === SRC.tab ? 0 : -1}">${esc(s.name)}</button>`).join("");
+  const tabs = [...TABS.querySelectorAll(".stab")];
   tabs.forEach((b, i) => {
     b.onclick = () => pickSource(b.dataset.src);
     b.onkeydown = e => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       e.preventDefault(); e.stopPropagation();
       const to = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length].dataset.src;
-      pickSource(to); const nb = $("side").querySelector(`.stab[data-src="${to}"]`); if (nb) nb.focus();
+      pickSource(to); const nb = TABS.querySelector(`.stab[data-src="${to}"]`); if (nb) nb.focus();
     };
   });
 }
+renderTabs();
 function pickSource(id) {
   if (id === SRC.tab || !SOURCES.some(s => s.id === id)) return;
   SRC.q[SRC.tab] = LIB.filter; LIB.filter = SRC.q[id] || ""; $("q").value = LIB.filter;   // (each tab its own search)
-  SRC.tab = id; SRC.on = SOURCES.find(s => s.id === id && s.side) || null;
+  SRC.tab = id; SRC.on = SOURCES.find(s => s.id === id && s.side) || null; renderTabs();
   try { localStorage.setItem("djay.libSource", id); } catch (_) {}
   if (SRC.on) { SRC.on.show(); return; }
   // back to the library, as it was (its list drawn at once, then read again)
@@ -92,9 +97,8 @@ function renderSide() {
   if (SRC.on) return SRC.on.side();
   const rows = [], add = ns => ns.forEach(n => { rows.push(sideRow(n)); if (n.children && SIDE.open.has(n.id)) add(n.children); });
   add(SIDE.tree);
-  $("side").innerHTML = `${tabsHtml()}<div role="tree" aria-label="Playlists">${SIDE.top.map(sideRow).join("")}<div class="gap"></div>
+  $("side").innerHTML = `<div role="tree" aria-label="Playlists">${SIDE.top.map(sideRow).join("")}<div class="gap"></div>
     <div class="sh"><span>Playlists</span><span class="sbtns"><button type="button" id="srefresh" aria-label="Refresh library" title="Refresh library: read djay's playlists and songs again">&#8635;</button><button type="button" id="sadd" aria-haspopup="menu" aria-label="New playlist or folder" title="New playlist or folder">+</button></span></div>${rows.join("")}</div>`;
-  wireTabs();
   const nm = SIDE.by.get(LIB.pl);
   $("lname").innerHTML = nm ? `${esc(nm.name)}<span class="c">${nm.count} song${nm.count === 1 ? "" : "s"}</span>` : "";
   $("srefresh").onclick = e => { const b = e.currentTarget; b.disabled = true; HIDE.hist = null;
@@ -835,8 +839,8 @@ function spSide() {
       <label class="sp-mine"><input type="checkbox"${SP.mine ? " checked" : ""}> Only mine</label>
       <div class="sp-list" role="listbox" aria-label="Spotify playlists"></div>`;
   }
-  side.innerHTML = tabsHtml() + body;
-  wireTabs(); spRowsUpdate(); side.scrollTop = top;
+  side.innerHTML = body;
+  spRowsUpdate(); side.scrollTop = top;
   const q = c => side.querySelector(c);
   if (q(".sp-setup")) q(".sp-setup").onclick = () => { if (window.__openSettings) window.__openSettings("#row=Spotify"); else location.href = "/settings#row=Spotify"; };
   if (q(".sp-login")) q(".sp-login").onclick = spLogin;

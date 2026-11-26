@@ -76,10 +76,10 @@ body.libopen .lib { min-height: 0; }
 .srow.d-into { box-shadow: inset 0 0 0 2px var(--seq); }
 .srow.dragging { opacity: 0.4; }
 .srow.msel:not([aria-selected="true"]) { background: var(--select); }
-/* the sources (library_panel.js SOURCES): Library, Spotify… as tabs at the top of the sidebar, kept there on scroll */
-.side .stabs { position: sticky; top: -4px; z-index: 2; display: flex; gap: 4px; margin: -4px -4px 4px; padding: 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.side .stab { flex: 1 1 0; min-width: 0; padding: 3px 6px; font: 600 11px var(--mono); letter-spacing: 0.04em; }
-.side .stab[aria-selected="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+/* the sources (library_panel.js SOURCES): Library, Spotify… as tabs above the whole library, its header and sidebar */
+.stabs { flex: none; display: flex; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.stabs .stab { padding: 3px 14px; font: 600 11px var(--mono); letter-spacing: 0.04em; }
+.stabs .stab[aria-selected="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
 /* Spotify's sidebar: set up / log in, or the account, a filter and the playlists (a ✓: synced into the Library) */
 .side .sp-note { margin: 6px 8px; color: var(--ink-2); font-size: 12.5px; line-height: 1.4; }
 .side .sp-err, .sp-bar .sp-err { color: var(--bad, #c0392b); }
