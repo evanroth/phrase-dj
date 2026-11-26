@@ -328,6 +328,7 @@ public final class DeckEngine: @unchecked Sendable {
         let fmt = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
         unowned(unsafe) let me = self
         let node = AVAudioSourceNode(format: fmt) { _, _, frameCount, abl -> OSStatus in
+            me.heartbeat.beat()   // (the output's alive: OutputHeartbeat)
             let bufs = UnsafeMutableAudioBufferListPointer(abl)
             guard bufs.count >= 2, let l = bufs[0].mData?.assumingMemoryBound(to: Float.self),
                   let r = bufs[1].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
@@ -340,15 +341,15 @@ public final class DeckEngine: @unchecked Sendable {
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: fmt)
         engine.mainMixerNode.outputVolume = volume
-        outputUID = deviceUID
-        if deviceUID != nil && !setOutputDevice(engine, uid: deviceUID) { outputUID = nil }
+        outputUID = deviceUID   // (kept when it isn't connected: the default meanwhile, and back on it when it is: followOutput)
+        if deviceUID != nil { setOutputDevice(engine, uid: deviceUID) }
         if let au = engine.outputNode.audioUnit {
             var frames = want
             AudioUnitSetProperty(au, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, UInt32(MemoryLayout<UInt32>.size))
         }
         let t0 = DispatchTime.now()
         engine.prepare()
-        try engine.start()
+        try engine.start(); rememberOutput(engine)
         engineLog("deck output started on \(currentDevice(engine)?.name ?? "unknown device") in \(msSince(t0)) ms")
         if let au = engine.outputNode.audioUnit {
             var frames: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
@@ -375,6 +376,11 @@ public final class DeckEngine: @unchecked Sendable {
     public func followOutput(in devs: [OutputDevice]) -> Bool {
         followDevice(engine, uid: outputUID, in: devs, bufferFrames: bufferFrames > 0 ? bufferFrames : 128, label: "deck")
     }
+    /// About once a second: restarted if its output stalled (OutputHeartbeat). True if it was.
+    public func checkOutput() -> Bool { heartbeat.check(engine, uid: outputUID, bufferFrames: bufferFrames > 0 ? bufferFrames : 128, label: "deck") }
+    public let heartbeat = OutputHeartbeat()
+    /// The device it plays on now. `devs`: a device list already made this pass (nil: list them now).
+    public func outputName(in devs: [OutputDevice]? = nil) -> String? { currentDevice(engine, in: devs)?.name }
 
     /// Output latency as Core Audio reports it: device + stream latency plus one I/O buffer.
     public var outputLatencySeconds: Double {

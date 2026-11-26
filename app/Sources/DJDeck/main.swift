@@ -355,6 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     func tick() {
         adjTick()
         videoTick()
+        checkOutputs()   // (about once a second: an output stalled on a device that's gone, started again)
         let fired = deck.jumpsFired.load(ordering: .relaxed)
         if fired != lastFired {
             lastFired = fired
