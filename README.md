@@ -62,6 +62,8 @@ The first run asks where djay Pro's library is and where Phrase DJ should keep i
 
 `tools/package.sh` makes the standalone app and DMG (its own Python, ffmpeg and stem models inside).
 
+`AGENTS.md` has the rest of the developer notes: the stem models, checks, logs and debugging.
+
 ## Licence
 
 Phrase DJ is free software under the GNU General Public License, version 3 or later (`LICENSE`). Copyright (C) 2026
