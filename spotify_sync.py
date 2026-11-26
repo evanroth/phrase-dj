@@ -32,8 +32,9 @@ import datafile
 API = "https://api.spotify.com/v1"
 ACCOUNTS = "https://accounts.spotify.com"
 REDIRECT = "http://127.0.0.1:8888/callback"
-SCOPES = "playlist-read-private playlist-read-collaborative"
-TOKENS = os.path.join(config.SUPPORT_DIR, "spotify.json")   # the login (mode 0600); logging out deletes it
+SCOPES = "playlist-read-private playlist-read-collaborative user-library-read"
+TOKENS = os.path.join(config.SUPPORT_DIR, "spotify.json")   # the logins (mode 0600); logging out deletes the account's
+LIKED = "liked"   # Liked Songs, listed as a playlist
 FOLDER = os.path.join(config.STEMS_ROOT, "Spotify")          # the downloads, and what they are (MANIFEST)
 MANIFEST = os.path.join(FOLDER, "spotify.json")              # {tracks: {spotify id: {file, uuid, youtube}}, playlists: {spotify id: sidebar id}}
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
@@ -44,7 +45,11 @@ BAD_WORDS = ("live", "cover", "karaoke", "instrumental", "reaction", "sped up", 
 
 
 class SpotifyError(ValueError):
-    """A Spotify request that failed, said for the page (a ValueError: the server answers it as a 400)."""
+    """A Spotify request that failed, said for the page (a ValueError: the server answers it as a 400). status: the HTTP
+    status, if Spotify answered."""
+    def __init__(self, msg, status=0):
+        super().__init__(msg)
+        self.status = status
 
 
 def clean(s):
@@ -77,23 +82,48 @@ def set_client(cid, redirect=None):
         raise ValueError("the redirect URI must be http://127.0.0.1:<port>/<path>, as Spotify has it for the app")
     s = config.load_settings()
     if cid != (s.get("spotify") or {}).get("clientId"):
-        logout()
+        logout(everyone=True)   # (logins belong to the app they were made with)
     s["spotify"] = {**(s.get("spotify") or {}), "clientId": cid or None, "redirectUri": redirect}
     config.save_settings(s)
     config.SETTINGS.update(s)
     return status()
 
 
-def _tokens():
-    return datafile.read_or_empty(TOKENS, {})
+TOKENS_LOCK = threading.Lock()
 
 
-def _save_tokens(t):
+def _store():
+    """The logins: {accounts: {Spotify user id: {access, expires, refresh, clientId, user: {id, name}}}, current: user id}."""
+    d = datafile.read_or_empty(TOKENS, {})
+    return {"accounts": d.get("accounts") or {}, "current": d.get("current")}
+
+
+def _save_store(d):
     os.makedirs(os.path.dirname(TOKENS), exist_ok=True)
     fd = os.open(TOKENS + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
-        json.dump(t, f)
+        json.dump(d, f)
     os.replace(TOKENS + ".tmp", TOKENS)
+
+
+def _put(uid, account, use=False):
+    with TOKENS_LOCK:
+        d = _store()
+        d["accounts"][uid] = account
+        if use or not d["current"]:
+            d["current"] = uid
+        _save_store(d)
+
+
+def _accounts():
+    """The logins made with this client ID: {user id: account}."""
+    return {u: a for u, a in _store()["accounts"].items() if a.get("refresh") and a.get("clientId") == client_id()}
+
+
+def current():
+    """The account in use: its user id, or None."""
+    d, acc = _store(), _accounts()
+    return d["current"] if d["current"] in acc else next(iter(acc), None)
 
 
 def _http(method, url, token=None, form=None):
@@ -115,37 +145,35 @@ def _http(method, url, token=None, form=None):
         msg = err.get("message") if isinstance(err, dict) else j.get("error_description") or err or e.reason
         if e.code == 429:
             msg = f"Spotify says too many requests: try again in {e.headers.get('Retry-After') or 'a while'} s ({msg})"
-        ex = SpotifyError(f"Spotify: {msg}")
-        ex.status = e.code
-        raise ex from None
+        raise SpotifyError(f"Spotify: {msg}", e.code) from None
     except urllib.error.URLError as e:
         raise SpotifyError(f"couldn't reach Spotify ({e.reason})") from None
 
 
-def _grant(form):
-    """The token endpoint's answer, kept: access token, its expiry, the refresh token (Spotify may send a new one)."""
+def _grant(form, refresh=None):
+    """The token endpoint's answer: access token, its expiry, the refresh token (Spotify may send a new one)."""
     t = _http("POST", f"{ACCOUNTS}/api/token", form={**form, "client_id": client_id()})
-    old = _tokens()
-    keep = {**old, "access": t["access_token"], "expires": time.time() + int(t.get("expires_in") or 3600),
-            "refresh": t.get("refresh_token") or old.get("refresh"), "clientId": client_id()}
-    _save_tokens(keep)
-    return keep
+    return {"access": t["access_token"], "expires": time.time() + int(t.get("expires_in") or 3600),
+            "refresh": t.get("refresh_token") or refresh, "clientId": client_id()}
 
 
-def _token():
-    t = _tokens()
-    if not t.get("refresh") or t.get("clientId") != client_id():
+def _token(uid=None):
+    uid = uid or current()
+    a = _accounts().get(uid)
+    if not a:
         raise SpotifyError("not logged in to Spotify")
-    if t.get("expires", 0) - 60 < time.time():
-        t = _grant({"grant_type": "refresh_token", "refresh_token": t["refresh"]})
-    return t["access"]
+    if a.get("expires", 0) - 60 < time.time():
+        a = {**a, **_grant({"grant_type": "refresh_token", "refresh_token": a["refresh"]}, a["refresh"])}
+        _put(uid, a)
+    return a["access"]
 
 
-def get(path, **params):
+def get(path, uid=None, **params):
+    """A Web API GET, as the account uid (None: the one in use)."""
     url = path if path.startswith("http") else f"{API}/{path}"
     if params:
         url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
-    return _http("GET", url, token=_token())
+    return _http("GET", url, token=_token(uid))
 
 
 LOGIN = {"lock": threading.Lock(), "srv": None, "error": None}
@@ -175,11 +203,12 @@ def login():
                     raise SpotifyError("the login came back from another try: try again")
                 if "code" not in q:
                     raise SpotifyError(f"Spotify said {(q.get('error') or ['no'])[0]}")
-                _grant({"grant_type": "authorization_code", "code": q["code"][0], "redirect_uri": redirect_uri(),
-                        "code_verifier": verifier})
-                me = get("me")
-                _save_tokens({**_tokens(), "user": {"id": me.get("id"), "name": me.get("display_name") or me.get("id")}})
-                done["ok"], page = True, "Phrase DJ is linked to your Spotify account. You can close this tab."
+                tok = _grant({"grant_type": "authorization_code", "code": q["code"][0], "redirect_uri": redirect_uri(),
+                              "code_verifier": verifier})
+                me = _http("GET", f"{API}/me", token=tok["access"])
+                name = me.get("display_name") or me.get("id")
+                _put(me["id"], {**tok, "user": {"id": me["id"], "name": name}}, use=True)
+                done["ok"], page = True, f"Phrase DJ is linked to {name}'s Spotify account. You can close this tab."
             except SpotifyError as e:
                 done["error"], page = str(e), f"Phrase DJ couldn't log in: {e}"
             b = f"<!doctype html><meta charset=utf-8><title>Phrase DJ</title><p style='font:16px system-ui;margin:3em'>{page}</p>".encode()
@@ -221,35 +250,66 @@ def login():
     threading.Thread(target=serve, daemon=True).start()
     url = f"{ACCOUNTS}/authorize?" + urllib.parse.urlencode({
         "client_id": cid, "response_type": "code", "redirect_uri": redirect_uri(), "scope": SCOPES, "state": state,
-        "code_challenge_method": "S256", "code_challenge": challenge})
+        "code_challenge_method": "S256", "code_challenge": challenge,
+        "show_dialog": "true"})   # (Spotify's page, with "Not you?", even when the browser is logged in: to add another account)
     webbrowser.open(url)
     return {**status(), "url": url}
 
 
-def logout():
-    with LOGIN["lock"]:
-        if LOGIN["srv"]:
-            LOGIN["srv"].stop = True
-    try:
-        os.remove(TOKENS)
-    except FileNotFoundError:
-        pass
+def switch(uid):
+    if uid not in _accounts():
+        raise ValueError("that Spotify account isn't logged in here")
+    with TOKENS_LOCK:
+        d = _store()
+        d["current"] = uid
+        _save_store(d)
+    return status()
+
+
+def logout(uid=None, everyone=False):
+    """Log out the account uid (None: the one in use), or every account."""
+    if everyone:
+        with LOGIN["lock"]:
+            if LOGIN["srv"]:
+                LOGIN["srv"].stop = True
+    with TOKENS_LOCK:
+        d = _store()
+        for u in list(d["accounts"]) if everyone else [uid or current()]:
+            d["accounts"].pop(u, None)
+        if d["current"] not in d["accounts"]:
+            d["current"] = next(iter(d["accounts"]), None)
+        _save_store(d)
     return status()
 
 
 def status():
-    t = _tokens()
-    linked = bool(t.get("refresh")) and t.get("clientId") == client_id()
-    return {"clientId": client_id(), "redirectUri": redirect_uri(), "linked": linked, "user": t.get("user") if linked else None,
-            "waiting": bool(LOGIN["srv"]), "loginError": LOGIN["error"], "job": job()}
+    acc, uid = _accounts(), current()
+    return {"clientId": client_id(), "redirectUri": redirect_uri(), "linked": bool(uid), "user": acc[uid]["user"] if uid else None,
+            "accounts": [a["user"] for a in acc.values()], "waiting": bool(LOGIN["srv"]), "loginError": LOGIN["error"], "job": job()}
 
 
 # ---- playlists and their tracks
 
+def key(pid, uid=None):
+    """A playlist's key in the manifest: its id; Liked Songs, the account's."""
+    return f"{LIKED}:{uid or current()}" if pid == LIKED else pid
+
+
 def playlists():
-    """The account's playlists (its own and those it follows): [{id, name, owner, mine, count}]."""
-    me = (_tokens().get("user") or {}).get("id")
-    out, page = [], get("me/playlists", limit=50)
+    """The account's Liked Songs, then its playlists (its own and those it follows): [{id, name, owner, mine, count,
+    synced}]."""
+    uid = current()
+    if not uid:
+        raise SpotifyError("not logged in to Spotify")
+    synced = manifest()["playlists"] if config.drive_ready() else {}
+    try:
+        liked = get("me/tracks", uid, limit=1).get("total")
+    except SpotifyError as e:
+        if e.status not in (401, 403):   # (logged in before Liked Songs were asked for: shown, and opening it says so)
+            raise
+        liked = None
+    out = [{"id": LIKED, "name": "Liked Songs", "owner": None, "mine": True, "count": liked, "synced": key(LIKED, uid) in synced}]
+    page = get("me/playlists", uid, limit=50)
     while True:
         for p in page.get("items") or []:
             if not p:
@@ -257,10 +317,10 @@ def playlists():
             n = (p.get("items") or p.get("tracks") or {}).get("total")
             owner = p.get("owner") or {}
             out.append({"id": p["id"], "name": clean(p.get("name")) or "Untitled", "owner": owner.get("display_name") or owner.get("id"),
-                        "mine": owner.get("id") == me, "count": n})
+                        "mine": owner.get("id") == uid, "count": n, "synced": p["id"] in synced})
         if not page.get("next"):
             return out
-        page = get(page["next"])
+        page = get(page["next"], uid)
 
 
 def _track(t):
@@ -269,33 +329,43 @@ def _track(t):
             "album": clean((t.get("album") or {}).get("name")), "duration": round((t.get("duration_ms") or 0) / 1000) or None}
 
 
-def tracks(pid):
-    """A playlist's tracks, in its order. The Web API serves them at /items (since February 2026) or /tracks (apps from
-    before), and only for a playlist the account owns or collaborates on; others come from Spotify's public embed page,
-    which shows only the first 100."""
+def _first_page(pid, uid):
+    if pid == LIKED:
+        try:
+            return get("me/tracks", uid, limit=50)
+        except SpotifyError as e:
+            if e.status == 403:
+                raise SpotifyError("Spotify hasn't let Phrase DJ read your Liked Songs: log in again (Add account) to allow it") from None
+            raise
+    try:
+        return get(f"playlists/{pid}/items", uid, limit=100, additional_types="track")
+    except SpotifyError as e:
+        if e.status not in (400, 404, 405, 410):
+            raise
+    return get(f"playlists/{pid}/tracks", uid, limit=100, additional_types="track")
+
+
+def tracks(pid, uid=None):
+    """A playlist's tracks (or Liked Songs'), in its order, read as the account uid (None: the one in use). The Web API
+    serves a playlist's at /items (since February 2026) or /tracks (apps from before), and only for a playlist the
+    account owns or collaborates on; others come from Spotify's public embed page, which shows only the first 100."""
     if not re.fullmatch(r"[A-Za-z0-9]+", pid or ""):
         raise ValueError("no such playlist")
-    out = []
     try:
-        for route in ("items", "tracks"):
-            try:
-                page = get(f"playlists/{pid}/{route}", limit=100, additional_types="track")
-                break
-            except SpotifyError as e:
-                if route == "tracks" or getattr(e, "status", 0) not in (400, 404, 405, 410):
-                    raise
-        while True:
-            for e in page.get("items") or []:
-                t = (e or {}).get("item") or (e or {}).get("track")
-                if t and t.get("type", "track") == "track" and t.get("id") and not t.get("is_local"):
-                    out.append(_track(t))
-            if not page.get("next"):
-                return out
-            page = get(page["next"])
+        page = _first_page(pid, uid)
     except SpotifyError as e:
-        if getattr(e, "status", 0) != 403:
+        if pid == LIKED or e.status != 403:
             raise
-    return _embed_tracks(pid)
+        return _embed_tracks(pid)
+    out = []
+    while True:
+        for e in page.get("items") or []:
+            t = (e or {}).get("item") or (e or {}).get("track")
+            if t and t.get("type", "track") == "track" and t.get("id") and not t.get("is_local"):
+                out.append(_track(t))
+        if not page.get("next"):
+            return out
+        page = get(page["next"], uid)
 
 
 def _embed_tracks(pid):
@@ -426,14 +496,14 @@ def download(t, stop):
         shutil.rmtree(work, ignore_errors=True)
 
 
-# ---- the sync job: one at a time, followed by status()["job"]
+# ---- the sync job: one at a time, the rest queued, followed by status()["job"]
 
-JOB = {"lock": threading.Lock(), "state": {}, "stop": threading.Event(), "proc": None}
+JOB = {"lock": threading.Lock(), "state": {}, "queue": [], "stop": threading.Event(), "proc": None}
 
 
 def job():
     with JOB["lock"]:
-        return dict(JOB["state"])
+        return {**JOB["state"], "queued": [q["name"] for q in JOB["queue"]]}
 
 
 def _set(**kw):
@@ -441,23 +511,42 @@ def _set(**kw):
         JOB["state"].update(kw)
 
 
+def _begin(item):
+    """(JOB's lock held) the state of a sync starting."""
+    JOB["stop"].clear()
+    JOB["state"] = {"running": True, "playlist": item["name"], "id": item["pid"], "phase": "Reading the playlist", "done": 0,
+                    "total": 0, "current": None, "failed": [], "error": None, "result": None}
+
+
 def start(pid, name, ids, add, make_playlist):
-    """Sync a playlist in the background: its tracks not yet here (ids: only these) are downloaded and added
-    (add(path) -> the song's uuid), then the playlist is made or brought up to date with every track of it that's here
-    (make_playlist(sidebar id or None, name, uuids) -> its sidebar id)."""
+    """Sync a playlist (or Liked Songs) of the account in use, in the background, after any sync already running: its
+    tracks not yet here (ids: only these) are downloaded and added (add(path) -> the song's uuid), then the playlist is
+    made or brought up to date with every track of it that's here (make_playlist(sidebar id or None, name, uuids) ->
+    its sidebar id)."""
     if not config.drive_ready():
         raise ValueError(f"{config.drive_label()} isn't connected: songs from Spotify are saved there")
+    uid = current()
+    if not uid:
+        raise SpotifyError("not logged in to Spotify")
+    if pid == LIKED:   # (each account's own)
+        name = f"Liked Songs ({_accounts()[uid]['user']['name']})"
+    item = {"pid": pid, "uid": uid, "name": name, "ids": set(ids) if ids else None, "add": add, "make": make_playlist}
+    same = lambda q: (q["pid"], q["uid"], q["ids"]) == (pid, uid, item["ids"])
     with JOB["lock"]:
-        if JOB["state"].get("running"):
-            raise ValueError("a Spotify sync is already running")
-        JOB["stop"].clear()
-        JOB["state"] = {"running": True, "playlist": name, "id": pid, "phase": "Reading the playlist", "done": 0, "total": 0,
-                        "current": None, "failed": [], "error": None, "result": None}
-    threading.Thread(target=_run, args=(pid, name, set(ids) if ids else None, add, make_playlist), daemon=True).start()
+        go = not JOB["state"].get("running")
+        if go:
+            _begin(item)
+        elif not any(same(q) for q in JOB["queue"]):
+            JOB["queue"].append(item)
+    if go:
+        threading.Thread(target=_worker, args=(item,), daemon=True).start()
     return job()
 
 
 def stop():
+    """Stop the sync running, and drop those queued."""
+    with JOB["lock"]:
+        JOB["queue"].clear()
     JOB["stop"].set()
     p = JOB["proc"]
     if p is not None and p.poll() is None:
@@ -465,14 +554,27 @@ def stop():
     return job()
 
 
+def _worker(item):
+    while item:
+        end = _run(item)
+        with JOB["lock"]:
+            item = JOB["queue"].pop(0) if JOB["queue"] else None
+            if item:
+                _begin(item)
+            else:
+                JOB["state"].update(end, running=False, current=None)
+
+
 def _record(man):
     os.makedirs(FOLDER, exist_ok=True)
     datafile.write(MANIFEST, man, indent=1)
 
 
-def _run(pid, name, ids, add, make_playlist):
+def _run(item):
+    """One sync; how it ended (phase, result or error)."""
+    pid, ids = item["pid"], item["ids"]
     try:
-        ts = tracks(pid)
+        ts = tracks(pid, item["uid"])
         os.makedirs(FOLDER, exist_ok=True)
         man = manifest()
         pick = [t for t in ts if ids is None or t["id"] in ids]
@@ -485,7 +587,7 @@ def _run(pid, name, ids, add, make_playlist):
             _set(current=f"{t['artist']} - {t['title']}")
             try:
                 f, vid = download(t, JOB["stop"])
-                man["tracks"][t["id"]] = {"file": f, "uuid": add(os.path.join(FOLDER, f)), "youtube": vid, "title": t["title"], "artist": t["artist"]}
+                man["tracks"][t["id"]] = {"file": f, "uuid": item["add"](os.path.join(FOLDER, f)), "youtube": vid, "title": t["title"], "artist": t["artist"]}
                 _record(man)
                 got += 1
             except (ValueError, OSError, subprocess.SubprocessError) as e:
@@ -495,11 +597,11 @@ def _run(pid, name, ids, add, make_playlist):
             _set(done=k + 1)
         _set(phase="Making the playlist", current=None)
         uuids = [e["uuid"] for e in (_have(man, t["id"]) for t in ts) if e and e.get("uuid")]
-        if uuids or man["playlists"].get(pid):   # (nothing here yet: no empty playlist)
-            man["playlists"][pid] = make_playlist(man["playlists"].get(pid), name, uuids)
+        k = key(pid, item["uid"])
+        if uuids or man["playlists"].get(k):   # (nothing here yet: no empty playlist)
+            man["playlists"][k] = item["make"](man["playlists"].get(k), item["name"], uuids)
             _record(man)
-        stopped = JOB["stop"].is_set()
-        _set(running=False, phase="Stopped" if stopped else "Done",
-             result={"downloaded": got, "already": len(pick) - len(todo), "failed": len(failed), "inPlaylist": len(uuids), "tracks": len(ts)})
+        return {"phase": "Stopped" if JOB["stop"].is_set() else "Done",
+                "result": {"downloaded": got, "already": len(pick) - len(todo), "failed": len(failed), "inPlaylist": len(uuids), "tracks": len(ts)}}
     except Exception as e:  # noqa: BLE001 - shown in Settings
-        _set(running=False, phase="Stopped", current=None, error=str(e))
+        return {"phase": "Stopped", "error": str(e)}

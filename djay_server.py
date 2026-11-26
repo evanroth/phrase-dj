@@ -3318,7 +3318,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps(songs_add(list(body.get("paths") or [])) if path.endswith("add") else songs_remove(list(body.get("uuids") or []))))
             except (ValueError, OSError, subprocess.SubprocessError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        if path.startswith("/api/spotify/"):   # login, logout, client {clientId, redirectUri?}, sync {id, name, tracks?}, stop
+        if path.startswith("/api/spotify/"):   # login, logout {user?}, switch {user}, client {clientId, redirectUri?}, sync {id, name, tracks?}, stop
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 body = json.loads(self.rfile.read(n) or b"{}")
@@ -3329,7 +3329,9 @@ class Handler(BaseHTTPRequestHandler):
                                              [str(i) for i in ids] if isinstance(ids, list) else None, spotify_add, spotify_playlist)
                 elif act == "client":
                     out = spotify_sync.set_client(body.get("clientId"), body.get("redirectUri"))
-                elif act in ("login", "logout", "stop"):
+                elif act in ("logout", "switch"):
+                    out = getattr(spotify_sync, act)(str(body.get("user") or "") or None)
+                elif act in ("login", "stop"):
                     out = getattr(spotify_sync, act)()
                 else:
                     return self.send(404, json.dumps({"error": "not found"}))
