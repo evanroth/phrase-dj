@@ -18,6 +18,36 @@ const api = h.api || ((u, body) => fetch(u, { ...(body ? { method: "POST", heade
 const LIB = { playlists: [], pl: "", items: null, filter: "", sort: { by: "title", dir: 1 } };
 try { const sv = JSON.parse(localStorage.getItem("djay.ddLib") || "null"); if (sv) { LIB.pl = sv.pl || ""; if (sv.sort) LIB.sort = sv.sort; } } catch (_) {}
 const saveLib = () => { try { localStorage.setItem("djay.ddLib", JSON.stringify({ pl: LIB.pl, sort: LIB.sort })); } catch (_) {} };
+// ---- the sources, as tabs at the top of the sidebar: Library (djay's and Phrase DJ's: everything below) and the
+// streaming services (Spotify; Tidal or SoundCloud would be one more entry). A source other than Library draws the
+// sidebar, the header and the list itself: side() #side, list(quiet) reads what it shows, render() #lname, its tools
+// and #lt, show() when its tab is picked. renderSide, loadList and renderLib go to it while its tab is up
+const SOURCES = [{ id: "library", name: "Library" }, { id: "spotify", name: "Spotify", side: spSide, list: spList, render: spRender, show: spShow }];
+const SRC = { tab: "library", on: null, q: {} };   // (on: the source shown, null for Library; q: each tab's search)
+try { const t = localStorage.getItem("djay.libSource"); if (SOURCES.some(s => s.id === t)) { SRC.tab = t; SRC.on = SOURCES.find(s => s.id === t && s.side) || null; } } catch (_) {}
+const tabsHtml = () => `<div class="stabs" role="tablist" aria-label="Sources">${SOURCES.map(s => `<button type="button" role="tab" class="stab" data-src="${s.id}" aria-selected="${s.id === SRC.tab}" tabindex="${s.id === SRC.tab ? 0 : -1}">${esc(s.name)}</button>`).join("")}</div>`;
+function wireTabs() {
+  const tabs = [...$("side").querySelectorAll(".stab")];
+  tabs.forEach((b, i) => {
+    b.onclick = () => pickSource(b.dataset.src);
+    b.onkeydown = e => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault(); e.stopPropagation();
+      const to = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length].dataset.src;
+      pickSource(to); const nb = $("side").querySelector(`.stab[data-src="${to}"]`); if (nb) nb.focus();
+    };
+  });
+}
+function pickSource(id) {
+  if (id === SRC.tab || !SOURCES.some(s => s.id === id)) return;
+  SRC.q[SRC.tab] = LIB.filter; LIB.filter = SRC.q[id] || ""; $("q").value = LIB.filter;   // (each tab its own search)
+  SRC.tab = id; SRC.on = SOURCES.find(s => s.id === id && s.side) || null;
+  try { localStorage.setItem("djay.libSource", id); } catch (_) {}
+  if (SRC.on) { SRC.on.show(); return; }
+  // back to the library, as it was (its list drawn at once, then read again)
+  if (!SIDE.by.size) { loadPlaylists(); return; }
+  renderSide(); if (LIB.items) renderLib(); loadList(!!LIB.items);
+}
 const camRank = i => { const c = keyOf(i); return c ? parseInt(c.camelot, 10) * 2 + (c.camelot.endsWith("B") ? 1 : 0) : null; };
 const CHECK = "00000000-0000-0000-0000-000000000004";   // (Grids to check: in its own order, least reliable first, until you sort it)
 const ART_NONE = new Set();   // songs whose album art came back 404 (renderLib rebuilds the rows often: not asked again)
@@ -59,10 +89,12 @@ function sideRow(n) {
     title="${esc(n.name)}: ${n.count} song${n.count === 1 ? "" : "s"}, ${n.stems} with stems${n.own || n.fixed ? "" : " (djay's: read only)"}"><span class="chev${folder ? "" : " none"}">${SVG.chev}</span>${icon}${nm}<span class="cnt">${n.count}</span></div>`;
 }
 function renderSide() {
+  if (SRC.on) return SRC.on.side();
   const rows = [], add = ns => ns.forEach(n => { rows.push(sideRow(n)); if (n.children && SIDE.open.has(n.id)) add(n.children); });
   add(SIDE.tree);
-  $("side").innerHTML = `<div role="tree" aria-label="Playlists">${SIDE.top.map(sideRow).join("")}<div class="gap"></div>
+  $("side").innerHTML = `${tabsHtml()}<div role="tree" aria-label="Playlists">${SIDE.top.map(sideRow).join("")}<div class="gap"></div>
     <div class="sh"><span>Playlists</span><span class="sbtns"><button type="button" id="srefresh" aria-label="Refresh library" title="Refresh library: read djay's playlists and songs again">&#8635;</button><button type="button" id="sadd" aria-haspopup="menu" aria-label="New playlist or folder" title="New playlist or folder">+</button></span></div>${rows.join("")}</div>`;
+  wireTabs();
   const nm = SIDE.by.get(LIB.pl);
   $("lname").innerHTML = nm ? `${esc(nm.name)}<span class="c">${nm.count} song${nm.count === 1 ? "" : "s"}</span>` : "";
   $("srefresh").onclick = e => { const b = e.currentTarget; b.disabled = true; HIDE.hist = null;
@@ -510,6 +542,7 @@ const showsChange = id => { if (LIB.pl === id) return true; const h = hideIds();
 if (window.LibMarks) LibMarks.fileOf = u => ((LIB.items || []).find(i => i.uuid === u) || {}).file || null;
 if (window.LibMarks) LibMarks.onPlaylists(id => loadPlaylists().then(() => { if (showsChange(id)) loadList(true); }));
 function loadList(quiet) {
+  if (SRC.on) return SRC.on.list(quiet);
   const id = LIB.pl; if (!id) return;
   LIB.loaded = id;
   if (!quiet) { LIB.items = null; renderLib(); }
@@ -615,6 +648,7 @@ function exportM3U(body, name) {
 let qTimer = 0;   // (the list drawn once typing pauses, not at every key: ~140 ms each with the whole library showing)
 $("q").oninput = () => { LIB.filter = $("q").value; clearTimeout(qTimer); qTimer = setTimeout(renderLib, 150); };
 function renderLib() {
+  if (SRC.on) return SRC.on.render();
   // a title / artist being typed in its row: not now (the redraw replaced the row under the typing, losing the edit or
   // saving it half typed). Finishing the edit draws the list, with whatever changed meanwhile
   if ($("lt").querySelector("tr.editing")) return;
@@ -679,6 +713,258 @@ function renderLib() {
   if (LM) LM.mark();
   h.rendered();
 }
+// ---- Spotify (spotify_sync.py; set up in Settings ▸ Library ▸ Spotify): the account's Liked Songs and playlists in
+// the sidebar, one's tracks in the list. Songs already here load as in the library; the others are got from YouTube
+// (Get: one; Sync playlist: every one, and its Phrase DJ playlist, in the sidebar's Spotify folder, made or updated)
+const SP = { st: null, err: null, busy: false, t: 0, lists: null, listsErr: null, pl: "", name: "", mine: false, f: "", tracks: null, tid: null, sig: "", tErr: null, asked: new Set() };
+try { const sv = JSON.parse(localStorage.getItem("djay.spotify") || "null"); if (sv) { SP.pl = sv.pl || ""; SP.name = sv.name || ""; SP.mine = !!sv.mine; } } catch (_) {}
+const spSave = () => { try { localStorage.setItem("djay.spotify", JSON.stringify({ pl: SP.pl, name: SP.name, mine: SP.mine })); } catch (_) {} };
+const spOn = () => !!SRC.on && SRC.on.id === "spotify";
+const spJob = () => (SP.st && SP.st.job) || {};
+const spPicked = () => SP.pl ? (SP.lists || []).find(p => p.id === SP.pl) || { id: SP.pl, name: SP.name || "Playlist" } : null;
+const mss = s => { s = Math.round(s || 0); return s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : ""; };
+const HEART = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 4.6a3 3 0 0 1 6 1.6C14 10 8 13.5 8 13.5z" stroke-linejoin="round"/></svg>';
+// the login and the sync: read now, then again while something's happening (a login in the browser: every 1.5 s; a
+// sync: every 2 s; not logged in with the tab up: every 4 s, for a set up or login done in Settings)
+function spState() {
+  if (SP.busy) return Promise.resolve(); SP.busy = true;
+  return api("/api/spotify").then(j => { SP.err = null; spSet(j); })
+    .catch(e => { SP.err = e.message; if (spOn() && !SP.st) { spSide(); spRender(); } })
+    .finally(() => { SP.busy = false; spTick(); });
+}
+function spTick() {
+  clearTimeout(SP.t); SP.t = 0;
+  const s = SP.st, j = spJob();
+  const ms = s && s.waiting ? 1500 : j.running || (j.queued || []).length ? 2000 : spOn() && !(s && s.linked) ? 4000 : 0;
+  if (ms) SP.t = setTimeout(spState, ms);
+}
+const spJobSet = j => { spSet({ ...(SP.st || {}), job: j }); spTick(); };
+// what changed since the last read: the account (the sidebar, its playlists), the sync (its tools; a song got, or the
+// sync over: the list read again, and the Library tab's playlists, for the new songs)
+function spSet(b) {
+  const a = SP.st; SP.st = b;
+  const who = s => s ? JSON.stringify([s.clientId, s.linked, s.user && s.user.id, s.accounts, s.waiting, s.loginError]) : "";
+  if (who(a) !== who(b)) {
+    if (((a && a.user) || {}).id !== (b.user || {}).id) { SP.lists = null; SP.tracks = null; SP.tid = null; }   // (another account: its own playlists)
+    if (spOn()) { spSide(); if (b.linked && !SP.lists) spLists(); spList(true); }
+  }
+  const ja = (a && a.job) || {}, jb = b.job || {};
+  const ended = !!ja.running && !jb.running, moved = jb.done !== ja.done || jb.currentId !== ja.currentId || jb.id !== ja.id;
+  if (!jb.running && !(jb.queued || []).length) SP.asked.clear();
+  if (ended) { if (SP.lists) spLists(); loadPlaylists(); }
+  if (spOn() && (ended || (jb.running && moved))) spList(true);
+  if (spOn() && JSON.stringify(ja) !== JSON.stringify(jb)) { spBarUpdate(); spMarks(); }
+}
+function spLists(fresh) {
+  return api(`/api/spotify/playlists${fresh ? "?fresh=1" : ""}`).then(j => {
+    SP.lists = j.playlists || []; SP.listsErr = null;
+    const p = SP.lists.find(x => x.id === SP.pl); if (p && p.name !== SP.name) { SP.name = p.name; spSave(); }
+    if (spOn()) { spRowsUpdate(); spHead(); }
+  }).catch(e => { SP.listsErr = e.message; if (spOn()) spRowsUpdate(); });
+}
+// the picked playlist's tracks (quiet: drawn again only if they changed; the server keeps them, so it's cheap)
+function spList(quiet, fresh) {
+  const id = SP.pl;
+  if (!SP.st || !SP.st.linked || !id) { if (spOn()) spRender(); return Promise.resolve(); }
+  if (!quiet || SP.tid !== id) { SP.tid = id; SP.tracks = null; SP.tErr = null; spRender(); }
+  return api(`/api/spotify/tracks?id=${encodeURIComponent(id)}${fresh ? "&fresh=1" : ""}`).then(j => {
+    if (SP.pl !== id) return;
+    const ts = j.tracks || [], sig = JSON.stringify(ts);
+    if (SP.tracks && sig === SP.sig) return;
+    SP.sig = sig; SP.tracks = ts; SP.tErr = null;
+    if (spOn()) spRender();
+  }).catch(e => { if (SP.pl !== id) return; SP.tErr = e.message; if (!SP.tracks && spOn()) spRender(); });
+}
+function spShow() {
+  spSide(); spRender(); spState();
+  if (SP.st && SP.st.linked) { if (!SP.lists) spLists(); spList(true); }
+}
+function spPick(id) {
+  if (SP.pl === id) return;
+  const p = (SP.lists || []).find(x => x.id === id); SP.pl = id; SP.name = p ? p.name : ""; spSave();
+  $("side").querySelectorAll(".sprow").forEach(r => { const on = r.dataset.sp === id; r.setAttribute("aria-selected", on); r.tabIndex = on ? 0 : -1; });
+  spList();
+}
+function spLogin() {
+  api("/api/spotify/login", {}).catch(e => toast(`Couldn't start the login: ${e.message}`)).finally(spState);
+}
+function spSync(body) {
+  return api("/api/spotify/sync", body).then(spJobSet).catch(e => {
+    (body.tracks || []).forEach(i => SP.asked.delete(i)); spMarks();
+    toast(`Couldn't get ${body.tracks ? "it" : "the playlist"}: ${e.message}`);
+  });
+}
+// songs got one at a time (Get, or the failures again): into the playlist they're from
+function spGet(ids, p = spPicked()) {
+  const j = spJob();
+  ids = ids.filter(i => !SP.asked.has(i) && !(j.running && j.currentId === i));
+  if (!p || !ids.length) return;
+  ids.forEach(i => SP.asked.add(i)); spMarks();
+  spSync({ id: p.id, name: p.name, tracks: ids });
+}
+// ---- its sidebar: set up (Settings), log in, or the account and its playlists (Liked Songs first)
+function spRows() {
+  if (!SP.lists) return `<p class="sp-note">${SP.listsErr ? `<span class="sp-err">Couldn't read your playlists: ${esc(SP.listsErr)}</span>` : "Loading your playlists…"}</p>`;
+  const f = SP.f.trim().toLowerCase(), ok = p => (!SP.mine || p.mine) && (!f || `${p.name} ${p.owner || ""}`.toLowerCase().includes(f));
+  const row = p => `<div class="sprow" role="option" tabindex="${p.id === SP.pl ? 0 : -1}" data-sp="${esc(p.id)}" aria-selected="${p.id === SP.pl}"
+    title="${esc(`${p.name}${p.owner && !p.mine ? ` (${p.owner}'s)` : ""}: ${p.count} track${p.count === 1 ? "" : "s"}${p.synced ? " · synced: a playlist in the Library's Spotify folder" : ""}`)}">${p.id === "liked" ? HEART : SVG.pl}<span class="nm">${esc(p.name)}</span>${p.synced ? '<span class="sp-syn" aria-label="synced">✓</span>' : ""}<span class="cnt">${p.count}</span></div>`;
+  const liked = SP.lists.filter(p => p.id === "liked" && ok(p)), rest = SP.lists.filter(p => p.id !== "liked" && ok(p));
+  return liked.map(row).join("") + '<div class="gap"></div><div class="sh"><span>Playlists</span></div>'
+    + (rest.length ? rest.map(row).join("") : `<p class="sp-note">${f || SP.mine ? "None match" : "No playlists"}</p>`);
+}
+function spRowsUpdate() {
+  const box = $("side").querySelector(".sp-list"); if (!box) return;
+  box.innerHTML = spRows();
+  if (!box.querySelector('.sprow[tabindex="0"]')) { const r = box.querySelector(".sprow"); if (r) r.tabIndex = 0; }
+}
+function spSide() {
+  if (!spOn()) return;
+  const side = $("side"), s = SP.st, act = document.activeElement;
+  const keep = act && side.contains(act) && act.classList.contains("sp-f") ? [act.selectionStart, act.selectionEnd] : null, top = side.scrollTop;   // (typing in the filter: kept)
+  let body;
+  if (!s) { body = `<p class="sp-note">${SP.err ? `<span class="sp-err">Couldn't reach Spotify here: ${esc(SP.err)}</span>` : "Loading…"}</p>`; if (!SP.busy) spState(); }
+  else if (!s.clientId) body = '<p class="sp-note">Spotify needs setting up first: your own Spotify app\'s Client ID, in Settings ▸ Library ▸ Spotify.</p><button type="button" class="sp-go sp-setup">Set Up in Settings…</button>';
+  else if (!s.linked) body = `<p class="sp-note">Log in to see your Liked Songs and playlists, and get their songs into your library.</p>
+    <button type="button" class="sp-go sp-login"${s.waiting ? " disabled" : ""}>Log in to Spotify…</button>${s.waiting ? '<p class="sp-note">Waiting for you to log in, in your browser…</p>' : ""}${s.loginError ? `<p class="sp-note sp-err">${esc(s.loginError)}</p>` : ""}`;
+  else {
+    const accts = s.accounts || [], me = s.user || {};
+    body = `<div class="sp-acct">${accts.length > 1 ? `<select aria-label="Spotify account">${accts.map(a => `<option value="${esc(a.id)}"${a.id === me.id ? " selected" : ""}>${esc(a.name || a.id)}</option>`).join("")}</select>`
+      : `<span class="who" title="Logged in to Spotify as ${esc(me.name || me.id || "")}">${esc(me.name || me.id || "")}</span>`}<button type="button" class="sp-more" aria-haspopup="menu" aria-label="Spotify account: add one, or log out" title="Add an account, or log out">⋯</button></div>
+      ${s.waiting ? '<p class="sp-note">Log in with the other account in your browser…</p>' : ""}${s.loginError ? `<p class="sp-note sp-err">${esc(s.loginError)}</p>` : ""}
+      <div class="sp-tools"><input type="search" class="sp-f" placeholder="Filter playlists" aria-label="Filter playlists" value="${esc(SP.f)}"><button type="button" class="sp-refresh" aria-label="Refresh playlists" title="Read your playlists from Spotify again">&#8635;</button></div>
+      <label class="sp-mine"><input type="checkbox"${SP.mine ? " checked" : ""}> Only mine</label>
+      <div class="sp-list" role="listbox" aria-label="Spotify playlists"></div>`;
+  }
+  side.innerHTML = tabsHtml() + body;
+  wireTabs(); spRowsUpdate(); side.scrollTop = top;
+  const q = c => side.querySelector(c);
+  if (q(".sp-setup")) q(".sp-setup").onclick = () => { if (window.__openSettings) window.__openSettings("#row=Spotify"); else location.href = "/settings#row=Spotify"; };
+  if (q(".sp-login")) q(".sp-login").onclick = spLogin;
+  const sel = q(".sp-acct select");
+  if (sel) sel.onchange = () => api("/api/spotify/switch", { user: sel.value }).then(spSet).catch(e => { toast(`Couldn't switch: ${e.message}`); spSide(); }).finally(spTick);
+  if (q(".sp-more")) q(".sp-more").onclick = e => {
+    const r = e.currentTarget.getBoundingClientRect(), me = s.user || {};
+    sideMenu(r.left, r.bottom + 4, [["Add Account…", spLogin], "-", [`Log Out of “${me.name || me.id}”…`, () => {
+      if (confirm(`Log out of the Spotify account “${me.name || me.id}”? Songs already got stay in your library.`))
+        api("/api/spotify/logout", { user: me.id }).then(spSet).catch(err => toast(`Couldn't log out: ${err.message}`)).finally(spTick);
+    }]]);
+  };
+  const fi = q(".sp-f");
+  if (fi) {
+    fi.oninput = () => { SP.f = fi.value; spRowsUpdate(); };
+    fi.onkeydown = e => { e.stopPropagation(); if (e.key === "ArrowDown") { const r = side.querySelector(".sprow"); if (r) { e.preventDefault(); r.focus(); } } };
+    if (keep) { fi.focus(); fi.setSelectionRange(keep[0], keep[1]); }
+  }
+  const mi = q(".sp-mine input"); if (mi) mi.onchange = () => { SP.mine = mi.checked; spSave(); spRowsUpdate(); };
+  if (q(".sp-refresh")) q(".sp-refresh").onclick = e => {
+    const b = e.currentTarget; b.disabled = true;
+    Promise.all([spLists(true), SP.pl ? spList(true, true) : null]).finally(() => { b.disabled = false; });
+  };
+  const list = q(".sp-list");
+  if (list) {
+    list.onclick = e => { const r = e.target.closest(".sprow"); if (r) spPick(r.dataset.sp); };
+    list.onkeydown = e => {
+      const r = e.target.closest(".sprow"); if (!r) return;
+      const rows = [...list.querySelectorAll(".sprow")], i = rows.indexOf(r);
+      const go = j => { const x = rows[Math.max(0, Math.min(rows.length - 1, j))]; if (x) { rows.forEach(y => y.tabIndex = -1); x.tabIndex = 0; x.focus(); } };
+      if (e.key === "ArrowDown") go(i + 1); else if (e.key === "ArrowUp") go(i - 1); else if (e.key === "Enter" || e.key === " ") spPick(r.dataset.sp); else return;
+      e.preventDefault(); e.stopPropagation();
+    };
+  }
+  spHead();
+}
+// ---- its list: the header, the tools (Sync playlist, the sync running, Stop, what failed), the tracks
+function spHead() {
+  if (!spOn()) return;
+  const p = spPicked(), ts = SP.tid === SP.pl ? SP.tracks : null, here = ts ? ts.filter(t => t.uuid).length : 0;
+  $("lname").innerHTML = p && SP.st && SP.st.linked ? `${esc(p.name)}${ts ? `<span class="c">${ts.length} track${ts.length === 1 ? "" : "s"}, ${here} here</span>` : ""}` : "Spotify";
+}
+function spBarHtml() {
+  const s = SP.st, j = spJob(), p = spPicked(), out = [];
+  if (s && s.linked && p) out.push(`<button type="button" class="sp-sync" title="Get every song of “${esc(p.name)}” that isn't here (from YouTube) into your library, and make or update its playlist in the Library's Spotify folder">Sync playlist</button>`);
+  if (j.running) {
+    const n = j.total ? ` ${Math.min(j.done + 1, j.total)} of ${j.total}` : "", q = (j.queued || []).length;
+    const t = `${j.playlist || "Spotify"}: ${j.phase || "syncing"}${n}${j.current ? `: ${j.current}` : ""}…${q ? ` (then ${q} queued)` : ""}`;
+    out.push(`<span class="sp-job" title="${esc(t)}">${esc(t)}</span><button type="button" class="sp-stop" title="Stop this sync, and drop those queued">Stop</button>`);
+  } else if (j.error) out.push(`<span class="sp-job sp-err" title="${esc(j.error)}">${esc(`${j.playlist ? `${j.playlist}: ` : ""}${j.error}`)}</span>`);
+  else if (j.result) { const r = j.result; out.push(`<span class="sp-job">${esc(`Last sync, ${j.playlist || "Spotify"}: ${r.downloaded} got, ${r.already} already here${r.failed ? `, ${r.failed} failed` : ""}`)}</span>`); }
+  const fl = j.failed || [];
+  if (fl.length) out.push(`<button type="button" class="sp-failed" aria-haspopup="menu" title="The songs that couldn't be got, and why">${fl.length} failed…</button>`);
+  return `<div class="sp-bar" role="group" aria-label="Spotify sync">${out.join("")}</div>`;
+}
+function spBarUpdate() {
+  const slot = $("lbar"), b = (slot || $("lt")).querySelector(".sp-bar");
+  if (b) b.outerHTML = spBarHtml(); else if (slot) slot.innerHTML = spBarHtml(); else return;
+  spWireBar();
+}
+function spWireBar() {
+  const b = ($("lbar") || $("lt")).querySelector(".sp-bar"); if (!b) return;
+  const q = c => b.querySelector(c);
+  if (q(".sp-sync")) q(".sp-sync").onclick = () => {
+    const p = spPicked(), ts = SP.tid === SP.pl ? SP.tracks : null, n = ts ? ts.filter(t => !t.uuid).length : null;
+    if (!p) return;
+    if (n != null && n > 20 && !confirm(`Get the ${n} songs of “${p.name}” that aren't here? They come from YouTube one at a time, so it takes a while.`)) return;
+    spSync({ id: p.id, name: p.name });
+  };
+  if (q(".sp-stop")) q(".sp-stop").onclick = () => api("/api/spotify/stop", {}).then(spJobSet).catch(e => toast(`Couldn't stop: ${e.message}`));
+  if (q(".sp-failed")) q(".sp-failed").onclick = e => {
+    const r = e.currentTarget.getBoundingClientRect(), j = spJob(), fl = j.failed || [], cut = s => s.length > 90 ? `${s.slice(0, 89)}…` : s;
+    sideMenu(r.left, r.bottom + 4, [...fl.slice(0, 25).map(f => [cut(`${f.artist ? `${f.artist} - ` : ""}${f.title}: ${f.why}`), null]),
+      ...(fl.length > 25 ? [[`and ${fl.length - 25} more`, null]] : []), "-", ["Try Them Again", j.id ? () => spGet(fl.map(f => f.id), { id: j.id, name: j.playlist }) : null]]);
+  };
+}
+// a track's first cell: ✓ here, Getting… (the one the sync is on), Queued (asked for), else Get
+function spSt(t) {
+  const j = spJob();
+  if (t.uuid) return '<span class="sp-ok" title="In your library">✓</span>';
+  if (j.running && j.currentId === t.id) return '<span class="tag">Getting…</span>';
+  if (SP.asked.has(t.id)) return '<span class="tag">Queued</span>';
+  const f = (j.failed || []).find(x => x.id === t.id);
+  return `<button type="button" class="sp-get${f ? " sp-bad" : ""}" title="${esc(f ? `Couldn't get it last time (${f.why}): try again` : "Get this song (from YouTube) into your library")}">Get</button>`;
+}
+function spMarks() {   // (the sync moved on: only the first cells of the songs not here, not the whole list)
+  const by = new Map((SP.tracks || []).map(t => [t.id, t]));
+  $("lt").querySelectorAll("tr.sp-off").forEach(tr => { const t = by.get(tr.dataset.sp), td = tr.firstElementChild, v = t && spSt(t); if (v && td.dataset.v !== v) { td.innerHTML = v; td.dataset.v = v; } });
+}
+function spRender() {
+  if (!spOn()) return;   // (Library's tab is up: its list stays)
+  const lt = $("lt"), s = SP.st, slot = $("lbar"), p = spPicked(), ts = SP.tid === SP.pl ? SP.tracks : null;
+  spHead();
+  const bar = spBarHtml();
+  if (slot) slot.innerHTML = bar;
+  let body;
+  if (!s) body = `<p class="empty">${SP.err ? `Couldn't reach Spotify here: ${esc(SP.err)}` : "Loading…"}</p>`;
+  else if (!s.clientId) body = '<p class="empty">Spotify isn\'t set up yet: see the sidebar</p>';
+  else if (!s.linked) body = '<p class="empty">Log in to Spotify (in the sidebar) to see your playlists here</p>';
+  else if (!p) body = '<p class="empty">Pick Liked Songs or a playlist in the sidebar</p>';
+  else if (!ts) body = `<p class="empty">${SP.tErr ? `Couldn't read the playlist: ${esc(SP.tErr)}` : "Loading…"}</p>`;
+  else {
+    const f = LIB.filter.trim().toLowerCase(), last = h.lastHead ? "<td></td>" : "", th = l => `<th><span class="th">${l}</span></th>`;
+    const shown = ts.map((t, i) => [t, i]).filter(([t]) => !f || `${t.title} ${t.artist} ${t.album}`.toLowerCase().includes(f));
+    const cells = (t, i) => `<td class="n num">${i + 1}</td><td title="${esc(t.title)}">${esc(t.title || "–")}</td><td title="${esc(t.artist)}">${esc(t.artist || "")}</td><td title="${esc(t.album)}">${esc(t.album || "")}</td><td class="n num">${mss(t.duration)}</td>`;
+    body = `<table class="sp-t"><thead><tr><th><span class="th vh">Here</span></th>${["#", "Title", "Artist", "Album", "Time"].map(th).join("")}${h.lastHead}</tr></thead><tbody>${
+      shown.length ? shown.map(([t, i]) => t.uuid
+        ? `<tr class="row sp-have${h.isCurrent(t.uuid) ? " cur" : ""}" draggable="true" data-u="${esc(t.uuid)}" data-sp="${esc(t.id)}"><td class="sp-st">${spSt(t)}</td>${cells(t, i)}${h.lastCell(t)}</tr>`
+        : `<tr class="sp-off" data-sp="${esc(t.id)}" title="Not in your library: Get it, or double-click"><td class="sp-st">${spSt(t)}</td>${cells(t, i)}${last}</tr>`).join("")
+      : `<tr><td colspan="9" class="empty">${f ? "No match" : "This playlist is empty"}</td></tr>`}</tbody></table>`;
+  }
+  lt.innerHTML = (slot ? "" : bar) + body;
+  spWireBar();
+  // the songs here: as in the library (the page's double-click, Load buttons, click to open; dragged onto a deck)
+  lt.querySelectorAll("tr.row").forEach(tr => {
+    tr.ondragstart = e => { e.dataTransfer.setData(SONGS, tr.dataset.u); e.dataTransfer.effectAllowed = "copy"; SONG_DRAG = { us: [tr.dataset.u] }; };
+    tr.ondragend = songDragEnd;
+    h.wireRow(tr);
+  });
+  const tb = lt.querySelector("tbody");
+  if (tb) {
+    tb.onclick = e => { const b = e.target.closest(".sp-get"); if (b) spGet([b.closest("tr").dataset.sp]); };
+    tb.ondblclick = e => { const tr = e.target.closest("tr.sp-off"); if (tr && !e.target.closest("button")) spGet([tr.dataset.sp]); };
+  }
+  if (window.LibMarks) LibMarks.mark();
+  h.rendered();
+}
+spState();   // (a sync left running: followed, so the Library tab gets its songs when it ends)
 return { LIB, SIDE, HIDE, DRAG, saveHide, loadList, loadPlaylists, renderLib, renderSide, sideChange, saveLib, pickSide, toggleOpen, deleteItem, hasSongs, dragSongs,
-         clearSongDrag: () => { SONG_DRAG = null; }, songDrag: () => SONG_DRAG };
+         clearSongDrag: () => { SONG_DRAG = null; }, songDrag: () => SONG_DRAG, source: () => SRC.tab, pickSource };
 } };

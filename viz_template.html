@@ -3138,6 +3138,12 @@ const { LIB, SIDE, loadList, renderLib, loadPlaylists: loadSide, pickSide } = PA
 // the current list, for the buttons and the note above it
 function libShown() {
   if (!LOWER.libOk) { LOWER.libOk = true; syncLower(); }
+  const src = (document.querySelector('#side .stab[aria-selected="true"]') || {}).dataset;
+  if (src && src.src !== "library") {   // (another source, like Spotify: its own tools; the stems buttons are the library's)
+    for (const id of ["lib-sep", "lib-all"]) $(id).hidden = true;
+    $("lib-plnote").textContent = ""; $("lib-note").textContent = "Click a song that's here (✓) to open it";
+    return;
+  }
   const items = LIB.items || [], side = SIDE.by.get(LIB.pl), PL = !!side && !side.fixed;
   const done = items.filter(it => it.stem === "done").length, busy = items.filter(it => it.stem === "queued" || it.stem === "running").length;
   const missing = PL ? items.filter(it => !it.stem || it.stem === "error").length : 0;
