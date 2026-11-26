@@ -1,5 +1,36 @@
 import AVFoundation
 import AudioToolbox
+import Synchronization
+
+/// An output's heartbeat. The audio thread counts its render calls (beat); the main thread checks about once a second
+/// (check) that they go on. When they stop while the engine says it runs, the output has stalled on a device that's gone
+/// or stuck without macOS saying so (a display's speakers when the display sleeps or unplugs): the decks stay "playing"
+/// and nothing moves. check restarts it, on the device it wants if that's connected, else the system default; at most
+/// once every few seconds, so a device that won't play isn't hammered.
+public final class OutputHeartbeat: @unchecked Sendable {
+    private let beats = Atomic<Int>(0)
+    private var seen = -1, since = DispatchTime.now(), lastFix = DispatchTime(uptimeNanoseconds: 0)
+    public init() {}
+    /// The audio thread: one render call.
+    @inline(__always) public func beat() { beats.add(1, ordering: .relaxed) }
+    /// The main thread: how long the output has been stalled (ms), once it's over 1.5 s (and not more often than every
+    /// 5 s); nil while it plays (or the engine is stopped).
+    public func stalled(_ engine: AVAudioEngine) -> Int? {
+        let n = beats.load(ordering: .relaxed)
+        if n != seen || !engine.isRunning { seen = n; since = .now(); return nil }
+        guard msSince(since) > 1500, msSince(lastFix) > 5000 else { return nil }
+        let ms = msSince(since)
+        lastFix = .now(); since = .now()
+        return ms
+    }
+    /// The main thread: true when the output had stalled and was restarted.
+    public func check(_ engine: AVAudioEngine, uid: String?, bufferFrames: UInt32, label: String) -> Bool {
+        guard let ms = stalled(engine) else { return false }
+        let devs = listOutputDevices(), chosen = uid.flatMap { u in devs.first { $0.uid == u } }
+        engineLog("\(label) output stalled for \(ms) ms on \(currentDevice(engine, in: devs)?.name ?? "a device that's gone"): restarting")
+        return moveOutput(engine, uid: chosen?.uid, bufferFrames: bufferFrames, label: label)
+    }
+}
 
 /// Main queue only: a restart waiting to run, and how many configuration changes it stands for.
 private final class PendingRestart: @unchecked Sendable { var count = 0 }
@@ -29,7 +60,7 @@ func restartOnDeviceChange(_ engine: AVAudioEngine, label: String, bufferFrames:
             engine.prepare()
             let on = currentDevice(engine, in: devs)?.name ?? "unknown device"
             do {
-                try engine.start(); restarted(engine)
+                try engine.start(); rememberOutput(engine, in: devs); restarted(engine)
                 engineLog("\(label) output restarted on \(on) in \(msSince(t0)) ms (\(n) configuration change(s))")
             } catch {
                 engineLog("\(label) output restart on \(on) failed in \(msSince(t0)) ms: \(error)")
