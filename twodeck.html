@@ -1150,8 +1150,11 @@ const drawRate = k => D[k].sync && leadOf(k) >= 0 ? matchRate(k) : pitchRate(k);
 window.__adjEvent = (name, d) => {
   if (name === "loaded") {   // (only the song this deck is waiting for: an older load's answer is left out)
     const dk = D[d.deck]; if (!dk.wait || dk.wait.uuid !== d.uuid) return;
-    dk.level = d.lufs != null ? { lufs: d.lufs, trimDb: d.trimDb, peakDb: d.peakDb } : null; dk.hasStems = !!d.stems; dk.wait.res(d); dk.wait = null;
+    dk.level = d.lufs != null ? { lufs: d.lufs, trimDb: d.trimDb, peakDb: d.peakDb } : null; dk.hasStems = !!d.stems;
+    dk.live = d.live || null; dk.liveInfo = null; dk.liveEnv = null; dk.liveRanges = null;   // (live: separated as it plays)
+    dk.wait.res(d); dk.wait = null;
   }
+  else if (name === "livepeaks") livePeaks(d);
   else if (name === "level") {   // (a song measured once all of it decoded, after its load: its auto gain, if it hadn't started)
     const dk = D[d.deck]; if (dk && dk.uuid === d.uuid && d.applied) { dk.level = { lufs: d.lufs, trimDb: d.trimDb, peakDb: d.peakDb }; renderHead(d.deck); }
   }
@@ -1199,6 +1202,7 @@ function tick(d) {
     dk.et = x.t;   // (the engine's place, held by hand too: drawn from)
     if (dk.grab) { dk.at = now; dk.playing = false; dk.rep = x.playing; dk.dv = null; return; }   // held by hand (Scroll view): the drag says where it is
     dk.t = x.t; dk.at = now; dk.dv = x.v; dk.playing = x.playing; dk.rep = x.playing; dk.dec = x.dec == null ? null : x.dec;
+    if (x.live || dk.liveInfo) { const was = liveText(dk); dk.liveInfo = x.live || null; if (liveText(dk) !== was) renderHead(i); }
     // a report made before PLAY / STOP reached the engine says the opposite for a moment: the last press stands (else a
     // quick STOP, PLAY could flip the deck the wrong way, the Rane's motor the other). Only the last: a hot cue tapped
     // fast from a stop is a play and a stop within 150 ms, and the play's guard kept the stopped deck "playing", so the
@@ -1220,6 +1224,37 @@ function tick(d) {
   meterTick(MX, d.mavg != null ? d.mavg * VU_MIX : null, (d.mpre || 0) >= 1);   // (the main mix: over full scale before its limiter)
   meterTick(HP, d.havg != null ? d.havg * VU_MIX : null, d.vu ? d.vu[3] >= 0.98 : false);   // (the headphones clip hard at 0.98)
   MX.master = d.master;
+}
+// ---- real-time stems (a song without a STEM file, separated as it plays: the app's LiveStems): how far along, for the
+// deck's line, and their lanes' waveforms as they come
+const LIVE_NAMES = { roformer: "BS-RoFormer", stemgen: "StemgenRT" };
+// (short: the artist's line has little room; liveTitle, its tooltip, says the rest)
+function liveText(dk) {
+  const l = dk.liveInfo; if (!dk.live || !l) return dk.live ? "stems: starting…" : "";
+  if (l.failure) return "stems stopped";
+  if (l.done >= 1) return "";   // (all of it separated: nothing to say)
+  if (l.state === "loading") return "stems: starting…";
+  return l.ahead >= 1 ? `stems ${l.ahead >= 30 ? "30+" : Math.floor(l.ahead)} s ahead` : l.ahead > 0 ? "stems here" : "stems coming…";
+}
+function liveTitle(dk) {
+  const l = dk.liveInfo; if (!dk.live) return "";
+  const n = LIVE_NAMES[(l && l.engine) || dk.live] || dk.live;
+  if (!l || l.state === "loading") return `Real-time stems: starting ${n}. Until they come, the song plays as it is (the stem buttons work once they do).`;
+  if (l.failure) return `Real-time stems (${n}) stopped: ${l.failure}. The song plays as it is where its stems aren't done; load it again to try again.`;
+  return `Real-time stems (${n}): ${Math.floor(l.done * 100)} % of the song separated` + (l.done >= 1 ? "." : l.ahead > 0 ? `, ${Math.floor(l.ahead)} s ready ahead of the playhead.` :
+    ". Not where it's playing yet: it plays as it is there (the stem buttons work once the stems reach it).");
+}
+function livePeaks(d) {
+  const dk = D[d.deck]; if (!dk || !dk.live || d.uuid !== dk.uuid) return;
+  if (!dk.liveEnv || dk.liveEnv.len !== d.length) dk.liveEnv = { len: d.length, s: {} };
+  for (const [name, v] of Object.entries(d.stems)) {
+    const e = dk.liveEnv.s[name] || (dk.liveEnv.s[name] = { max: new Uint8Array(d.length), rms: new Uint8Array(d.length) });
+    e.max.set(b64(v.max), d.from); e.rms.set(b64(v.rms), d.from);
+  }
+  const g = n => dk.liveEnv.s[n] || null, o = g("other"), b = g("bass");   // (as a STEM file's peaks give them: loadDeck)
+  const ob = o && b ? { max: o.max.map((v, i) => Math.max(v, b.max[i] || 0)), rms: o.rms.map((v, i) => Math.min(255, Math.hypot(v, b.rms[i] || 0))) } : o || b;
+  dk.stems = { rate: d.rate, V: g("vocals"), D: g("drums"), B: ob, OT: o, BA: b };
+  dk.liveRanges = d.ranges; OVKEY[d.deck] = "";
 }
 
 // ---- loading a song onto a deck
@@ -1282,6 +1317,7 @@ async function loadDeck(k, uuid, opts = {}) {
                 renderHead(k); renderStems(k); renderPads(k); renderKey(k); renderLoop(k); return; }
   if (tok !== dk.loadTok) return;
   dk.loading = false; dk.note = [info.gridNote || "", dk.hasStems ? "" : "No stems: the stem controls are off"].filter(Boolean).join(" · ");
+  if (dk.live) post({ cmd: "adj.livepeaks", deck: k });   // (live stems: their lanes so far; then as they come)
   const c = got && got.kept ? carried(k, uuid) : null;
   if (got && got.kept && (got.playing || c)) { adoptDeck(k, got, c); return; }
   // a fresh deck: the song's key, its stems up, its cue on the first downbeat (or where it was asked to start)
@@ -2154,7 +2190,9 @@ function renderHead(k) {
   const el = $(`deck${k}`), dk = D[k], I = dk.info;
   el.querySelector(".tt .t").textContent = I ? I.title : dk.loading ? "Loading…" : FOUR ? "" : "Drop a song here";   // (FOUR DECK: its waveform says it; the library covers the decks)
   el.querySelector(".tt .an").textContent = I ? I.artist || "" : "";
-  el.querySelector(".tt .note").textContent = dk.note || "";   // on the artist's line, so the deck never grows
+  const note = [dk.note, liveText(dk)].filter(Boolean).join(" · ");
+  el.querySelector(".tt .note").textContent = note;   // on the artist's line, so the deck never grows
+  el.querySelector(".tt .a").title = [dk.note, liveTitle(dk)].filter(Boolean).join(" · ");   // (the whole of it)
   const art = el.querySelector(".dart"), au = I && dk.uuid ? dk.uuid : "";   // the album art, when the song has some
   if (art && art.dataset.u !== au) {
     art.dataset.u = au; art.hidden = true;
@@ -2600,6 +2638,13 @@ function drawOverview(k) {
   ctx.fillStyle = css("--panel"); ctx.globalAlpha = 0.45; ctx.fillRect(0, 0, x(t), h); ctx.globalAlpha = 1;   // played
   if (dk.loop) { ctx.fillStyle = css("--loop-edge"); ctx.globalAlpha = 0.5; const a = x(timeAtBeat(I, dk.loop.a)); ctx.fillRect(a, 0, Math.max(2, x(timeAtBeat(I, dk.loop.b)) - a), h); ctx.globalAlpha = 1; }
   for (const [n, c] of cuesOf(k)) { ctx.fillStyle = cueColor(n); ctx.fillRect(Math.round(x(c.time)) - 1, 0, 2, 7); }
+  // live stems still coming: along the bottom, what's separated (bright) and what isn't yet (faint)
+  if (dk.live && dk.liveInfo && dk.liveInfo.done < 1) {
+    ctx.fillStyle = css("--muted"); ctx.globalAlpha = 0.35; ctx.fillRect(0, h - 3, w, 3);
+    ctx.fillStyle = css("--play"); ctx.globalAlpha = 0.9;
+    for (const [a, b] of dk.liveRanges || []) ctx.fillRect(x(a), h - 3, Math.max(1, x(b) - x(a)), 3);
+    ctx.globalAlpha = 1;
+  }
   ovCues(k, cv, w, x);
   ctx.fillStyle = css("--play"); ctx.fillRect(Math.max(0, Math.round(x(t)) - 1), 0, 2, h);   // (before the start: at its left edge)
 }
@@ -3139,6 +3184,36 @@ if (q.get("selftest") === "stems") setTimeout(() => {
   if (STEM4) { row.querySelector('[data-g="BA"] button').click(); const s = row.querySelector('[data-g="OT"] input'); s.value = "0.5"; s.dispatchEvent(new Event("input")); }
   else row.querySelector('[data-g="B"] button').click();
   setTimeout(() => post({ cmd: "dd.state", why: "selftest stems" }), 500);
+}, 6000);
+// ?selftest=live&a=…: deck 1 with real-time stems (a song without a STEM file): it plays from its cue and jumps to 60 %
+// at 8 s. Each second the log has its stems as the page shows them (the deck's line, the lanes that have a waveform, the
+// parts separated) and the page's longest frame meanwhile (the window keeping up, or not)
+if (q.get("selftest") === "live") setTimeout(() => {
+  const log = m => post({ cmd: "log", msg: `selftest live: ${m}` }), dk = D[0], t0 = performance.now();
+  // the page keeping up: the latest a 50 ms timer came (its script held up), and the frames it drew, each second
+  let late = 0, frames = 0, tick = performance.now();
+  const hb = setInterval(() => { const n = performance.now(); late = Math.max(late, n - tick - 50); tick = n; }, 50);
+  const raf = () => { frames++; if (performance.now() - t0 < 25000) requestAnimationFrame(raf); };
+  requestAnimationFrame(raf);
+  if (!dk.info) { log(`no song on deck 1 (${dk.note || "still loading"}): pass one that djay has analysed, &a=<uuid>`); return; }
+  log(`loaded: live stems ${dk.live || "no (a STEM file, or real-time stems off)"} · stems ${dk.hasStems}`);
+  play(0);
+  const view0 = UI.view; UI.view = "stems"; viewUI();   // (the stem lanes, to see them fill in: put back after)
+  const vocals = () => document.querySelector('#deck0 .stem[data-g="V"] button');
+  let s = 0;
+  const iv = setInterval(() => {
+    s++;
+    const lanes = dk.stems ? LANES.map(l => l[0]).filter(g => dk.stems[g] && dk.stems[g].max.some(v => v > 0)).map(g => {   // (and each one's loudest in the 2 s from the playhead, 0-255)
+      const e = dk.stems[g], i = Math.max(0, Math.floor(dk.t * dk.stems.rate)); let m = 0; for (let j = i; j < Math.min(e.max.length, i + 2 * dk.stems.rate); j++) m = Math.max(m, e.max[j]); return `${g} ${m}`;
+    }).join(" ") : "";
+    log(`${s} s: at ${dk.t.toFixed(1)} s · line "${liveText(dk)}" · ${JSON.stringify(dk.liveInfo)} · lanes drawn: ${lanes || "none"} · ` +
+        `separated ${JSON.stringify((dk.liveRanges || []).map(r => r.map(x => +x.toFixed(1))))} · vocals ${dk.stemOn.V ? "on" : "off"} · ` +
+        `page: ${frames} frames, timer up to ${late.toFixed(0)} ms late`);
+    late = 0; frames = 0;
+    if (s === 4 || s === 14) { vocals().click(); log(`vocals ${dk.stemOn.V ? "on" : "off"} (its button)`); }
+    if (s === 8) { seekTo(0, dk.info.duration * 0.6); log("jump to 60 %"); }
+    if (s === 20) { clearInterval(iv); clearInterval(hb); pause(0); UI.view = view0; viewUI(); log(`done: ${liveTitle(dk)}`); }
+  }, 1000);
 }, 6000);
 // ?selftest=ph&a=…&play=1: deck 1's playhead layer while it plays: where it is, its height, how far it reaches past the
 // waveform on each beat (Playhead pulse)

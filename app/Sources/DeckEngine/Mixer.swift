@@ -119,7 +119,7 @@ struct Strip {
 /// A flag the audio thread raises for the length of a callback (see Deck.mixerBusy)
 final class RenderFlag: Sendable { let on = Atomic<Bool>(false) }
 
-public final class Deck: @unchecked Sendable {
+public final class Deck: @unchecked Sendable, LivePlayhead {
     // ---- set up off the audio thread (load), read by the audio thread afterwards
     public private(set) var frames = 0
     public private(set) var beatFrames: [Double] = []   // this deck's grid, in frames
@@ -128,6 +128,12 @@ public final class Deck: @unchecked Sendable {
     var stem: (UnsafeMutablePointer<Float>?, UnsafeMutablePointer<Float>?, UnsafeMutablePointer<Float>?, UnsafeMutablePointer<Float>?) = (nil, nil, nil, nil)
     var mix: UnsafeMutablePointer<Float>?
     var stemEnd = 0, mixEnd = 0, hasStems = false
+    /// Live stems (LiveStems.swift): ready a block at a time. Where a block isn't, the mix plays (on the other lane, as a
+    /// song without stems), cross-faded in ~5 ms either way (`liveBlend`, audio thread). nil: a STEM file's, all ready.
+    var liveReady: UnsafeMutablePointer<Atomic<UInt8>>?
+    var liveBlend: Float = 0, liveNext = Int.min                 // (and the frame it expects next: another means a jump)
+    /// The song's live stems, if that's what it has (main thread).
+    public private(set) var live: LiveStems?
     private var keep: [PCM] = []
     /// The track's audio as loaded (shared with another deck or the single player when a song moves between modes).
     public private(set) var audio: (mix: PCM?, stems: [PCM]?) = (nil, nil)
@@ -352,6 +358,10 @@ public final class Deck: @unchecked Sendable {
         stemEnd = hasStems ? st.map(\.frames).min()! : 0
         mix = m?.data; mixEnd = m?.frames ?? 0
         frames = max(stemEnd, mixEnd)
+        live?.detach(self)
+        live = hasStems ? st[0].live : nil
+        liveReady = live?.ready; liveBlend = 0
+        live?.attach(self)
         let was = keep
         keep = [m].compactMap { $0 } + st; audio = (m, s)
         keep.forEach { $0.wire() }; was.forEach { $0.unwire() }
@@ -563,6 +573,11 @@ public final class Deck: @unchecked Sendable {
     /// Playing, or coasting on into play after a throw (what the page shows)
     public var isPlayingOrCoasting: Bool { playing.load(ordering: .relaxed) || coastingOn.load(ordering: .relaxed) }
     public var isReady: Bool { ready.load(ordering: .relaxed) }
+    // (the live separator's view of it: LiveStems.swift)
+    public var liveFrame: Int { pos.load(ordering: .relaxed) }
+    public var livePlaying: Bool { isPlayingOrCoasting }
+    /// Live stems: seconds of stems ready from where it plays (nil: not live stems).
+    public var liveAhead: Double? { live.map { $0.secondsReady(from: position) } }
 
     // MARK: grid helpers (pure)
 
@@ -796,7 +811,8 @@ public final class Deck: @unchecked Sendable {
         @inline(__always) func put(_ l: Int, _ a: Float, _ b: Float, _ c: Float, _ d: Float) {   // (L at f, f+1; R at f, f+1)
             lane[2 * l][i] = (a + (b - a) * t) * tr; lane[2 * l + 1][i] = (c + (d - c) * t) * tr
         }
-        if hasStems && f >= 0 && f + 1 < stemEnd {   // (before the song's start: silence)
+        // (before the song's start: silence; live stems not separated there yet: the mix, below)
+        if hasStems && f >= 0 && f + 1 < stemEnd && (liveReady.map { $0[(f + 1) >> LiveStems.shift].load(ordering: .acquiring) != 0 && $0[f >> LiveStems.shift].load(ordering: .acquiring) != 0 } ?? true) {
             let k = 2 * f, s0 = stem.0!, s1 = stem.1!, s2 = stem.2!, s3 = stem.3!
             put(0, s0[k] * gD, s0[k + 2] * gD, s0[k + 1] * gD, s0[k + 3] * gD)
             put(1, s1[k] * bassNow * gO, s1[k + 2] * bassNow * gO, s1[k + 1] * bassNow * gO, s1[k + 3] * bassNow * gO)
@@ -1160,17 +1176,34 @@ public final class Deck: @unchecked Sendable {
             var vl: Float = 0, vr: Float = 0, dl: Float = 0, dr: Float = 0, ol: Float = 0, or_: Float = 0
             var pbl: Float = 0, pbr: Float = 0, ptl: Float = 0, ptr: Float = 0   // bass's and other's own echoes (4 stems)
             var bsl: Float = 0, bsr: Float = 0, otl: Float = 0, otr: Float = 0   // bass and other at their levels (their lanes)
-            if hasStems && f >= 0 && f < stemEnd {   // (before the song's start: silence)
+            var useStems = hasStems && f >= 0 && f < stemEnd   // (before the song's start: silence)
+            var lb: Float = 1                                   // live stems: their share against the mix (5 ms either way)
+            if useStems, let r = liveReady {
+                // the fade's 5 ms ahead ready too: going on into a part not separated yet, the fade to the mix is over
+                // before it (the stems there are still silence); after a jump (or a seek) it's straight to what's there,
+                // the deck's own fade covers it
+                let n = Int(0.005 * sampleRate), want = r[f >> LiveStems.shift].load(ordering: .acquiring) != 0 &&
+                    (f + n >= stemEnd || r[(f + n) >> LiveStems.shift].load(ordering: .acquiring) != 0)
+                if f != liveNext { liveBlend = want ? 1 : 0 }
+                else { let step = 1 / Float(n); liveBlend = want ? min(1, liveBlend + step) : max(0, liveBlend - step) }
+                liveNext = f + 1
+                lb = liveBlend; useStems = lb > 0
+            }
+            if useStems {
                 let k = 2 * f
                 dl = stem.0![k]; dr = stem.0![k + 1]
                 bassNow += (tb - bassNow) * pglide; otherNow += (tO - otherNow) * pglide
                 // bass and other each through their own echo (recorded before their level, played after), then together
                 var bl = stem.1![k], br = stem.1![k + 1], tl = stem.2![k], tr2 = stem.2![k + 1]
+                vl = stem.3![k]; vr = stem.3![k + 1]
+                if lb < 1, let m = mix {   // (fading between the mix, on other's lane, and the stems: the sum stays the song)
+                    dl *= lb; dr *= lb; bl *= lb; br *= lb; vl *= lb; vr *= lb
+                    tl = tl * lb + m[k] * (1 - lb); tr2 = tr2 * lb + m[k + 1] * (1 - lb)
+                }
                 let w2 = 2 * echoWrite
                 (pbl, pbr) = groupFX(3, &bl, &br, w2); (ptl, ptr) = groupFX(4, &tl, &tr2, w2)
                 bsl = bl * bassNow; bsr = br * bassNow; otl = tl * otherNow; otr = tr2 * otherNow
                 ol = bsl + otl; or_ = bsr + otr
-                vl = stem.3![k]; vr = stem.3![k + 1]
             } else if let m = mix, f >= 0, f < mixEnd {
                 ol = m[2 * f]; or_ = m[2 * f + 1]; otl = ol; otr = or_  // no stems: the whole mix rides on other+bass (the other lane)
             }

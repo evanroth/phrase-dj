@@ -24,7 +24,8 @@ Website: <https://phrasedj.evan-roth.com>
 - `app/`: the Swift app (macOS, Apple Silicon). It shows the pages and plays the audio.
 - `djay_server.py`: a local Python server (port 8777) that serves the pages and reads the library.
 - `phrasing/`: finds a song's sections (see `phrasing/README.md`).
-- `stems/`: stem separation.
+- `stems/`: stem separation. A song with no STEM file is separated while it plays (real-time stems:
+  `stems/LIVE.md`). Best stems are separated offline and saved, for good (`stems/separate.py`).
 - `controllers/`: MIDI mappings. The Traktor Kontrol S3 is read over HID (`app/Sources/DJDeck/KontrolS3.swift`).
 - `djson/`: DJSON, an open format for DJ metadata (its own licence, `djson/LICENSE.md`).
 
@@ -42,6 +43,11 @@ open app/build/PhraseDJ.app       # starts the server too
 The first run asks where djay Pro's library is and where Phrase DJ should keep its files.
 
 `tools/package.sh` makes the standalone app and DMG (its own Python, ffmpeg and stem models inside).
+
+Checks that need no person and no window, for agents too: `livecheck` (built beside the app) plays real-time stems
+through a real deck. `tools/check_live_stems.py` checks the separator alone. `tools/audio_report.py` turns WAVs into
+a picture and finds clicks. The app takes `--silent --always-draw --quit-after <s>` with `--page …&selftest=…` and
+`--shot`, and writes what it sees to `~/Library/Logs/DJDeck.log`. `stems/LIVE.md` has the commands.
 
 ## Licence
 

@@ -2923,10 +2923,10 @@ gcLoad().then(() => { let run = false; try { run = !!sessionStorage.getItem("dja
 const gb1 = n => (n / 1024 ** 3).toFixed(1);
 const decodeB64 = b64 => { const s2 = atob(b64), a = new Uint8Array(s2.length); for (let i = 0; i < s2.length; i++) a[i] = s2.charCodeAt(i); return a; };
 let stemPoll = 0, stemBusy = false, stemAgain = false;
-// separation quality: the Settings page's (new separations use it); a song made at a lower one can be separated again
+// separation quality: offline separation is Best now (Fast and High were the others until real-time stems took over
+// playing songs without a STEM file); a song made at one of those can be separated again
 const SQ_NAME = { fast: "Fast", high: "High", best: "Best" }, SQ_RANK = { fast: 0, high: 1, best: 2 };
-let SQ_SETTING = "best";
-fetch("/api/stems/quality").then(r => r.json()).then(j => { if (j.quality) SQ_SETTING = j.quality; }).catch(() => {});
+const SQ_SETTING = "best";
 function loadStemPeaks() {
   return fetch(`/api/stems/${D.uuid}/peaks`).then(r => (r.ok ? r.json() : null)).then(p => {
     if (!p) return;

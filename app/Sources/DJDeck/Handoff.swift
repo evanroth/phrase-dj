@@ -84,6 +84,7 @@ extension AppDelegate {
                                    "gains": ["V": dk.gains.vocals, "D": dk.gains.drums, "B": dk.gains.otherBass, "BA": dk.parts.bass, "OT": dk.parts.other],
                                    "vol": dk.volume, "eq": dk.eqTargets, "filter": dk.filterTarget]
         if let level = adjLevel[d] { info["lufs"] = level.lufs; info["peakDb"] = 20 * log10(max(1e-9, level.peak)); info["trimDb"] = autoTrimDb(level) }
+        if let live = dk.live { info["live"] = live.engine }   // (live stems: the page asks for their lanes so far)
         return info
     }
 

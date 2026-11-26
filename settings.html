@@ -282,18 +282,18 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="help">3 stems: Vocals, Drums, Instrumental (bass and other together). 4 stems: Vocals, Drums, Bass, Other. In every mode: the stem waveforms, the stem buttons and the stem sliders. (AUTO-MODE and MASHUP fade bass and other together either way; in 4 stems you can still turn either one off by hand.) A mode that's open takes it the next time it opens.</div>
       </div>
       <div class="row">
-        <span class="lab" id="l-q">Separation quality</span>
-        <div class="seg" role="radiogroup" aria-labelledby="l-q">
-          <input type="radio" name="sq" id="sq-fast" value="fast"><label for="sq-fast">Fast</label>
-          <input type="radio" name="sq" id="sq-high" value="high"><label for="sq-high">High</label>
-          <input type="radio" name="sq" id="sq-best" value="best"><label for="sq-best">Best</label>
+        <span class="lab" id="l-live">Real-time stems</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-live">
+          <input type="radio" name="live" id="lv-roformer" value="roformer"><label for="lv-roformer">BS-RoFormer</label>
+          <input type="radio" name="live" id="lv-stemgen" value="stemgen"><label for="lv-stemgen">StemgenRT</label>
+          <input type="radio" name="live" id="lv-off" value="off"><label for="lv-off">Off</label>
         </div>
-        <div class="help" id="sq-help"></div>
+        <div class="help" id="lv-help">A song without stems is separated as it plays, a little ahead of the playhead. Until the stems reach a part of the song, it plays as it is there (the stem buttons work once they do).</div>
       </div>
       <div class="row">
-        <label class="lab" for="up-pl">Separate again</label>
-        <div class="go"><select id="up-pl" aria-label="Playlist to separate again"></select><button type="button" id="up-go">Separate again at this quality</button></div>
-        <div class="help" id="up-note">Songs in that playlist (or folder) whose stems were made at a lower quality, or before vocals stopped leaking into OTHER (every song separated until now), are separated again; their stems stay as they are until the new ones are ready. Songs without stems yet are separated by the usual queue.</div>
+        <label class="lab" for="up-pl">Separate and save</label>
+        <div class="go"><select id="up-pl" aria-label="Playlist to separate and save"></select><button type="button" id="up-go">Separate at Best</button></div>
+        <div class="help" id="up-note">Saves Best stems (three vocal passes, then BS-RoFormer for drums and bass: about 1.75× the song's length) for the songs in that playlist (or folder) that have none, or older ones made at Fast or High. They play from the saved stems from then on, and AUTO-MODE plans its fades from them. The stem queue (top left of the other pages) shows their progress.</div>
       </div>
     </section>
     <section id="decks" aria-labelledby="h-two">
@@ -1143,28 +1143,30 @@ $("mash-start").onclick = () => { go(`/mashup?${new URLSearchParams({ inst: MASH
 $("mash-export").onclick = () => { go(`/mashup?${new URLSearchParams({ inst: MASH.inst, voc: MASH.voc, export: AUTO.exportMin })}`); };
 autoUI();
 
-// stem separation quality (the server keeps it: new separations use it) and separating a playlist again
-const SQ_HELP = {
-  fast: "One vocal pass (Mel-Band RoFormer), plus the vocals BS-RoFormer finds while it splits out drums and bass. About as long as the song to separate.",
-  high: "A second vocal pass on what's left catches what the first missed: about 10 dB less voice left in OTHER than Fast. About a third of the song's length more.",
-  best: "A third vocal pass: very little more than High on the songs tested, for another third of the song's length.",
+// real-time stems' engine (the server keeps it: songs loaded from then on use it) and saving Best stems for a playlist
+let LV = null;
+const lvUI = () => {
+  if (!LV) return;
+  for (const [k, e] of Object.entries(LV.engines)) { $(`lv-${k}`).disabled = !e.available; }
+  $(`lv-${LV.engine}`).checked = true;
+  const e = LV.engines[LV.engine];
+  $("lv-help").textContent = (e ? e.note + " " : "Songs without stems play as they are; the stem buttons are off. ") +
+    "Until the stems reach a part of the song, it plays as it is there. Songs loaded from now on use it." +
+    Object.entries(LV.engines).filter(([, x]) => !x.available).map(([, x]) => ` (${x.name}: its model isn't here.)`).join("");
 };
-let SQ = "best";
-const sqUI = () => { $(`sq-${SQ}`).checked = true; $("sq-help").textContent = SQ_HELP[SQ] + " New separations use it."; $("up-go").textContent = `Separate again at ${SQ[0].toUpperCase()}${SQ.slice(1)}`; };
-fetch("/api/stems/quality").then(r => r.json()).then(j => { SQ = j.quality; sqUI(); }).catch(() => {});
-document.querySelectorAll('input[name="sq"]').forEach(r => r.onchange = () => {
-  fetch("/api/stems/quality", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quality: r.value }) })
-    .then(x => x.json()).then(j => { if (j.quality) { SQ = j.quality; sqUI(); } }).catch(() => {});
+fetch("/api/stems/live").then(r => r.json()).then(j => { LV = j; lvUI(); }).catch(() => {});
+document.querySelectorAll('input[name="live"]').forEach(r => r.onchange = () => {
+  fetch("/api/stems/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ engine: r.value }) })
+    .then(x => x.json()).then(j => { if (j.engines) { LV = j; lvUI(); } }).catch(() => {});
 });
 $("up-go").onclick = () => {
   const pl = $("up-pl").value; if (!pl) { $("up-note").textContent = "Choose a playlist first."; return; }
   $("up-go").disabled = true;
-  fetch("/api/stems/upgrade", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ playlist: pl, quality: SQ }) })
+  fetch("/api/stems/upgrade", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ playlist: pl, quality: "best" }) })
     .then(x => x.json()).then(j => {
-      $("up-note").textContent = j.error ? j.error : `${j.queued} song${j.queued === 1 ? "" : "s"} queued to be separated again at ${SQ}` + (j.already ? ` · ${j.already} already at ${SQ} or better` : "") + ". The stem queue (top left of the other pages) shows their progress.";
+      $("up-note").textContent = j.error ? j.error : `${j.queued} song${j.queued === 1 ? "" : "s"} queued to be separated at Best` + (j.already ? ` · ${j.already} already have Best stems` : "") + ". The stem queue (top left of the other pages) shows their progress.";
     }).catch(e => { $("up-note").textContent = `Couldn't queue them: ${e.message}`; }).finally(() => { $("up-go").disabled = false; });
 };
-sqUI();
 // auto gain and bar sync (every mode reads them when it opens; on unless turned off here)
 const toggle = (name, key, then) => {
   let on = true; try { on = localStorage.getItem(key) !== "0"; } catch (_) {}

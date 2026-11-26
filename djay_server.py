@@ -513,31 +513,58 @@ STAGE_SPANS = {"Separating vocals": (8, 50), "Separating drums and bass": (50, 8
 
 
 PAUSE_FILE = os.path.join(config.STATE_DIR, "stem_queue_paused")  # exists = paused (survives restarts)
-# vocal separation quality (stems/separate.py --quality): the Settings page's choice for new jobs; a job can carry
-# its own (re-separating a song or a playlist at another quality). est: time against the song's length
-STEM_QUALITY_FILE = os.path.join(config.STATE_DIR, "stem_quality")
+# offline separation (stems/separate.py --quality), saved as STEM files: Best only since real-time stems (2026-11-25)
+# replaced Fast and High for playing. est: time against the song's length
 # (2026-11-24, BS-RoFormer for drums + bass, M2 Pro 16 GB: a vocal pass ~0.3× the song, drums + bass ~0.75×, writing ~0.07×;
 # Best measured 1.71× and 1.76×)
-QUALITIES = {"fast": {"name": "Fast", "est": 1.15}, "high": {"name": "High", "est": 1.45}, "best": {"name": "Best", "est": 1.75}}
+QUALITIES = {"best": {"name": "Best", "est": 1.75}}
 PIPELINE = 3   # stems/separate.py's "pipeline": stems made before it are worth separating again (2: Demucs, whose weights
 #   can't be sold, and loud songs lost part of each stem to OTHER; 1: more voice left in OTHER)
-QUALITY_RANK = {"fast": 0, "high": 1, "best": 2}
+QUALITY_RANK = {"fast": 0, "high": 1, "best": 2}   # (songs separated at Fast or High before: Best is worth doing)
 
 
 def stem_quality():
+    return "best"
+
+
+# real-time stems (stems/live.py, which the app runs): a song without a STEM file is separated as it plays, by the
+# engine chosen in Settings ▸ Stems. stems/LIVE.md compares them.
+LIVE_FILE = os.path.join(config.STATE_DIR, "live_stems")
+LIVE_ENGINES = {
+    "roformer": {"name": "BS-RoFormer", "note": "Clean: the same model as Best. Stems a few seconds after a song loads or "
+                 "jumps somewhere new. Uses the GPU, so older Macs may fall behind."},
+    "stemgen": {"name": "StemgenRT", "note": "Stems within a second, even after a jump, on the CPU, but more bleed between "
+                "them. Its model is for non-commercial use only (CC BY-NC-SA 4.0), so it isn't part of the app."},
+}
+
+
+def live_engines():
+    """Each engine and whether its model is here."""
+    have = {"roformer": os.path.exists(os.path.join(config.STEM_MODELS, "model_bs_roformer_ep_17_sdr_9.6568.ckpt")),
+            "stemgen": all(os.path.exists(os.path.join(config.STEM_MODELS, "stemgenrt", f"{k}.onnx")) for k in ("drums", "bass", "vocals"))}
+    return {k: {**v, "available": have[k] and os.path.exists(STEMS_PY)} for k, v in LIVE_ENGINES.items()}
+
+
+def live_engine():
+    """The engine songs without stems play with: the one chosen (BS-RoFormer unless another), if it's here; "off"."""
     try:
-        q = open(STEM_QUALITY_FILE).read().strip()
+        e = open(LIVE_FILE).read().strip()
     except OSError:
-        q = ""
-    return q if q in QUALITIES else "best"
+        e = "roformer"
+    if e == "off":
+        return e
+    avail = live_engines()
+    if avail.get(e, {}).get("available"):
+        return e
+    return next((k for k, v in avail.items() if v["available"]), "off")
 
 
-def set_stem_quality(q):
-    if q not in QUALITIES:
-        raise ValueError("quality must be fast, high or best")
+def set_live_engine(e):
+    if e != "off" and e not in LIVE_ENGINES:
+        raise ValueError("engine must be roformer, stemgen or off")
     os.makedirs(config.STATE_DIR, exist_ok=True)
-    with open(STEM_QUALITY_FILE, "w") as f:
-        f.write(q)
+    with open(LIVE_FILE, "w") as f:
+        f.write(e)
 
 
 def queue_paused():
@@ -1354,7 +1381,8 @@ def stems_status(uuid):
     t = track_by_id(uuid)
     meta = stempaths.read_meta(uuid)
     out = {"available": os.path.exists(STEMS_PY), "driveReady": config.drive_ready(),
-           "title": (t or {}).get("title"), "artist": (t or {}).get("artist"), "duration": (t or {}).get("duration")}
+           "title": (t or {}).get("title"), "artist": (t or {}).get("artist"), "duration": (t or {}).get("duration"),
+           "live": live_engine()}   # (the app: how to play it without a STEM file)
     job = JOBS.get(uuid)
     if meta and meta.get("file") and os.path.isfile(meta["file"]):
         out.update(state="done", file=meta["file"], bytes=meta.get("bytes"), seconds=meta.get("seconds"),
@@ -1418,11 +1446,12 @@ def cancel_stems(uuid):
 
 
 def upgrade_stems(body):
-    """Separate again, at `quality`, the songs of a playlist (or folder) whose stems were made at a lower one (or
-    `all`: every one of them). Their stems stay until the new ones are written."""
-    q = body.get("quality")
+    """Separate and save, at `quality` (Best), the songs of a playlist (or folder) with no STEM file yet, or one made at
+    a lower quality or by an older pipeline (`all`: every one of them). Stems already there stay till the new ones are
+    written."""
+    q = body.get("quality") or "best"
     if q not in QUALITIES:
-        raise ValueError("quality must be fast, high or best")
+        raise ValueError("quality must be best")
     with LOCK:
         pl = find_playlist(str(body.get("playlist") or ""))
     if not pl:
@@ -1430,9 +1459,8 @@ def upgrade_stems(body):
     queued = skipped = 0
     for u in pl["tracks"]:
         meta = stempaths.read_meta(u) or {}
-        if not (meta.get("file") and os.path.isfile(meta["file"])):
-            continue   # no stems yet: the usual queue makes them (at the setting's quality)
-        if not body.get("all") and (meta.get("pipeline") or 1) >= PIPELINE and QUALITY_RANK.get(meta.get("quality") or "fast", 0) >= QUALITY_RANK[q]:
+        has = meta.get("file") and os.path.isfile(meta["file"])
+        if has and not body.get("all") and (meta.get("pipeline") or 1) >= PIPELINE and QUALITY_RANK.get(meta.get("quality") or "fast", 0) >= QUALITY_RANK[q]:
             skipped += 1
             continue
         if JOBS.get(u, {}).get("state") in ("queued", "running"):
@@ -1441,7 +1469,7 @@ def upgrade_stems(body):
             start_stems(u, {"quality": q})
             queued += 1
         except ValueError:
-            pass
+            pass   # (its file isn't on a connected drive, or it has nowhere to go)
     return {"queued": queued, "already": skipped, **stems_queue()}
 
 
@@ -2901,8 +2929,8 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 LIB.refresh()
                 return self.send(200, json.dumps({"items": grid_checks()}))
-        if u.path == "/api/stems/quality":
-            return self.send(200, json.dumps({"quality": stem_quality(), "qualities": QUALITIES}))
+        if u.path == "/api/stems/live":   # real-time stems: the engine chosen, and each one's
+            return self.send(200, json.dumps({"engine": live_engine(), "engines": live_engines()}))
         if u.path == "/api/estimate":   # ?uuid=: how that song is doing; ?candidates=1: how many songs could have one
             q = parse_qs(u.query)
             out = estimate_status((q.get("uuid") or [None])[0])
@@ -3240,13 +3268,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, json.dumps({"error": str(e)}))
         if path == "/api/stems/missing/queue":   # queue every library song without stems
             return self.send(200, json.dumps(missing_stems(queue=True)))
-        if path in ("/api/stems/quality", "/api/stems/upgrade"):
+        if path in ("/api/stems/live", "/api/stems/upgrade"):
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 body = json.loads(self.rfile.read(n) or b"{}")
-                if path == "/api/stems/quality":
-                    set_stem_quality(body.get("quality"))
-                    return self.send(200, json.dumps({"quality": stem_quality()}))
+                if path == "/api/stems/live":
+                    set_live_engine(body.get("engine"))
+                    return self.send(200, json.dumps({"engine": live_engine(), "engines": live_engines()}))
                 return self.send(200, json.dumps(upgrade_stems(body)))
             except (ValueError, KeyError, TypeError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))

@@ -66,9 +66,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
+        setUpLiveStems()
         // the same I/O size as the mixer: two outputs on one device asking for different sizes left this one stalled
         // (running, but never called) once the mixer started
-        do { try deck.startOutput(bufferFrames: 256, deviceUID: mainOutputUID) } catch { NSLog("audio output failed: \(error)") }
+        do { try deck.startOutput(bufferFrames: 256, volume: AppDelegate.outputVolume, deviceUID: mainOutputUID) } catch { NSLog("audio output failed: \(error)") }
         watchOutputDevices { [weak self] in MainActor.assumeIsolated { self?.outputsChanged() } }
         // (--no-controllers: a test copy run beside the app leaves the controller to it)
         controllers = CommandLine.arguments.contains("--no-controllers") ? nil : Controllers(app: self)
@@ -89,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         cfg.mediaTypesRequiringUserActionForPlayback = []
         web = DragWebView(frame: .zero, configuration: cfg)
         web.isInspectable = true  // Safari ▸ Develop ▸ DJ Deck, for debugging the page
+        if CommandLine.arguments.contains("--always-draw") { alwaysDraw() }
         web.navigationDelegate = self
         web.uiDelegate = self   // (the pages' alert / confirm / prompt: JSDialogs.swift)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 960),
@@ -116,6 +118,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 }
             }
         }
+        // --quit-after <seconds> (testing): quits then, as Phrase DJ ▸ Quit does (the outputs fade, no question asked); and
+        // if it hasn't gone 5 s later (a quit can wait on a recording, or be held up), it exits
+        if let i = args.firstIndex(of: "--quit-after"), i + 1 < args.count, let s = Double(args[i + 1]) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + s) { djLog("quit: --quit-after %.0f s", s); AppDelegate.quitAsked = true; NSApp.terminate(nil) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + s + 5) { djLog("quit: --quit-after: still here 5 s on, exiting"); exit(0) }
+        }
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -129,7 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private var quitting = false
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if quitting { return .terminateLater }
-        if deck.isPlaying || mixer.decks.contains(where: { $0.isPlayingOrCoasting }) {
+        if !AppDelegate.quitAsked && (deck.isPlaying || mixer.decks.contains(where: { $0.isPlayingOrCoasting })) {
             let a = NSAlert()
             a.messageText = "Music is playing. Quit Phrase DJ?"
             a.informativeText = "The music stops when Phrase DJ quits."
@@ -319,22 +327,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                     let tr = try await decodeTracks(URL(fileURLWithPath: file), only: [1, 2, 3, 4], cancel: cancel)
                     if tr.count == 4 { stems = (1...4).map { tr[$0]! } }
                 }
-                if stems == nil {
+                if stems == nil {   // no STEM file: the song's own, separated as it plays (LiveStemsApp.swift)
                     guard let src = st["source"] as? String else { throw DecodeError.noAudio(URL(fileURLWithPath: "/")) }
-                    mix = try await decodeTracks(URL(fileURLWithPath: src), only: [0], cancel: cancel)[0]
+                    let whole = try await decodeTracks(URL(fileURLWithPath: src), only: [0], cancel: cancel)[0]
+                    mix = whole
+                    if let (m, s) = whole.flatMap({ liveStems(for: $0, engine: st["live"] as? String) }) { mix = m; stems = s }
                 }
+                let measured = mix.map { [$0] } ?? stems!   // (loudness: the mix, or the STEM file's stems)
                 let known = await MainActor.run { self.adjLevels[uuid] }
                 await MainActor.run {
                     guard seq == self.loadSeq else { return }
                     self.singleLevel = known
                     self.deck.setAudio(mix: mix, stems: stems, trim: self.singleTrim(known))
-                    self.emit("loaded", ["duration": self.deck.duration, "stems": self.deck.hasStems, "loop": true,
-                                         "decodeSeconds": -started.timeIntervalSinceNow,
-                                         "latencyMs": self.deck.outputLatencySeconds * 1000, "bufferFrames": Int(self.deck.bufferFrames)])
+                    var info: [String: Any] = ["duration": self.deck.duration, "stems": self.deck.hasStems, "loop": true,
+                                               "decodeSeconds": -started.timeIntervalSinceNow,
+                                               "latencyMs": self.deck.outputLatencySeconds * 1000, "bufferFrames": Int(self.deck.bufferFrames)]
+                    if let live = self.deck.live { info["live"] = live.engine }
+                    self.emit("loaded", info)
                     if known != nil { self.emitGain() }
                 }
                 // auto gain: measure the song (a fraction of a second, once per song) while it's ready to play
-                if known == nil, let level = await withCheckedContinuation({ c in DispatchQueue.global(qos: .userInitiated).async { c.resume(returning: integratedLoudness(stems ?? [mix!])) } }) {
+                if known == nil, let level = await withCheckedContinuation({ c in DispatchQueue.global(qos: .userInitiated).async { c.resume(returning: integratedLoudness(measured)) } }) {
                     await MainActor.run {
                         self.adjLevels[uuid] = level
                         guard seq == self.loadSeq else { return }

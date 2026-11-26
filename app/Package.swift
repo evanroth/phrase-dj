@@ -13,13 +13,16 @@ let package = Package(
         .target(name: "CStretch", path: "Sources/CStretch", sources: ["cstretch.cpp"],
                 cxxSettings: [.headerSearchPath("vendor"), .unsafeFlags(["-O3", "-std=c++17"])],
                 linkerSettings: [.linkedFramework("Accelerate")]),
-        .target(name: "DeckEngine", dependencies: ["CStretch"]),
+        // POSIX shared memory (shm_open is variadic: Swift can't call it): the live stems' audio, shared with stems/live.py
+        .target(name: "CShm", path: "Sources/CShm"),
+        .target(name: "DeckEngine", dependencies: ["CStretch", "CShm"]),
         .executableTarget(name: "DJDeck", dependencies: ["DeckEngine", .product(name: "Sparkle", package: "Sparkle")],
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .executableTarget(name: "deckcheck", dependencies: ["DeckEngine"]),
         .executableTarget(name: "mixcheck", dependencies: ["DeckEngine"]),
         .executableTarget(name: "mapcheck", dependencies: ["DeckEngine"]),
         .executableTarget(name: "reccheck", dependencies: ["DeckEngine"]),
+        .executableTarget(name: "livecheck", dependencies: ["DeckEngine"]),
     ],
     swiftLanguageModes: [.v5]
 )

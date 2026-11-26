@@ -4,10 +4,10 @@
 Run with the native ARM venv (the terminal runs under Rosetta):
   arch -arm64 stems/.venv/bin/python stems/separate.py <uuid> [--src FILE] [--dest DIR]
 
-1. Vocals, by quality (--quality; the Settings page sets the default): Mel-Band RoFormer (Kimberley Jensen's vocal
-   model), then again on what's left (mix - vocals so far), adding the vocals it finds there (quiet backing vocals,
-   ad-libs, reverb tails), which would otherwise stay in OTHER: fast 1 pass, high 2, best 3 (about a minute each).
-   Plus (every quality) the vocals the drums/bass model finds in step 3. Measured: stems/QUALITY.md
+1. Vocals: Mel-Band RoFormer (Kimberley Jensen's vocal model), then twice more on what's left (mix - vocals so far),
+   adding the vocals it finds there (quiet backing vocals, ad-libs, reverb tails), which would otherwise stay in OTHER
+   (about a minute each). Plus the vocals the drums/bass model finds in step 3. Measured: stems/QUALITY.md (Fast, 1 pass,
+   and High, 2, were the other choices until real-time stems took over playing songs without a STEM file: stems/LIVE.md)
 2. Instrumental = mix - vocals.
 3. Drums + bass: BS-RoFormer (ZFTurbo's 4-stem model; pipeline 3, 2026-11-24, replacing Demucs htdemucs, whose
    weights and diffq are non-commercial: NOTES/licence-audit-2026-11-23.md) on the instrumental; the vocals it finds
@@ -49,7 +49,7 @@ import stemfile  # noqa: E402
 
 VOCAL_MODEL = "vocals_mel_band_roformer.ckpt"
 VOCAL_MODEL_BIG = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"   # BS-RoFormer ViperX 1297: tested, not used (stems/QUALITY.md)
-QUALITIES = {"fast": [], "high": ["pass"], "best": ["pass", "pass"]}   # what comes after the first Mel-Band RoFormer run
+QUALITIES = {"best": ["pass", "pass"]}   # what comes after the first Mel-Band RoFormer run
 # drums + bass (+ the vocals the first step missed): ZFTurbo's Music-Source-Separation-Training, release v1.0.12,
 # with its config_bs_roformer_384_8_2_485100.yaml saved under the model's name (audio-separator looks for it there)
 DRUMS_BASS_MODEL = "model_bs_roformer_ep_17_sdr_9.6568.ckpt"
@@ -172,7 +172,7 @@ def main():
     ap.add_argument("uuid")
     ap.add_argument("--src", help="audio file (default: chosen from djay's known locations)")
     ap.add_argument("--dest", help="the .stem.mp4 to write (default: mirrored under MUSIC-LIBRARY-STEMS)")
-    ap.add_argument("--quality", default="fast", choices=list(QUALITIES), help="vocal separation: fast, high or best (slower, cleaner)")
+    ap.add_argument("--quality", default="best", choices=list(QUALITIES), help="vocal separation (best only, now)")
     ap.add_argument("--analysis-only", action="store_true",
                     help="keep only the small analysis files (for testing phrasing); write no FLACs")
     a = ap.parse_args()

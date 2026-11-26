@@ -10,7 +10,7 @@ public let stemNames = ["drums", "bass", "other", "vocals"]  // track order afte
 /// Beat lock jumps: the caller picks the grid line to wait for (jumpAt) and the target (jumpTo),
 /// both in frames; render() splits its buffer at exactly that frame and continues from the target,
 /// so the jump is sample-exact and the music stays in phase.
-public final class DeckEngine: @unchecked Sendable {
+public final class DeckEngine: @unchecked Sendable, LivePlayhead {
     // shared with the audio thread
     let playing = Atomic<Bool>(false)
     let ready = Atomic<Bool>(false)
@@ -57,6 +57,11 @@ public final class DeckEngine: @unchecked Sendable {
     /// The song's audio as loaded (shared with a mixer deck when a song moves between modes).
     public private(set) var audio: (mix: PCM?, stems: [PCM]?) = (nil, nil)
     public private(set) var hasStems = false
+    /// The song's live stems (LiveStems.swift), if that's what it has; where they aren't separated yet the mix plays.
+    public private(set) var live: LiveStems?
+    private var liveReady: UnsafeMutablePointer<Atomic<UInt8>>?   // (set while parked: the audio thread reads it)
+    public var liveFrame: Int { pos.load(ordering: .relaxed) }
+    public var livePlaying: Bool { isPlaying }
     public private(set) var durationFrames = 0
     private let timebase: mach_timebase_info_data_t = { var t = mach_timebase_info_data_t(); mach_timebase_info(&t); return t }()
     public let engine = AVAudioEngine()
@@ -84,6 +89,10 @@ public final class DeckEngine: @unchecked Sendable {
         mix = newMix?.data
         stems = hasStems ? (s[0].data, s[1].data, s[2].data, s[3].data) : (nil, nil, nil, nil)
         stemEnd = hasStems ? s.map(\.frames).min()! : 0
+        live?.detach(self)
+        live = hasStems ? s[0].live : nil
+        liveReady = live?.ready
+        live?.attach(self)
         mixFrames = newMix?.frames ?? 0
         let was = loaded
         loaded = [newMix].compactMap { $0 } + s  // keeps the memory alive (and in RAM: PCM.wire)
@@ -296,12 +305,31 @@ public final class DeckEngine: @unchecked Sendable {
         if hasStems {
             let target = (Float(bitPattern: gain0.load(ordering: .relaxed)), Float(bitPattern: gain1.load(ordering: .relaxed)),
                           Float(bitPattern: gain2.load(ordering: .relaxed)), Float(bitPattern: gain3.load(ordering: .relaxed)))
-            let avail = max(0, min(count, stemEnd - p))
-            add(stems.0, gainFrom: cur.0, to: target.0, l, r, p, avail, count)
-            add(stems.1, gainFrom: cur.1, to: target.1, l, r, p, avail, count)
-            add(stems.2, gainFrom: cur.2, to: target.2, l, r, p, avail, count)
-            add(stems.3, gainFrom: cur.3, to: target.3, l, r, p, avail, count)
-            cur = target
+            guard let ready = liveReady else {
+                let avail = max(0, min(count, stemEnd - p))
+                add(stems.0, gainFrom: cur.0, to: target.0, l, r, p, avail, count)
+                add(stems.1, gainFrom: cur.1, to: target.1, l, r, p, avail, count)
+                add(stems.2, gainFrom: cur.2, to: target.2, l, r, p, avail, count)
+                add(stems.3, gainFrom: cur.3, to: target.3, l, r, p, avail, count)
+                cur = target
+                return
+            }
+            // live stems: block by block, the stems where they're separated, the mix where not yet
+            var i = 0
+            while i < count {
+                let f = p + i, n = min(count - i, ((f >> LiveStems.shift) + 1) << LiveStems.shift - f)
+                let avail = max(0, min(n, stemEnd - f))
+                if f >= 0 && f < stemEnd && ready[f >> LiveStems.shift].load(ordering: .acquiring) != 0 {
+                    add(stems.0, gainFrom: cur.0, to: target.0, l + i, r + i, f, avail, n)
+                    add(stems.1, gainFrom: cur.1, to: target.1, l + i, r + i, f, avail, n)
+                    add(stems.2, gainFrom: cur.2, to: target.2, l + i, r + i, f, avail, n)
+                    add(stems.3, gainFrom: cur.3, to: target.3, l + i, r + i, f, avail, n)
+                } else if let m = mix {
+                    add(m, gainFrom: 1, to: 1, l + i, r + i, f, max(0, min(n, mixFrames - f)), n)
+                }
+                cur = target
+                i += n
+            }
         } else if let m = mix {
             let avail = max(0, min(count, mixFrames - p))
             add(m, gainFrom: 1, to: 1, l, r, p, avail, count)

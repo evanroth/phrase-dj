@@ -42,6 +42,8 @@ extension AppDelegate {
             // rest till it's there); AUTO-MODE and MASHUP bring songs in anywhere in them, and an export renders faster
             // than a song decodes: loaded once all of it is
             adjLoad(deck: d, uuid: uuid, beats: beats, early: m["early"] as? Bool == true && exporter == nil)
+        case "adj.livepeaks":   // {deck}: its live stems' lane waveforms so far, all of them (a page that's just opened)
+            if let d = int("deck"), mx.decks.indices.contains(d) { emitLivePeaks(deck: d, mx.decks[d], all: true) }
         case "adj.start":
             guard let d = int("deck"), (0...1).contains(d) else { return }
             if exporter == nil { ensureMixer() }   // an export renders silently
@@ -207,7 +209,7 @@ extension AppDelegate {
 
     func ensureMixer() {
         guard !mixerOn else { return }
-        do { try mixer.startOutput(bufferFrames: 256, deviceUID: mainOutputUID); mixerOn = true } catch { djLog("mixer output failed: \(error)") }
+        do { try mixer.startOutput(bufferFrames: 256, volume: AppDelegate.outputVolume, deviceUID: mainOutputUID); mixerOn = true } catch { djLog("mixer output failed: \(error)") }
         if mixerOn, cueWanted, !cueOutput.isRunning { startCue() }   // (the scratch deck switched on before anything played)
         if mixerOn { controllers?.applyRouting() }   // (a controller with its own mixer: the decks on its outputs)
     }
@@ -235,11 +237,13 @@ extension AppDelegate {
                     prog = try await decodeTracksProgressive(URL(fileURLWithPath: file), only: [1, 2, 3, 4], cancel: cancel)
                     guard prog.tracks.count == 4 else { throw DecodeError.noAudio(URL(fileURLWithPath: file)) }
                     stems = (1...4).map { prog.tracks[$0]! }
-                } else if let src = st["source"] as? String {   // no stems (two-deck mode): the song's own file
-                    prog = try await decodeTracksProgressive(URL(fileURLWithPath: src), only: [0], cancel: cancel)
+                } else if let src = st["source"] as? String {   // no stems: the song's own file, separated as it plays (LiveStems)
+                    prog = try await decodeLive(src, engine: st["live"] as? String, cancel: cancel)
                     mix = prog.tracks[0]
+                    if let live = mix?.live { stems = live.makeStems(); LiveSeparator.shared.add(live) }
                 } else { throw DecodeError.noAudio(URL(fileURLWithPath: "/")) }
-                guard let audio = stems ?? mix.map({ [$0] }) else { throw DecodeError.noAudio(URL(fileURLWithPath: "/")) }
+                // (loudness: from the STEM file's stems, or the mix: live stems aren't there yet)
+                guard let audio = mix.map({ [$0] }) ?? stems else { throw DecodeError.noAudio(URL(fileURLWithPath: "/")) }
                 if early { djLog("adj.load deck %d: its start decoded, loading (the rest decoding)", d) }
                 else { try await prog.finished.value; djLog("adj.load deck %d: all of it decoded, loading", d) }
                 let level = await MainActor.run { self.adjLevels[uuid] }   // (measured once per song, from all of it: below)
@@ -255,12 +259,13 @@ extension AppDelegate {
                     dk.load(mix: mix, stems: stems, beats: beats, trim: self.trim(level))
                     self.adjUUID[d] = uuid
                     var info: [String: Any] = ["deck": d, "uuid": uuid, "duration": Double(dk.frames) / sampleRate, "stems": stems != nil]
+                    if let live = mix?.live { info["live"] = live.engine }
                     if let level {
                         info["lufs"] = level.lufs; info["peakDb"] = 20 * log10(max(1e-9, level.peak))
                         info["trimDb"] = autoTrimDb(level)
                     }
                     self.emitADJ("loaded", info)
-                    djLog("adj.load deck %d: loaded (%@)", d, stems != nil ? "stems" : "mix")
+                    djLog("adj.load deck %d: loaded (%@)", d, mix?.live != nil ? "live stems, \(mix!.live!.engine)" : stems != nil ? "stems" : "mix")
                 }
                 try await prog.finished.value
                 if early { djLog("adj.load deck %d: all of it decoded", d) }
@@ -314,10 +319,13 @@ extension AppDelegate {
             let dk = mixer.decks[i]
             // (v: read directly, scratched or slowing / speeding up: its speed, so the page's waveform moves smoothly)
             // (dec: how much of its song is decoded, in seconds, while the rest still is: the page keeps hot cues and
-            // jumps out of what isn't yet)
-            return ["t": Double(dk.reportFrame) / sampleRate, "playing": dk.isPlayingOrCoasting, "uuid": adjUUID[i] ?? NSNull(), "v": dk.direct ?? NSNull(),
-                    "dec": dk.decodeComplete ? NSNull() : Double(dk.decodedFrames) / sampleRate]
+            // jumps out of what isn't yet) (live: its live stems, how far along: LiveStemsApp.swift)
+            var d: [String: Any] = ["t": Double(dk.reportFrame) / sampleRate, "playing": dk.isPlayingOrCoasting, "uuid": adjUUID[i] ?? NSNull(), "v": dk.direct ?? NSNull(),
+                                    "dec": dk.decodeComplete ? NSNull() : Double(dk.decodedFrames) / sampleRate]
+            if let l = liveInfo(dk.live, at: dk.position) { d["live"] = l }
+            return d
         }
+        if mixer === self.mixer { for i in shown { emitLivePeaks(deck: i, mixer.decks[i]) } }   // (the stem lanes as they fill in)
         let peaks = shown.map { mixer.decks[$0].takePeak() }, avgs = shown.map { mixer.decks[$0].takeAverage() }
         let mPeak = mixer.takeMasterPeak()
         if mixer === self.mixer { controllers?.s3?.showMeters(peaks, master: mPeak) }   // (the S3's level meters)
