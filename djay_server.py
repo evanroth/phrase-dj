@@ -374,10 +374,10 @@ h1 {{ margin:0; font-size:34px; }} .m {{ color:var(--muted); }} ul {{ margin:0; 
 <div class="box">
   <h1>{e(t['title'] or '')}</h1>
   <div class="m">{e(' · '.join(str(x) for x in [t['artist'], t['album'], t['year']] if x))}</div>
-  {"<p><strong>This song came straight into Phrase DJ,</strong> so its beat grid comes from an estimate. Adding the file to djay and loading it on a deck there gives djay's grid, which is more accurate.</p>" if d.get("own") else """<p><strong>djay hasn't analysed this song yet,</strong> so it has no beat grid. There are two ways to get one:</p>
-  <p><strong>Load it on a deck in djay once,</strong> then open it here again. This is the more accurate way.</p>"""}
+  {"<p><strong>This song came straight into Phrase DJ,</strong> so its beat grid is Phrase DJ's own, worked out from the audio. Adding the file to djay and loading it on a deck there gives djay's grid too, which gets the downbeats right more often.</p>" if d.get("own") else """<p><strong>djay hasn't analysed this song yet,</strong> so it has no beat grid. There are two ways to get one:</p>
+  <p><strong>Load it on a deck in djay once,</strong> then open it here again. That's still the surer way to get the downbeats right.</p>"""}
   <p><button type="button" id="est-go">Estimate a grid</button> <span id="est-note" class="m" role="status"></span></p>
-  <p class="m">Phrase DJ works one out from the audio, usually in under 15 seconds. Expect to check it: on our test library, about half of the estimates had the same downbeats as djay. You can fix it in Grid mode, and djay's grid takes over if djay analyses the song later.</p>
+  <p class="m">Phrase DJ works one out from the audio, usually in under 15 seconds (Settings ▸ Library ▸ Grid estimates says how). On a test library of 1,171 songs, 9 in 10 beats of hip hop, dance and drum &amp; bass landed within 15 ms of djay's, and about 6 in 10 songs had djay's downbeats: check it, and fix it in Grid mode if it's off. If djay analyses the song later, djay's grid takes over, unless Settings ▸ Library prefers Phrase DJ's own grids.</p>
   <script>(() => {{
     const u = {json.dumps(d["uuid"])}, go = document.getElementById("est-go"), note = document.getElementById("est-note");
     let active = false;
@@ -602,7 +602,8 @@ def move_to_front(uuid):
         save_queue()
 
 
-# ---- Phrase's estimated grids: only when you ask, for a song with no djay grid, one at a time. It waits for stem jobs
+# ---- Phrase's estimated grids: only when you ask, for a song with no djay grid (or any song, when Settings ▸ Library
+# prefers Phrase DJ's own grids), one at a time, made the way Settings says (config.grids). It waits for stem jobs
 # and for the queue's pause (paused by you, or by the app while music plays), and can be stopped ----
 EST = {"waiting": [], "current": None, "done": 0, "total": 0, "failed": {}, "finished": set(), "proc": None, "held": None, "stopping": False}
 EST_COND = threading.Condition()

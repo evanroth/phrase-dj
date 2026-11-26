@@ -605,7 +605,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="help">If you use rekordbox (6 or 7) on this Mac, import its library: its playlists and folders, in a folder named rekordbox, and its songs where they are (nothing is copied), with rekordbox's beat grid, key, BPM, hot cues A–H and saved loops (memory cues aren't brought over), and your History. Songs you already have keep their grid and cues and just join the playlists. Changed something in rekordbox? <b>Import again</b>: the playlists are made again, and new grids and cues come across for songs whose grid or cues you haven't changed here. <b>Read only:</b> nothing in rekordbox's library or in your song files is changed; rekordbox can stay open.</div>
       </div>
       <div class="row" id="est-row" hidden>
-        <label for="est-all">Songs without a grid</label>
+        <label for="est-all">Estimate grids</label>
         <div class="ctl"><button type="button" id="est-all"></button><button type="button" id="est-stop" hidden>Stop</button><span id="est-note" class="unit" role="status"></span></div>
         <div class="help">Phrase DJ estimates a beat grid and key from the audio of songs that have none, usually in under 15 seconds a song: songs you add get one on their own; songs from djay Pro that djay hasn't analysed get one when you press this (and, with <b>Use djay Pro's beat grids</b> off, the songs djay has analysed too). Songs estimated another way than <b>Grid estimates</b> says are offered again. Expect to check them: the doubtful ones are listed under Grids to check, in the library, to fix by hand.</div>
       </div>
@@ -917,7 +917,7 @@ function libShow() {
   $("data-note").textContent = SETUP.data.free != null ? `${Math.round(SETUP.data.free / 1e9)} GB free${SETUP.data.driveReady ? "" : " · its drive isn't connected"}` : "";
 }
 $("lib-on").onchange = e => libSave({ djay: { enabled: e.target.checked } }, $("lib-on-note"));
-// (either one changes which songs an estimate could help: the button under Songs without a grid counts them again)
+// (either one changes which songs an estimate could help: the Estimate grids button counts them again)
 $("grid-algo").onchange = e => libSave({ grids: { algorithm: e.target.value } }, $("grid-algo-note")).then(() => estShow().catch(() => {}));
 $("grid-djay").onchange = e => libSave({ grids: { useDjay: e.target.checked } }, $("grid-djay-note")).then(() => estShow().catch(() => {}));
 $("lib-write").onchange = e => {

@@ -19,7 +19,7 @@ Website: <https://phrasedj.evan-roth.com>
 - **PHRASE EDITOR** (`viz_template.html`): edit a song's sections, beat grid and cues.
 - **VIDEO** (`video.html`, `videowave.html`, `video3d.js`): visuals driven by the mix; broadcast to Twitch
   (`broadcast.html`).
-- **Settings** (`settings.html`): themes, controller mappings, stems, the library.
+- **Settings** (`settings.html`): themes, controller mappings, stems, the library and where beat grids come from.
 
 ## Keyboard
 
