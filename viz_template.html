@@ -664,7 +664,7 @@ button.join { font-size: 12px; padding: 3px 8px; }
 addEventListener("error", e => { try { webkit.messageHandlers.engine.postMessage({ cmd: "log", msg: `page error: ${e.message} (line ${e.lineno})` }); } catch (_) {} });
 </script>
 <script src="/song-drop.js"></script>
-<script src="/stem-status.js"></script>
+<script src="/activity.js"></script>
 <script src="/library-marks.js"></script>
 <script src="/library-panel.js"></script>
 <script>
@@ -3413,7 +3413,7 @@ $("lib-big").onclick = () => setLibBig(!LOWER.big);
 addEventListener("keydown", e => { if (e.key === "Escape" && LOWER.big) setLibBig(false); });
 syncLower();
 try { if (EDITABLE) localStorage.setItem("djay.lastTrack", D.uuid); } catch (_) {}   // where the Auto-DJ's Stop comes back to
-if (window.StemStatus) StemStatus.mount($("ss-slot"));   // what's being separated (served by djay_server.py)
+if (window.Activity) Activity.mount($("ss-slot"));   // what's being separated (served by djay_server.py)
 setBar(Math.max(1, barOf(nearestBeat(cues.length ? cues[0].time : 0))));
 drawAll();
 let rt; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(drawAll, 60); });

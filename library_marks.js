@@ -249,7 +249,7 @@
         say([q && `${q} song${q === 1 ? "" : "s"} in the stem queue`, h && `${h} already ha${h === 1 ? "s" : "ve"} stems`,
              d && `${d} need a place for their stems (PHRASE EDITOR)`, e && `${e} couldn't be separated`].filter(Boolean).join(" · ") || "Nothing to separate");
       }
-      if (window.StemStatus) window.StemStatus.refresh();
+      if (window.Activity) window.Activity.refresh();
       return j;
     })
     .catch(e => say(`Couldn't separate stems: ${e.message}`));

@@ -562,7 +562,7 @@ body.vert.four .ch .knobs { gap: 2px; }
 
 <script src="/song-drop.js"></script>
 <script src="/no-library.js"></script>
-<script src="/stem-status.js"></script>
+<script src="/activity.js"></script>
 <script src="/library-marks.js"></script>
 <script src="/hw-highlight.js"></script>
 <script src="/controller-lights.js"></script>
@@ -802,7 +802,7 @@ $("mode-auto").onclick = () => {
 if (!NATIVE) {
   $("waves").innerHTML = ""; document.querySelector(".console").innerHTML = '<p class="native-only">Two-deck mode plays in the Phrase DJ app (it needs its two-deck engine).</p>';
   document.querySelector(".lib").hidden = true;
-  if (window.StemStatus) StemStatus.mount($("ss-slot"));
+  if (window.Activity) Activity.mount($("ss-slot"));
   return;
 }
 const post = m => window.webkit.messageHandlers.engine.postMessage(m);
@@ -3169,7 +3169,7 @@ viewUI(); buildWaves(); buildMixer(); DECKS.forEach(buildDeck); gainUI(); layout
 DECKS.forEach(applyVol);
 post({ cmd: "dd.ctrl", decks: N });   // (a controller connected: the app says which)
 post({ cmd: "dd.cueMix", v: HP.mix }); post({ cmd: "dd.hpGain", v: hpGain(HP.level) }); post({ cmd: "audio.devices" }); outputsUI();
-if (window.StemStatus) StemStatus.mount($("ss-slot"));
+if (window.Activity) Activity.mount($("ss-slot"));
 loadPlaylists();
 setInterval(() => {   // picks up newly separated stems (and djay's playlists changed meanwhile)
   if (LIB.items && !document.querySelector(".lt tr.row:hover")) loadList(true);

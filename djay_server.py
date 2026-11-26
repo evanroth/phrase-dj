@@ -1938,6 +1938,20 @@ def playlist_djay_xml(pid, without=(), only=None):
          "    </NODE>", "  </PLAYLISTS>", "</DJ_PLAYLISTS>"]
     return {"name": d["name"], "text": "\n".join(x) + "\n", "songs": len(keys), "skipped": skipped}
 
+
+def activity():
+    """Everything working in the background, for the pages' activity indicator (activity.js): the stem queue, Phrase's
+    grid estimates (with the songs' names) and Spotify's downloads."""
+    est = estimate_status()
+    with EST_COND:
+        failed = list(EST["failed"].items())[-10:]
+    with LOCK:
+        name = {t["uuid"]: (t.get("title"), t.get("artist")) for t in LIB.tracks}
+    named = lambda u: dict(zip(("title", "artist"), name.get(u, (None, None))))
+    est.update(song=named(est["current"]) if est["current"] else None, failedItems=[{"uuid": u, **named(u), "error": e} for u, e in failed])
+    return {"stems": stems_queue(), "grids": est, "spotify": spotify_sync.job()}
+
+
 def stems_queue():
     jobs = sorted(JOBS.values(), key=lambda j: j.get("queuedAt", 0))
     items = [{k: j.get(k) for k in ("uuid", "title", "artist", "state", "pct", "msg", "error", "est", "dest", "quality",
@@ -3059,6 +3073,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(out))
         if u.path == "/api/stems/queue":
             return self.send(200, json.dumps(stems_queue()))
+        if u.path == "/api/activity":   # what's running in the background: stems, grid estimates, Spotify downloads (activity.js)
+            return self.send(200, json.dumps(activity()))
         if u.path.startswith("/fonts/"):   # Archivo and IBM Plex Mono (fonts/fonts.css), bundled: the pages don't ask Google
             f = os.path.normpath(os.path.join(HERE, u.path.lstrip("/")))
             kind = {".woff2": "font/woff2", ".css": "text/css"}.get(os.path.splitext(f)[1])
@@ -3098,8 +3114,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, open(os.path.join(HERE, "controller_lights.js")).read(), "application/javascript")
         if u.path == "/hw-highlight.js":   # Settings ▸ Controllers: the controls a controller works, highlighted / magnified
             return self.send(200, open(os.path.join(HERE, "hw_highlight.js")).read(), "application/javascript")
-        if u.path == "/stem-status.js":   # the stem queue indicator, shared by the pages
-            return self.send(200, config.with_drive(open(os.path.join(HERE, "stem_status.js")).read()), "application/javascript")
+        if u.path == "/activity.js":   # the background-activity indicator (stems, grids, downloads), shared by the pages
+            return self.send(200, config.with_drive(open(os.path.join(HERE, "activity.js")).read()), "application/javascript")
         if u.path == "/api/library/stems":
             return self.send(200, json.dumps(stems_library()))
         if u.path == "/api/stems/missing":   # every library song without stems: how many could be separated
