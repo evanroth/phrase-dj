@@ -15,8 +15,8 @@ Website: <https://phrasedj.evan-roth.com>
 - **AUTO-MODE** (`autodj.html`, `autodj/`): mixes a playlist by itself, phrase to phrase, and can export the mix.
 - **MASHUP** (`mashup.html`): an acapella over an instrumental, matched in key and tempo.
 - **PHRASE EDITOR** (`viz_template.html`): edit a song's sections, beat grid and cues.
-- **VIDEO** (`video.html`, `videowave.html`, `video3d.js`): visuals driven by the mix; broadcast to Twitch
-  (`broadcast.html`).
+- **VIDEO** (`video.html`, `videowave.html`, `video3d.js`): visuals driven by the mix; broadcast to friends, Twitch
+  or an internet radio station (`broadcast.html`).
 - **Settings** (`settings.html`): themes, controller mappings, stems, the library.
 
 ## How it's built
