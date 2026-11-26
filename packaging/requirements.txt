@@ -71,6 +71,8 @@ torch==2.14.1
 torchvision==0.29.1
 torchaudio==2.11.1
 beat-this @ https://github.com/CPJKU/beat_this/archive/b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c.zip#sha256=b01cb9f5001080f577394b502de487fcb57b3fe755c0603d543afc46cd8cc5cf
+# beatgrid builds from source here (a Rust extension): tools/package.sh needs a Rust toolchain (rustup, 1.87 or newer)
+beatgrid @ https://github.com/tha23rd/beatgrid/archive/ae25ffbdab6539fcdfafe74ed83865721c857cc1.zip#subdirectory=crates/beatgrid-py&sha256=2da54104a18bd1cba15bb713a966b6697dedc0155f5070ec57e083f48eb6d847
 tqdm==4.70.1
 typing_extensions==4.16.0
 urllib3==2.8.0

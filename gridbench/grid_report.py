@@ -2,16 +2,22 @@
 """The beat-grid benchmark as one web page: every method in work/grid-bench/results_*.jsonl scored against djay Pro's
 grids (eval_grid.py), broken down by genre, tempo, how much djay's tempo moves, and decade, with example songs.
 
-Usage (the benchmark Python): python gridbench/grid_report.py [--skip essentia,final0]  ->  work/grid-bench/report.html
-(--skip: leave methods out, e.g. one still running, so the rest are compared on more songs)
+Usage (the benchmark Python): python gridbench/grid_report.py [--skip essentia,final0] [--export DIR]
+  -> work/grid-bench/report.html, and its charts as PNGs beside it
+(--skip: leave methods out, e.g. one still running, so the rest are compared on more songs; --export: also copy the page
+and charts to DIR, with the numbers for machines: data/summary.json, per method and song group, and data/songs.csv, one
+row per song and method. research/beat-grids-2026-11 was made this way)
 """
 import argparse
 import base64
+import csv
+import glob
 import html
 import io
 import json
 import os
 import re
+import shutil
 import sys
 import warnings
 
@@ -185,7 +191,7 @@ def best_for_what(rows, methods, scores, breaks=()):
     return png(fig, "best-for-what")
 
 
-def bars(groups, methods, scores, key, title, ylabel, ylim=(0, 100)):
+def bars(groups, methods, scores, key, title, ylabel, ylim=(0, 100), name=None):
     """Grouped bars: one group per song group, one bar per method."""
     fig, ax = plt.subplots(figsize=(12, 4.2))
     w = .8 / len(methods)
@@ -198,7 +204,7 @@ def bars(groups, methods, scores, key, title, ylabel, ylim=(0, 100)):
     ax.set_title(title, loc="left", fontsize=12)
     ax.grid(axis="y", alpha=.3)
     ax.legend(fontsize=8, ncol=min(6, len(methods)), loc="upper center", bbox_to_anchor=(.5, -.18), frameon=False)
-    return png(fig)
+    return png(fig, name)
 
 
 def heatmap(groups, methods, scores, key, title):
@@ -230,7 +236,7 @@ def tempo_outcomes(methods, scores, us):
     ax.set_xlabel("% of songs")
     ax.set_title("Tempo compared with djay's, all songs", loc="left", fontsize=12)
     ax.legend(ncol=5, fontsize=8, loc="upper center", bbox_to_anchor=(.5, -.2), frameon=False)
-    return png(fig)
+    return png(fig, "tempo-octave")
 
 
 def local_bpm(beats, n=8):
@@ -280,7 +286,9 @@ def table(headers, rows, cls="sortable"):
     return f'<table class="{cls}"><thead><tr>{th}</tr></thead><tbody>{trs}</tbody></table>'
 
 
-def build(skip=()):
+def build(skip=(), export=None):
+    for f in glob.glob(os.path.join(OUT, "*.png")):   # (only this run's charts get exported)
+        os.remove(f)
     truth, res = load_results(skip)
     common, scores = score_all(truth, res)
     beatless = {u for u in common if genre_of(truth[u]) == "A cappella / spoken"}   # no beat to grid: left out
@@ -412,7 +420,7 @@ median share of djay's beats with one of the method's beats within 15 ms, about 
 right" means the same tempo as djay and at least 80% of bars starting on djay's "1". Mixxx and essentia don't detect
 downbeats at all (Mixxx takes the first beat as the 1), so that column doesn't apply to them.</p>
 {table(["method", "beat F ±70 ms", "beats ±30 ms", "beats ±15 ms", "same tempo", "downbeats right", "no grid", "s/song"], head_rows)}
-{bars([("all songs", common)], methods, scores, "beat15", "Beats within 15 ms of djay's (median share)", "%")}
+{bars([("all songs", common)], methods, scores, "beat15", "Beats within 15 ms of djay's (median share)", "%", name="overall")}
 {tempo_outcomes(methods, scores, common)}
 
 <h2>Who wins where</h2>
@@ -431,7 +439,7 @@ beat to grid.</p>
 
 <h2>By tempo</h2>
 <p>djay's BPM for the song.</p>
-{bars(by_tempo, focus, scores, "beat15", "Beats within 15 ms of djay's, by djay's BPM", "%")}
+{bars(by_tempo, focus, scores, "beat15", "Beats within 15 ms of djay's, by djay's BPM", "%", name="by-tempo")}
 {bars(by_tempo, focus, scores, "tempoSame", "Same tempo as djay, by djay's BPM", "% of songs")}
 
 <h2>When the tempo moves (the Fluid Beatgrid question)</h2>
@@ -439,13 +447,13 @@ beat to grid.</p>
 programmed track is under 1%; a live band drifting a few BPM is 3-8%. Over 8% is a real tempo change (a half-time
 section, a medley, a long intro), or often djay itself switching to double or half time partway through, which no
 single-tempo method can match.</p>
-{bars(by_drift, focus, scores, "beat15", "Beats within 15 ms of djay's, by how much djay's tempo moves", "%")}
+{bars(by_drift, focus, scores, "beat15", "Beats within 15 ms of djay's, by how much djay's tempo moves", "%", name="by-drift")}
 {bars(by_drift, focus, scores, "beat30", "Beats within 30 ms of djay's, by how much djay's tempo moves", "%")}
 {bars(by_drift, [m for m in focus if METHODS[m][2]], scores, "phaseOK", "Downbeats right, by how much djay's tempo moves", "% of songs")}
 
 <h2>By decade</h2>
 <p>From the year tag. Older records are mostly played by people, not sequenced, so their tempo wanders.</p>
-{bars(by_decade, focus, scores, "beat15", "Beats within 15 ms of djay's, by decade", "%")}
+{bars(by_decade, focus, scores, "beat15", "Beats within 15 ms of djay's, by decade", "%", name="by-decade")}
 
 <h2>Example songs</h2>
 <p>Top: tempo over time, djay in black (a method counting at half or double speed is scaled to djay's, and the legend
@@ -496,9 +504,54 @@ document.querySelectorAll('table.sortable th').forEach((th,i)=>th.onclick=()=>{{
     with open(path, "w") as f:
         f.write(page)
     print(path, f"{len(common)} songs, {len(methods)} methods")
+    if export:
+        export_to(export, path, methods, scores, common, t, dr, {"genre": by_genre, "djay BPM": by_tempo, "tempo moves": by_drift,
+                                                                  "decade": by_decade, "playlist": rock})
+
+
+def export_to(d, page, methods, scores, common, t, dr, groupings):
+    """The page, its charts, and the numbers behind them, for people and for machines."""
+    os.makedirs(os.path.join(d, "charts"), exist_ok=True)
+    os.makedirs(os.path.join(d, "data"), exist_ok=True)
+    shutil.copy2(page, os.path.join(d, "report.html"))
+    for f in glob.glob(os.path.join(OUT, "*.png")):
+        shutil.copy2(f, os.path.join(d, "charts", os.path.basename(f)))
+    keys = {"beatF": "beat_f70", "beat30": "beats_30ms_pct", "beat15": "beats_15ms_pct", "tempoSame": "same_tempo_pct", "phaseOK": "downbeats_right_pct"}
+
+    def summary(us, m):
+        xs = [scores[m][u] for u in us]
+        out = {"songs": len(xs), **{v: round(stat(xs, k), 4) for k, v in keys.items() if k != "phaseOK" or METHODS[m][2]}}
+        out["no_grid_pct"] = round(100 * float(np.mean([bool(x.get("fail")) for x in xs])), 2)
+        return out
+    js = {"songs": len(common), "metrics": {
+        "beat_f70": "median F-measure of the method's beats against djay's, within 70 ms",
+        "beats_30ms_pct": "median share of djay's beats with one of the method's within 30 ms",
+        "beats_15ms_pct": "median share of djay's beats with one of the method's within 15 ms",
+        "same_tempo_pct": "songs whose median beat gap is within 3% of djay's",
+        "downbeats_right_pct": "songs with the same tempo as djay and at least 80% of bars starting on djay's downbeats (methods with no downbeat detector: left out)",
+        "no_grid_pct": "songs where the method made fewer than 8 beats or failed"},
+        "methods": {m: {"label": METHODS[m][0], "how": METHODS[m][1], "all": summary(common, m),
+                        "groups": {kind: {g: summary(us, m) for g, us in gs} for kind, gs in groupings.items()}} for m in methods}}
+    with open(os.path.join(d, "data", "summary.json"), "w") as f:
+        json.dump(js, f, indent=1)
+    with open(os.path.join(d, "data", "songs.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["djay_id", "song", "genre", "year", "djay_bpm", "djay_tempo_moves_pct", "rock_playlist", "method", "beat_f70",
+                    "beats_30ms", "beats_15ms", "tempo_vs_djay", "downbeats_right", "no_grid", "seconds"])
+        for u in sorted(common, key=lambda u: t[u]["name"].lower()):
+            meta = [u, t[u]["name"], genre_of(t[u]), year(t[u]) or "", round(djay_bpm(t[u]), 2), round(100 * (dr[u] - 1), 2),
+                    int("Rock" in (t[u].get("playlists") or []))]
+            for m in methods:
+                x = scores[m][u]
+                r = ["", "", "", "", ""] if x.get("fail") else [round(x["beatF"], 4), round(x["beat30"], 4), round(x["beat15"], 4), x["tempo"],
+                                                                  int(bool(x["phaseOK"])) if METHODS[m][2] else ""]
+                w.writerow(meta + [m] + r + [int(bool(x.get("fail"))), x.get("secs") or ""])
+    print("exported to", d)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip", default="")
-    build([m for m in ap.parse_args().skip.split(",") if m])
+    ap.add_argument("--export")
+    a = ap.parse_args()
+    build([m for m in a.skip.split(",") if m], a.export)

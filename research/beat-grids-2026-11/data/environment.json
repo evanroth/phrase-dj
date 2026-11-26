@@ -1,0 +1,23 @@
+{
+  "run": "2026-11-26",
+  "by": "Jamie, with Claude (Anthropic) running the benchmark",
+  "phrase_dj": {"branch": "own-beat-grids", "pr": "https://github.com/evanroth/phrase-dj/pull/9", "code_commit": "d7ff0cc",
+                "bench_code": ["gridbench/eval_grid.py", "gridbench/grid_report.py", "gridbench/mixxx_beats.py", "gridbench/mixxx_qm/"]},
+  "reference": {"app": "djay Pro for Mac", "version": "5.6.11", "grid": "djay's automatic grid (Fluid Beatgrid) with any edits made in djay; none of the scored songs had a hand-fixed grid",
+                "library": "Jamie's djay library: 1,303 songs, 1,187 with a djay grid and an audio file, 1,171 scored (16 a cappella or spoken tracks left out)"},
+  "methods": {
+    "beat_this": {"url": "https://github.com/CPJKU/beat_this", "commit": "b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c", "package_version": "1.1.0",
+                  "checkpoint": "final0", "dbn": false, "license": "MIT (code and weights)"},
+    "beatgrid": {"url": "https://github.com/tha23rd/beatgrid", "commit": "ae25ffbdab6539fcdfafe74ed83865721c857cc1", "package_version": "0.1.0",
+                 "license": "MIT or Apache-2.0; network distilled from Beat This! final0, partly trained on Raveform labels (CC BY 4.0)"},
+    "mixxx": {"url": "https://github.com/mixxxdj/mixxx", "branch": "2.5", "commit": "769561fd942ccead0b99b2fc39bf9fe4c4b4f4e4",
+              "how": "lib/qm-dsp built into a small CLI (gridbench/mixxx_qm), as AnalyzerQueenMaryBeats; BeatUtils ported to Python (gridbench/mixxx_beats.py)",
+              "license": "GPL-2.0-or-later", "wiki": "https://github.com/mixxxdj/mixxx/wiki/Beat-and-Bar-Edit-Workflow"},
+    "essentia": {"url": "https://github.com/MTG/essentia", "package_version": "2.1b6.dev1389", "algorithm": "RhythmExtractor2013 (multifeature, degara)",
+                 "license": "AGPL-3.0: a reference point only, not shipped"},
+    "librosa": {"url": "https://github.com/librosa/librosa", "package_version": "1.0.1", "algorithm": "onset_strength + beat_track"}
+  },
+  "software": {"python": "3.12.16", "numpy": "2.5.5", "scipy": "1.18.1", "torch": "2.15.0", "soxr": "1.1.0", "matplotlib": "3.11.2",
+               "ffmpeg": "9.0.2"},
+  "hardware": {"machine": "Apple M3 Max", "os": "macOS 27.2.1", "beat_this_device": "mps"}
+}

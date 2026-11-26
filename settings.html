@@ -617,9 +617,19 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="help">Log in to Spotify to see your Liked Songs and playlists, then <b>Sync</b> one, or open it and get single tracks; syncs wait their turn. Spotify's audio can't be downloaded, so each track is found on YouTube (the upload whose length matches best, the artist's own audio first), saved in your data folder (<span class="path">Spotify</span>) tagged with Spotify's title and artist, and added as if you'd dragged it in. A synced playlist becomes one of yours, in a folder named Spotify; sync it again for its new tracks. Check what you get: now and then YouTube's match is another version. <b>Add account…</b> logs in another Spotify account (on Spotify's page, “Not you?” changes who's logged in there); switch between them by name. Phrase DJ has no Spotify app of its own yet: make one at developer.spotify.com, add the redirect URI <span class="path">http://127.0.0.1:8888/callback</span>, and paste its client ID here.</div>
       </div>
       <div class="row" id="est-row" hidden>
-        <label for="est-all">Songs without a grid</label>
+        <label for="est-all">Estimate grids</label>
         <div class="ctl"><button type="button" id="est-all"></button><button type="button" id="est-stop" hidden>Stop</button><span id="est-note" class="unit" role="status"></span></div>
-        <div class="help">Phrase DJ estimates a beat grid and key from the audio of songs that have none, usually in under 15 seconds a song: songs you add get one on their own; songs from djay Pro that djay hasn't analysed get one when you press this. A djay grid is never replaced. Expect to check them (on our test library about half matched djay's downbeats, and about half its key): the doubtful ones are listed under Grids to check, in the library, to fix by hand. With djay, loading a song there is more accurate, and djay's grid takes over.</div>
+        <div class="help">Phrase DJ estimates a beat grid and key from the audio of songs that have none, usually in under 15 seconds a song: songs you add get one on their own; songs from djay Pro that djay hasn't analysed get one when you press this (and, with <b>Use djay Pro's beat grids</b> off, the songs djay has analysed too). Songs estimated another way than <b>Grid estimates</b> says are offered again. Expect to check them: the doubtful ones are listed under Grids to check, in the library, to fix by hand.</div>
+      </div>
+      <div class="row">
+        <label for="grid-algo">Grid estimates</label>
+        <div class="ctl"><select id="grid-algo"><option value="hybrid">Best: beatgrid + Beat This!</option><option value="beat_this">Beat This! only</option><option value="beatgrid">beatgrid only</option></select><span id="grid-algo-note" class="unit" role="status"></span><div id="grid-bg-note" class="unit bad" hidden>beatgrid isn't installed here, so estimates use Beat This! only.</div></div>
+        <div class="help">How Phrase DJ works out a beat grid from a song's audio. <b>Best</b> fits one exact tempo where the music is steady (dance, hip hop, drum &amp; bass) and places every beat on its own where a band drifts (rock, soul, funk): on a test library of 1,171 songs, 81% of beats landed within 15 ms of djay Pro's, and 90-96% on hip hop, dance and jungle. <b>Beat This! only</b> always follows the music beat by beat (79%). <b>beatgrid only</b> is the quickest and the tightest on steady music, but loses the beat when the tempo moves.</div>
+      </div>
+      <div class="row djay-only">
+        <label for="grid-djay">Use djay Pro's beat grids</label>
+        <div class="ctl"><input type="checkbox" id="grid-djay"><span id="grid-djay-note" class="unit" role="status"></span></div>
+        <div class="help">On: a song djay Pro has analysed uses djay's grid, and Phrase DJ's estimate is only for the rest. Off: Phrase DJ's own grid is used wherever there is one, and djay's is the fallback until a song is estimated (press <b>Estimate grids</b> above). A song whose grid you edited on djay's grid stays on djay's grid. Hot cues and section edits keep their times either way.</div>
       </div>
       <div class="row">
         <span class="lab">djay Pro <span class="unit">(optional)</span></span>
@@ -981,6 +991,9 @@ function libShow() {
   $("lib-write-note").textContent = d.cueWritesBlocked ? `Off for now: ${d.cueWritesBlocked}` : "";
   $("lib-path").textContent = d.library; $("lib-meta").textContent = d.metadata;
   $("data-path").textContent = SETUP.data.root;
+  const g = SETUP.grids || {};
+  $("grid-algo").value = g.algorithm || "hybrid"; $("grid-djay").checked = g.useDjay !== false;
+  $("grid-bg-note").hidden = g.beatgridInstalled !== false || g.algorithm === "beat_this";
   const dj = SETUP.djson;
   if (dj) {
     $("djson-path").textContent = dj.dir;
@@ -993,6 +1006,9 @@ function libShow() {
   $("data-note").textContent = SETUP.data.free != null ? `${Math.round(SETUP.data.free / 1e9)} GB free${SETUP.data.driveReady ? "" : " · its drive isn't connected"}` : "";
 }
 $("lib-on").onchange = e => libSave({ djay: { enabled: e.target.checked } }, $("lib-on-note"));
+// (either one changes which songs an estimate could help: the Estimate grids button counts them again)
+$("grid-algo").onchange = e => libSave({ grids: { algorithm: e.target.value } }, $("grid-algo-note")).then(() => estShow().catch(() => {}));
+$("grid-djay").onchange = e => libSave({ grids: { useDjay: e.target.checked } }, $("grid-djay-note")).then(() => estShow().catch(() => {}));
 $("lib-write").onchange = e => {
   if (e.target.checked && !confirm("Let Phrase DJ write hot cues into djay Pro's library when you press Update djay Pro?\n\nIt's the only thing Phrase DJ would change in djay Pro. djay Pro must be closed, and a backup is made first; iCloud sync may later put the old cues back.")) { e.target.checked = false; return; }
   libSave({ djay: { allowCueWrites: e.target.checked } }, $("lib-write-note"));
