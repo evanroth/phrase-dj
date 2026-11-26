@@ -93,6 +93,9 @@ else:
     STEMS_RUN = ["arch", "-arm64", STEMS_PY]                 # (this server runs under Rosetta; the stems venv is native)
     HELPER_RUN = ["arch", "-arm64", HELPER_PY]               # (the phrasing venv is native too since 2026-11-14: started from
     #                                                          the server under Rosetta, it ran x86_64 and numpy wouldn't load)
+    # (a server run by a macOS framework Python, as Homebrew's python3 is, has __PYVENV_LAUNCHER__ set: a venv's Python
+    # started from it took that Python's place and had none of its own packages, so every helper failed at once)
+    os.environ.pop("__PYVENV_LAUNCHER__", None)
 
 # Phrase labels: each section has one of these types plus an optional free-text note ("Piano solo").
 SECTION_TYPES = ("Verse", "Chorus", "Bridge", "Break", "Instrumental", "Intro", "Outro")

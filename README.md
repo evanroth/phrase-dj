@@ -19,6 +19,25 @@ Website: <https://phrasedj.evan-roth.com>
   (`broadcast.html`).
 - **Settings** (`settings.html`): themes, controller mappings, stems, the library.
 
+## Keyboard
+
+TWO DECK and FOUR DECK work without a controller. Phrase DJ's own layout puts deck 1 under the left hand and deck 2
+under the right:
+
+| | Deck 1 | Deck 2 |
+|---|---|---|
+| Hot cues 1-4 (an empty one is set; shift clears) | `1` `2` `3` `4` | `7` `8` `9` `0` |
+| Stems on / off: vocals, melody, bass, drums (shift: alone) | `Q` `W` `E` `R` | `U` `I` `O` `P` |
+| Nudge slower / faster (held) | `A` `S` | `J` `K` |
+| Jump back / forward a bar (shift: 8 bars) | `D` `F` | `L` `;` |
+| CUE, PLAY, SYNC | `Z` `X` `C` | `M` `,` `.` |
+| Load the song you clicked in the library | ⌘← or shift `G` | ⌘→ or shift `H` |
+
+Space plays or stops the last deck you used. Enter opens the library.
+
+Settings ▸ Keyboard switches to djay Pro's layout, changes any key (click it, press the new one) and saves your own
+sets, which you can export and share. The layouts are plain `"key": "action"` lists in `keyboard_map.js`.
+
 ## How it's built
 
 - `app/`: the Swift app (macOS, Apple Silicon). It shows the pages and plays the audio.
@@ -44,10 +63,7 @@ The first run asks where djay Pro's library is and where Phrase DJ should keep i
 
 `tools/package.sh` makes the standalone app and DMG (its own Python, ffmpeg and stem models inside).
 
-Checks that need no person and no window, for agents too: `livecheck` (built beside the app) plays real-time stems
-through a real deck. `tools/check_live_stems.py` checks the separator alone. `tools/audio_report.py` turns WAVs into
-a picture and finds clicks. The app takes `--silent --always-draw --quit-after <s>` with `--page …&selftest=…` and
-`--shot`, and writes what it sees to `~/Library/Logs/DJDeck.log`. `stems/LIVE.md` has the commands.
+`AGENTS.md` has the rest of the developer notes: the stem models, checks, logs and debugging.
 
 ## Licence
 

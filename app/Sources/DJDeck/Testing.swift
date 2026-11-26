@@ -1,9 +1,9 @@
 import AppKit
 import WebKit
 
-/// Flags for running the app under a test or an agent (AGENTS.md: Headless checks). The others, older, where they act:
-/// --page <path> and --shot <png> [--shot-after s] (main.swift), --no-controllers, --log-main-stalls, --auto-confirm
-/// (JSDialogs.swift), --dev.
+/// Flags for running the app under a test or an agent (AGENTS.md: Check your change). The others, older, where they act:
+/// --page <path> and --shot <png> [--shot-after s] (main.swift), --no-controllers, --log-main-stalls (Diagnostics.swift),
+/// --auto-confirm (JSDialogs.swift), --dev.
 ///   --silent           plays to no one: every output at volume 0 (the engines still run, as they would)
 ///   --always-draw      the page draws, and runs its timers on time, behind other windows too
 ///   --quit-after <s>   quits then, without asking even with music playing

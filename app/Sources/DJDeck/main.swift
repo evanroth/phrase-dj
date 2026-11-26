@@ -57,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var scratchClockOffset = Double.infinity         // the page's clock → this one, while scratching (TwoDeck.swift)
     var scratchArrivals: [CFTimeInterval] = []     // when the last scratch's moves arrived (TwoDeck.swift, for the log)
     var timer: Timer?
+    var pageWatch: PageWatch?   // (the page answering: Diagnostics.swift)
     var lagAsked = 0.0, lagCached = 0.0   // the single player's output latency, as last asked (emit)
     var beats: [Double] = [], fd = 0
     var lastFired = 0, wasPlaying = false, loadSeq = 0
@@ -65,21 +66,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     init(track: String?) { firstTrack = track }
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        Diag.start()   // (the log's header, hang and crash watch: Diagnostics.swift)
         buildMenu()
         setUpLiveStems()
         // the same I/O size as the mixer: two outputs on one device asking for different sizes left this one stalled
         // (running, but never called) once the mixer started
-        do { try deck.startOutput(bufferFrames: 256, volume: AppDelegate.outputVolume, deviceUID: mainOutputUID) } catch { NSLog("audio output failed: \(error)") }
+        do { try deck.startOutput(bufferFrames: 256, volume: AppDelegate.outputVolume, deviceUID: mainOutputUID) } catch { djLog("audio output failed: %@", "\(error)") }
         watchOutputDevices { [weak self] in MainActor.assumeIsolated { self?.outputsChanged() } }
         // (--no-controllers: a test copy run beside the app leaves the controller to it)
         controllers = CommandLine.arguments.contains("--no-controllers") ? nil : Controllers(app: self)
-        // (--log-main-stalls, a test: the main thread's hold-ups over 60 ms, to set against the page's)
-        if CommandLine.arguments.contains("--log-main-stalls") {
-            var last = CACurrentMediaTime()
-            Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { _ in
-                let n = CACurrentMediaTime(); if n - last > 0.08 { djLog("main thread held up ~%.0f ms", (n - last - 0.02) * 1000) }; last = n
-            }
-        }
+        // (--log-main-stalls, a test: the main thread's hold-ups over 60 ms, to set against the page's: Diagnostics.swift)
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "engine")
         cfg.userContentController.addUserScript(WKUserScript(source: "window.__NATIVE_ENGINE = true;", injectionTime: .atDocumentStart, forMainFrameOnly: false))
@@ -87,15 +83,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         cfg.userContentController.addUserScript(WKUserScript(source: AppDelegate.settingsOverlayScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         cfg.userContentController.addUserScript(WKUserScript(source: AppDelegate.castButtonScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         cfg.userContentController.addUserScript(WKUserScript(source: AppDelegate.brandScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))   // (the logo, top bar's left: Brand.swift)
+        cfg.userContentController.addUserScript(WKUserScript(source: PageWatch.stallScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         cfg.mediaTypesRequiringUserActionForPlayback = []
         web = DragWebView(frame: .zero, configuration: cfg)
         web.isInspectable = true  // Safari ▸ Develop ▸ DJ Deck, for debugging the page
         if CommandLine.arguments.contains("--always-draw") { alwaysDraw() }
         web.navigationDelegate = self
         web.uiDelegate = self   // (the pages' alert / confirm / prompt: JSDialogs.swift)
+        pageWatch = PageWatch(web)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 960),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "Phrase DJ"
+        window.title = Diag.devMode ? "Phrase DJ (dev)" : "Phrase DJ"
         window.isReleasedWhenClosed = false   // (closing it quits; if that's cancelled, it opens again)
         window.contentView = web
         window.center(); window.setFrameAutosaveName("DJDeckMain")
@@ -128,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         RunLoop.main.add(t, forMode: .common)
         timer = t
         NSApp.activate()
+        reloadPagesOnChange()   // (a development server with --reload: DevReload.swift)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
@@ -171,6 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
         stemPause.quitting()
         stopBundledServer()   // (the packaged app's own server goes with it)
+        Diag.quitting()
     }
 
     // VIDEO's page (video.html): the app serves it from the project folder, beside the server's pages, so it opens
@@ -213,6 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         // a mode switch hands its music on (Handoff.swift): that keeps playing; everything else stops
         let h = handoff.flatMap { -$0.at.timeIntervalSinceNow < 5 ? $0 : nil }
         if h == nil { handoff = nil }
+        pageWatch?.reset()
         deck.setClicks(beats: nil)   // (Grid mode's click belongs to the page that set it)
         if h?.single == nil { deck.pause() }
         // the mixer stops too (the Auto-DJ or two- / four-deck mode was on the page being left); an export carries on
@@ -413,6 +414,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         view.addItem(withTitle: "Back", action: #selector(goBack), keyEquivalent: "[").target = self
         view.addItem(withTitle: "Forward", action: #selector(goForward), keyEquivalent: "]").target = self
         viewItem.submenu = view
+        if Diag.devMode { main.addItem(debugMenuItem()) }
+        main.addItem(helpMenuItem())
         NSApp.mainMenu = main
     }
 

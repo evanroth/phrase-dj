@@ -167,6 +167,18 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
 .map-bar input[type=search] { flex: 1 1 180px; min-width: 0; max-width: 300px; font: 13px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 .map-bar label { font-size: 13px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px; }
 .map-bar .sp { flex: 1 1 0; }
+/* Settings ▸ Keyboard: a row an action, its keys on each deck */
+.krow { display: grid; grid-template-columns: min(260px, 40%) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 3px 8px; border-radius: 6px; }
+.krow.page { grid-template-columns: min(260px, 40%) minmax(0, 2fr); }
+.krow:hover { background: var(--select); }
+.krow .kn { font-size: 13px; min-width: 0; }
+.krow.head { font: 600 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.krow.head:hover { background: none; }
+.kk { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 26px; }
+.kc { font: 600 12.5px var(--mono); min-width: 30px; padding: 3px 8px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.kc.add { color: var(--muted); font-weight: 400; min-width: 26px; padding: 3px 6px; opacity: 0.35; }
+.krow:hover .kc.add, .kc.add:focus-visible, .kc.add.rec { opacity: 1; }
+.kc.rec { background: var(--seq); color: #fff; border-color: var(--seq); }
 .map-devs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .map-devs button { display: inline-flex; align-items: center; gap: 7px; font: 600 13px var(--body); padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
 .map-devs button[aria-checked="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -243,7 +255,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
   <div class="layout">
   <nav class="toc" aria-label="Settings sections">
     <div class="grp">Audio</div><a href="#sound">Sound</a><a href="#stems">Stems</a>
-    <div class="grp">Decks</div><a href="#decks">Two &amp; four deck</a><a href="#play">Play / pause</a><a href="#controllers">Controllers</a><a href="#mapping">Controller mapping</a>
+    <div class="grp">Decks</div><a href="#decks">Two &amp; four deck</a><a href="#play">Play / pause</a><a href="#keyboard">Keyboard</a><a href="#controllers">Controllers</a><a href="#mapping">Controller mapping</a>
     <div class="grp">Mixing</div><a href="#auto">AUTO-MODE &amp; MASHUP</a>
     <div class="grp">Look</div><a href="#display">Display &amp; themes</a>
     <div class="grp">Library</div><a href="#library">Library</a>
@@ -365,6 +377,22 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="ctl"><input type="number" id="vin-stop" class="secs" min="0" max="5" step="0.1" inputmode="decimal"><span class="unit">seconds</span></div>
         <div class="help">Pause stops the record as a turntable does when its motor stops: it slows to a halt over this long, its pitch falling (a vinyl stop). 0: it stops at once. In TWO / FOUR DECK.</div>
       </div>
+    </section>
+    <section id="keyboard" aria-labelledby="h-keys">
+      <h2 id="h-keys">Keyboard</h2>
+      <p class="map-intro">Play TWO DECK and FOUR DECK from the keyboard. Pick a layout, or change any key: click it and press the keys you want (Delete takes it away, Esc leaves it). Changing a built-in layout saves your own copy; your sets stay on this Mac, and Export makes a file to share one.</p>
+      <div class="map-bar">
+        <select id="kb-set" aria-label="Keyboard layout"></select>
+        <button type="button" id="kb-new">Save as…</button>
+        <button type="button" id="kb-rename">Rename…</button>
+        <button type="button" id="kb-delete">Delete</button>
+        <span class="sp"></span>
+        <button type="button" id="kb-export">Export…</button>
+        <button type="button" id="kb-import">Import…</button>
+        <input type="file" id="kb-file" accept=".json,application/json" hidden>
+      </div>
+      <div class="map-mon" id="kb-mon" role="status" aria-live="polite"></div>
+      <div class="map-list" id="kb-list"></div>
     </section>
     <section id="controllers" aria-labelledby="h-ctrl">
       <h2 id="h-ctrl">Controllers</h2>
@@ -1663,5 +1691,111 @@ if (NATIVE) {
   post({ cmd: "dd.mapWatch", on: true }); post({ cmd: "dd.mapGet" });
   addEventListener("pagehide", () => post({ cmd: "dd.mapWatch", on: false }));
 } else { for (const id of ["map-learn", "map-reveal", "map-reset", "pc-open"]) $(id).disabled = true; }
+})();
+</script>
+<script src="/keyboard-map.js"></script>
+<script>
+// Settings ▸ Keyboard: the layouts (keyboard_map.js), which is in use, and your own sets, kept in the page's storage
+// (TWO / FOUR DECK reads it, at once). A key is changed by pressing the new one; a built-in layout is never changed:
+// the first change makes your own copy of it.
+(() => {
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine);
+const K = window.PhraseKeys;
+if (!K) return;
+let st = K.load(), REC = null;   // REC: { a: the action, k: the key being replaced (null: a new one) }
+const cur = () => K.current(st);
+let NOTE = "";   // (said before the next message: the copy a change to a built-in layout made)
+const mon = t => { $("kb-mon").innerHTML = NOTE + (t || (NOTE ? "" : "Used in TWO DECK and FOUR DECK as soon as it changes.")); NOTE = ""; };
+// the deck actions in groups, in the order ACTIONS lists them
+const GROUPS = [["Transport", /^(play|cue|sync|keySync|load)$/], ["Hot cues", /Cue\d$/], ["Stems", /^(stem|solo)\d$/],
+  ["Moving", /^(jump|nudge|tempo)/], ["Loops", /^(loop|reloop)/]];
+
+function render() {
+  const c = cur(), byAct = new Map();
+  for (const [k, a] of Object.entries(c.keys)) { const ck = K.canonical(k); if (ck) byAct.set(a, [...(byAct.get(a) || []), ck]); }
+  $("kb-set").innerHTML = K.layouts(st).map(l => `<option value="${esc(l.id)}"${l.id === c.id ? " selected" : ""}>${esc(l.name)}${l.builtIn ? " (built in)" : ""}</option>`).join("");
+  $("kb-rename").disabled = $("kb-delete").disabled = c.builtIn;
+  const cell = a => `<span class="kk">${(byAct.get(a) || []).map(k => {
+      const rec = REC && REC.a === a && REC.k === k;
+      return `<button type="button" class="kc${rec ? " rec" : ""}" data-a="${esc(a)}" data-k="${esc(k)}" title="${esc(k)}">${rec ? "Press keys…" : esc(K.pretty(k))}</button>`;
+    }).join("")}<button type="button" class="kc add${REC && REC.a === a && REC.k == null ? " rec" : ""}" data-a="${esc(a)}" aria-label="Add a key">${REC && REC.a === a && REC.k == null ? "Press keys…" : "+"}</button></span>`;
+  let html = "";
+  for (const [g, re] of GROUPS) {
+    html += `<div class="krow head"><span>${g}</span><span>Deck 1</span><span>Deck 2</span></div>`;
+    for (const [id, label] of K.ACTIONS.deck.filter(([id]) => re.test(id))) html += `<div class="krow"><span class="kn">${esc(label)}</span>${cell(`deck1.${id}`)}${cell(`deck2.${id}`)}</div>`;
+  }
+  html += `<div class="krow head page"><span>Page</span><span>Either deck</span></div>`;
+  for (const [id, label] of K.ACTIONS.page) html += `<div class="krow page"><span class="kn">${esc(label)}</span>${cell(id)}</div>`;
+  $("kb-list").innerHTML = html;
+  $("kb-list").querySelectorAll(".kc").forEach(b => b.onclick = () => { REC = { a: b.dataset.a, k: b.dataset.k || null }; render(); mon("Press the keys for it: Delete takes it away, Esc leaves it as it was."); });
+}
+
+/** The set in use, as one of yours (a built-in one: copied first, and that copy used from now on). */
+function mine() {
+  const c = cur(); if (!c.builtIn) return st.sets[c.id];
+  const names = new Set(K.layouts(st).map(l => l.name));
+  let name = `${c.name} (mine)`; for (let i = 2; names.has(name); i++) name = `${c.name} (mine ${i})`;
+  const id = `mine-${Date.now().toString(36)}`;
+  st.sets[id] = { name, keys: { ...c.keys } }; st.use = id;
+  NOTE = `Saved as your own set, “${esc(name)}” (${esc(c.name)} stays as it was). `;
+  return st.sets[id];
+}
+function keep() { K.save(st); render(); }
+const what = a => { const x = K.action(a); return x ? `${x.deck != null ? `Deck ${x.deck + 1} · ` : ""}${x.label}` : a; };
+
+addEventListener("keydown", e => {
+  if (!REC) return;
+  e.preventDefault(); e.stopPropagation();
+  if (["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "CapsLock", "Fn"].includes(e.code)) return;   // (a modifier alone: the key comes next)
+  const r = REC, plain = !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
+  REC = null;
+  if (e.code === "Escape" && plain) { mon(); render(); return; }
+  if ((e.code === "Backspace" || e.code === "Delete") && plain) {
+    if (r.k) { const s = mine(), was = Object.keys(s.keys).find(k => K.canonical(k) === r.k); if (was) delete s.keys[was]; mon(`${esc(K.pretty(r.k))} does nothing now.`); }
+    else mon();
+    keep(); return;
+  }
+  const k = K.fromEvent(e);
+  if (!k) { mon("That key can't be used."); render(); return; }
+  const s = mine(), keys = Object.keys(s.keys), old = keys.find(x => K.canonical(x) === k), took = old && s.keys[old] !== r.a ? s.keys[old] : null;
+  if (old) delete s.keys[old];
+  if (r.k) { const was = keys.find(x => K.canonical(x) === r.k); if (was) delete s.keys[was]; }
+  s.keys[k] = r.a;
+  mon(`${esc(K.pretty(k))}: ${esc(what(r.a))}.${took ? ` (It was ${esc(what(took))}, which has no key now.)` : ""}${e.metaKey ? " A ⌘ key the app's menus use (⌘R, ⌘Q …) still goes to the menu." : ""}`);
+  keep();
+}, true);
+addEventListener("pointerdown", e => { if (REC && !e.target.closest(".kc")) { REC = null; mon(); render(); } }, true);
+
+$("kb-set").onchange = e => { st.use = e.target.value; REC = null; mon(); keep(); };
+$("kb-new").onclick = () => {
+  const c = cur(), name = (prompt("Name for the new set", `${c.name} (mine)`) || "").trim(); if (!name) return;
+  const id = `mine-${Date.now().toString(36)}`; st.sets[id] = { name, keys: { ...c.keys } }; st.use = id; mon(`Saved as “${esc(name)}”.`); keep();
+};
+$("kb-rename").onclick = () => { const s = mine(), name = (prompt("New name", s.name) || "").trim(); if (name) { s.name = name; keep(); } };
+$("kb-delete").onclick = () => {
+  const c = cur(); if (c.builtIn || !confirm(`Delete “${c.name}”?`)) return;
+  delete st.sets[c.id]; st.use = "phrasedj"; mon(`Deleted “${esc(c.name)}”: back to Phrase DJ's layout.`); keep();
+};
+$("kb-export").onclick = () => {
+  const c = cur(), text = JSON.stringify({ name: c.name, keys: c.keys }, null, 2) + "\n", name = `${c.name.replace(/[\/:]/g, "-")} keyboard.json`;
+  if (NATIVE) { window.webkit.messageHandlers.engine.postMessage({ cmd: "saveFile", id: "kb-export", name, text }); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name; a.click();
+};
+$("kb-import").onclick = () => $("kb-file").click();
+$("kb-file").onchange = async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+  let j = null; try { j = JSON.parse(await f.text()); } catch (_) {}
+  if (!j || typeof j.keys !== "object") { mon(`${esc(f.name)} isn't a keyboard layout.`); return; }
+  const keys = {}; let left = 0;
+  for (const [k, a] of Object.entries(j.keys)) { const ck = K.canonical(k); if (ck && typeof a === "string" && K.action(a)) keys[ck] = a; else left++; }
+  const name = String(j.name || f.name.replace(/\.json$/i, "")).trim() || "Imported", id = `mine-${Date.now().toString(36)}`;
+  st.sets[id] = { name, keys }; st.use = id;
+  mon(`Imported “${esc(name)}”: ${Object.keys(keys).length} keys.${left ? ` ${left} left out (a key or action Phrase DJ doesn't know).` : ""}`); keep();
+};
+// (changed in another window meanwhile: shown as it is now)
+addEventListener("storage", e => { if (e.key === K.STORE) { st = K.load(); render(); } });
+mon(); render();
 })();
 </script>

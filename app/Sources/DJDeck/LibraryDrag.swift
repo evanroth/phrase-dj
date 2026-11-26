@@ -129,15 +129,16 @@ extension AppDelegate {
     func saveFile(_ m: [String: Any]) {
         guard let text = m["text"] as? String, let id = m["id"] as? String else { return }
         let name = ((m["name"] as? String) ?? "Playlist.m3u8").replacingOccurrences(of: "/", with: "-")
-        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music/Phrase DJ Playlists", isDirectory: true)
+        let ext = (name as NSString).pathExtension.isEmpty ? "m3u8" : (name as NSString).pathExtension
+        // (a playlist: beside the others; anything else, as Settings ▸ Keyboard's exported layout: Documents)
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(ext == "json" ? "Documents" : "Music/Phrase DJ Playlists", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let panel = NSSavePanel()
         panel.directoryURL = dir
         panel.nameFieldStringValue = name
-        let ext = (name as NSString).pathExtension.isEmpty ? "m3u8" : (name as NSString).pathExtension
         if let t = UTType(filenameExtension: ext) { panel.allowedContentTypes = [t] }
         panel.message = ext == "xml" ? "Save the playlist, then in djay Pro: External Apps ▸ RB Collection ▸ Select File (or Configure, to switch files)"
-                                     : "Save the playlist file"
+                      : ext == "json" ? "Save the file" : "Save the playlist file"
         let reply = { [weak self] (r: [String: Any]) in
             let s = (try? JSONSerialization.data(withJSONObject: r)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
             self?.web.evaluateJavaScript("window.__savedFile && window.__savedFile(\(String(reflecting: id)), \(s))")
