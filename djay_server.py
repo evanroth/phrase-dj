@@ -603,10 +603,12 @@ def move_to_front(uuid):
         save_queue()
 
 
-# ---- Phrase's estimated grids: only when you ask, for a song with no djay grid (or any song, when Settings ▸ Library
-# prefers Phrase DJ's own grids), one at a time, made the way Settings says (config.grids). It waits for stem jobs
-# and for the queue's pause (paused by you, or by the app while music plays), and can be stopped ----
-EST = {"waiting": [], "current": None, "done": 0, "total": 0, "failed": {}, "finished": set(), "proc": None, "held": None, "stopping": False}
+# ---- Phrase's estimated grids, for a song with no djay grid (or any song, when Settings ▸ Library prefers Phrase DJ's
+# own grids), one at a time, made the way Settings says (config.grids): on their own unless Settings turns that off
+# (estimate_auto), at once for a song loaded on a deck (estimate_now), else when you ask. It waits for stem jobs and for
+# the queue's pause (paused by you, or by the app while music plays), but a song being loaded doesn't wait; it can be
+# stopped ----
+EST = {"waiting": [], "current": None, "done": 0, "total": 0, "failed": {}, "finished": set(), "proc": None, "held": None, "stopping": False, "urgent": set()}
 EST_COND = threading.Condition()
 
 
@@ -1199,9 +1201,9 @@ def estimate_candidates():
     return [t["uuid"] for t in rows if _est_file(t)]
 
 
-def estimate_request(uuids):
+def estimate_request(uuids, urgent=False):
     """Add songs to the queue. A song with a djay grid is refused here, while djay's grids are preferred (Settings), and
-    checked again before saving."""
+    checked again before saving. urgent: a song being loaded on a deck: first, and not held while music plays."""
     if not config.drive_ready():
         raise ValueError(f"{config.drive_label()} isn't connected, so an estimate can't be saved right now")
     with LOCK:
@@ -1224,10 +1226,41 @@ def estimate_request(uuids):
             EST["failed"].pop(u, None)
             EST["finished"].discard(u)
         # one song (asked for from its page) goes first; a whole library goes to the back
-        EST["waiting"][:0 if len(new) == 1 else len(EST["waiting"])] = new
+        EST["waiting"][:0 if len(new) == 1 or urgent else len(EST["waiting"])] = new
+        if urgent:
+            EST["urgent"].update(new)
         EST["total"] += len(new)
         EST_COND.notify_all()
     return estimate_status()
+
+
+def estimate_now(uuid, wait=120):
+    """A song loaded on a deck with no grid at all: estimated ahead of the rest, waited for. True once it has a grid."""
+    if not config.grids().get("auto", True):
+        return False
+    try:
+        estimate_request([uuid], urgent=True)
+    except ValueError:
+        return False
+    end = time.time() + wait
+    with EST_COND:
+        while time.time() < end and (EST["current"] == uuid or uuid in EST["waiting"]):
+            EST_COND.wait(1)
+        return uuid in EST["finished"]
+
+
+def estimate_auto():
+    """Settings ▸ Library ▸ grids estimated on their own (the default): every song without a grid, to the back of the
+    queue (it waits while music plays)."""
+    if not config.grids().get("auto", True):
+        return
+    try:
+        need = estimate_candidates()
+        if need:
+            estimate_request(need)
+            print(f"grid estimates: {len(need)} song(s) without a grid queued", file=sys.stderr, flush=True)
+    except ValueError as e:
+        print(f"grid estimates: not queued ({e})", file=sys.stderr, flush=True)
 
 
 def estimate_stop():
@@ -1295,13 +1328,15 @@ def estimate_worker():
                 EST_COND.wait()
         held = _est_held()
         with EST_COND:
-            EST["held"] = held
-            if held:
+            urgent = bool(EST["waiting"]) and EST["waiting"][0] in EST["urgent"]
+            EST["held"] = None if urgent else held
+            if held and not urgent:
                 EST_COND.wait(1)
                 continue
             if not EST["waiting"]:
                 continue
             uuid = EST["current"] = EST["waiting"].pop(0)
+            EST["urgent"].discard(uuid)
         err = None
         try:
             if not p or p.poll() is not None:
@@ -2685,9 +2720,10 @@ def save_setup(body):
         WATCH["wake"].set()   # (looked at at once)
     if "autoUpdate" in (body.get("djson") or {}):
         s["djson"] = {**(s.get("djson") or {}), "autoUpdate": bool(body["djson"]["autoUpdate"])}
-    grids = dict(s["grids"])   # {useDjay, algorithm}: how songs get their beat grids (config.grids)
-    if "useDjay" in (body.get("grids") or {}):
-        grids["useDjay"] = bool(body["grids"]["useDjay"])
+    grids = dict(s["grids"])   # {useDjay, algorithm, auto}: how songs get their beat grids (config.grids)
+    for k in ("useDjay", "auto"):
+        if k in (body.get("grids") or {}):
+            grids[k] = bool(body["grids"][k])
     if "algorithm" in (body.get("grids") or {}):
         if body["grids"]["algorithm"] not in config.GRID_ALGORITHMS:
             return 400, {"error": f"There's no grid algorithm called {body['grids']['algorithm']}."}
@@ -2987,6 +3023,8 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/autodj/track/([0-9a-f]{32})", u.path)
         if m:
             out = autodj({"cmd": "track", "uuid": m.group(1)})
+            if out.get("error") == "that track can't be analysed" and estimate_now(m.group(1)):   # (no grid yet: Phrase DJ's own, now)
+                out = autodj({"cmd": "track", "uuid": m.group(1)})
             if "error" not in out:   # (Phrase's estimate is labelled on the deck; its key isn't keyIndex, so nothing matches on it)
                 with LOCK:
                     t = next((t for t in LIB.tracks if t["uuid"] == m.group(1)), {})
@@ -3233,6 +3271,7 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:   # (the copy is closed and replaced: never while another request reads it)
                     LIB.stamp = None
                     LIB.refresh()
+                estimate_auto()
                 return self.send(200, json.dumps({"ok": True, "tracks": len(LIB.tracks), "playlists": len(LIB.playlists)}))
             except Exception as e:
                 return self.send(500, json.dumps({"error": str(e)}))
@@ -3646,6 +3685,7 @@ def main():
         resumed = restore_queue()
         threading.Thread(target=warm_autodj, daemon=True).start()
         spotify_sync.attach(spotify_add, spotify_playlist)   # (Spotify syncs: how they reach the library; any a restart cut short go on)
+        threading.Thread(target=lambda: (time.sleep(20), estimate_auto()), daemon=True).start()   # (grids for songs without one: once the server's settled)
         threading.Thread(target=stems_worker, daemon=True).start()
         threading.Thread(target=estimate_worker, daemon=True).start()
         threading.Thread(target=_watch_loop, daemon=True).start()   # (watched music folders: Settings ▸ Library)

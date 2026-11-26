@@ -1315,12 +1315,14 @@ async function loadDeck(k, uuid, opts = {}) {
   }
   const tok = dk.loadTok = (dk.loadTok || 0) + 1;   // a newer load on this deck takes over (an older one stops where it is)
   dk.loading = true; dk.note = "Loading…"; renderHead(k);
+  const slow = setTimeout(() => { if (tok === dk.loadTok && dk.loading) { dk.note = "Loading… (a song with no beat grid yet gets one now: about 15 s)"; renderHead(k); } }, 2500);
   let info;
   // (a limit: a server that never answered left the deck "Loading…" for good. The server gives up on its helper at 120 s
   // and says why; this is a little after that)
   try { info = await api(`/api/autodj/track/${uuid}`, null, 130000); }
-  catch (e) { if (tok === dk.loadTok) { dk.loading = false; const noGrid = e.message === "that track can't be analysed";   // (no usable beat grid: djay hasn't analysed it)
-      dk.note = noGrid ? "djay hasn't analysed this song yet: load it on a djay deck once, or estimate a grid from its PHRASE EDITOR page" : `Can't load that song: ${e.message}`; if (noGrid) toast(dk.note); renderHead(k); } return; }
+  catch (e) { clearTimeout(slow); if (tok === dk.loadTok) { dk.loading = false; const noGrid = e.message === "that track can't be analysed";   // (no usable beat grid, and none could be estimated)
+      dk.note = noGrid ? "No beat grid for this song, and Phrase DJ couldn't work one out: try its PHRASE EDITOR page" : `Can't load that song: ${e.message}`; if (noGrid) toast(dk.note); renderHead(k); } return; }
+  clearTimeout(slow);
   if (tok !== dk.loadTok) return;
   // sync carries on: this deck syncs again once its new song is in; decks synced to it (the master) stay synced. A
   // synced deck playing while a song goes onto the master takes the crown at the tempo it plays (its speed doesn't
