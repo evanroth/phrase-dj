@@ -370,6 +370,12 @@ public final class DeckEngine: @unchecked Sendable {
         outputUID = uid; return true
     }
 
+    /// After the devices change: back on its device (or the default, as it is now). See followDevice.
+    @discardableResult
+    public func followOutput(in devs: [OutputDevice]) -> Bool {
+        followDevice(engine, uid: outputUID, in: devs, bufferFrames: bufferFrames > 0 ? bufferFrames : 128, label: "deck")
+    }
+
     /// Output latency as Core Audio reports it: device + stream latency plus one I/O buffer.
     public var outputLatencySeconds: Double {
         engine.outputNode.presentationLatency + Double(bufferFrames) / engine.outputNode.outputFormat(forBus: 0).sampleRate

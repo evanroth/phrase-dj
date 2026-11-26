@@ -372,6 +372,8 @@ extension AppDelegate {
         let listed = msSince(t0)
         // (the S3's sound card came after its controls, or the default output moved to it or away: the mix follows)
         if controllers?.s3?.connected == true || mixer.cuePairOn { controllers?.applyRouting(devs) } else { controllers?.routeEditor(devs) }
+        // (a device that went away without the engines hearing of it, as the display's speakers did: on the right one again)
+        deck.followOutput(in: devs); mixer.followOutput(in: devs)
         let routed = msSince(t0)
         if cueOutput.isRunning, cueOutput.deviceUID == main { stopCue(); djLog("headphone output off: the main output moved to its device") }
         if mixerOn, cueOutputUID != nil, !cueOutput.isRunning, cueWanted { startCue(devs) }

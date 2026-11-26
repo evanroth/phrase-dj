@@ -88,6 +88,17 @@ public func moveOutput(_ engine: AVAudioEngine, uid: String?, bufferFrames: UInt
     return dev != nil
 }
 
+/// After the devices change: an engine still on the device it wants (`uid`; nil, or not connected now: the system's
+/// default), else moved there. macOS doesn't always tell an engine that the default output it plays on went away (a
+/// display's speakers, when the display sleeps or unplugs): it kept "playing" on the missing device, silent, its decks
+/// standing still. True if it moved.
+@discardableResult
+public func followDevice(_ engine: AVAudioEngine, uid: String?, in devs: [OutputDevice], bufferFrames: UInt32, label: String) -> Bool {
+    let chosen = uid.flatMap { u in devs.first { $0.uid == u } }
+    guard let want = chosen ?? defaultOutputDevice(in: devs), currentDevice(engine, in: devs)?.id != want.id else { return false }
+    return moveOutput(engine, uid: chosen?.uid, bufferFrames: bufferFrames, label: label)
+}
+
 /// Main queue only: the listeners' pending call and how many notifications it stands for.
 private final class DeviceWatch: @unchecked Sendable {
     var pending: DispatchWorkItem?
