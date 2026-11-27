@@ -57,6 +57,10 @@ There's no single test suite. Run the checks for what you touched:
 - UI changes: run the app and look. For an agent, without a person: `DJDeck --silent --always-draw --quit-after 30
   --page "/twodeck?a=<uuid>&selftest=live&theme=light" --shot out.png --shot-after 18` plays to no one, draws though
   hidden, and quits; a `?selftest=` writes what the page sees to `DJDeck.log` (twodeck.html has them all).
+- BROADCAST: `--page "/video?selftest=cast&secs=30&then=<a twodeck selftest URL, encoded>"` opens the broadcast
+  window and records; add `&radio=127.0.0.1:<port>&rpw=<password>` to stream to a local Icecast or Liquidsoap
+  (Stuy Radio's `dev/sandbox.py` works), `&twkey=rtmp://127.0.0.1/…` for Twitch. `DJDECK_TESTURLS=1` allows other
+  hosts. Saved keys and passwords aren't touched.
 
 ## Debug
 

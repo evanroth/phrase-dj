@@ -1,7 +1,6 @@
 import AVFoundation
 import QuartzCore
 import CStretch
-import Synchronization
 
 /// Stem groups for transitions: vocals, drums, and other + bass (they move together).
 public enum Group: Int, CaseIterable, Sendable { case vocals = 0, drums = 1, otherBass = 2 }
@@ -1745,14 +1744,14 @@ public final class Mixer: @unchecked Sendable {
     public func startOutput(bufferFrames want: UInt32 = 256, volume: Float = 1, deviceUID: String? = nil) throws {
         attachNode(channels: 0)
         engine.mainMixerNode.outputVolume = volume
-        outputUID = deviceUID
-        if deviceUID != nil && !setOutputDevice(engine, uid: deviceUID) { outputUID = nil }
+        outputUID = deviceUID   // (kept when it isn't connected: the default meanwhile, and back on it when it is: followOutput)
+        if deviceUID != nil { setOutputDevice(engine, uid: deviceUID) }
         if let au = engine.outputNode.audioUnit {
             var frames = want
             AudioUnitSetProperty(au, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, UInt32(MemoryLayout<UInt32>.size))
         }
         let t0 = DispatchTime.now()
-        engine.prepare(); try engine.start()
+        engine.prepare(); try engine.start(); rememberOutput(engine)
         engineLog("mixer output started on \(currentDevice(engine)?.name ?? "unknown device") in \(msSince(t0)) ms")
         deviceWatch = restartOnDeviceChange(engine, label: "mixer", bufferFrames: want, device: { [weak self] in self?.outputUID })
     }
@@ -1778,6 +1777,7 @@ public final class Mixer: @unchecked Sendable {
         guard let fmt = made else { return }
         unowned(unsafe) let me = self
         let node = AVAudioSourceNode(format: fmt) { _, _, frameCount, abl -> OSStatus in
+            me.heartbeat.beat()   // (the output's alive: OutputHeartbeat)
             let bufs = UnsafeMutableAudioBufferListPointer(abl), n = Int(frameCount)
             guard bufs.count >= 2, let l = bufs[0].mData?.assumingMemoryBound(to: Float.self),
                   let r = bufs[1].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
@@ -1972,6 +1972,17 @@ public final class Mixer: @unchecked Sendable {
         guard moveOutput(engine, uid: uid, bufferFrames: 256, label: "mixer") else { return false }
         outputUID = uid; return true
     }
+
+    /// After the devices change: back on its device (or the default, as it is now). See followDevice.
+    @discardableResult
+    public func followOutput(in devs: [OutputDevice]) -> Bool {
+        followDevice(engine, uid: outputUID, in: devs, bufferFrames: 256, label: "mixer")
+    }
+    /// About once a second: restarted if its output stalled (OutputHeartbeat). True if it was.
+    public func checkOutput() -> Bool { heartbeat.check(engine, uid: outputUID, bufferFrames: 256, label: "mixer") }
+    /// The device it plays on now. `devs`: a device list already made this pass (nil: list them now).
+    public func outputName(in devs: [OutputDevice]? = nil) -> String? { currentDevice(engine, in: devs)?.name }
+    public let heartbeat = OutputHeartbeat()
 }
 
 /// A level meter's running average (the mean of |sample| since last read), written from the audio thread and read

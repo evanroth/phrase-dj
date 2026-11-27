@@ -95,7 +95,10 @@ step "ffmpeg"
 # our own LGPL build (tools/build_ffmpeg.sh: FFmpeg + LAME, no GPL parts, no video encoders), built once and cached.
 # Its source (ffmpeg-lgpl-source.zip) goes next to the DMG, to be offered wherever the DMG is.
 FFL=$CACHE/ffmpeg-lgpl
-[[ -x $FFL/ffmpeg && -x $FFL/ffprobe && -f $CACHE/ffmpeg-lgpl-source.zip ]] || tools/build_ffmpeg.sh
+# (built again when the cached one was made for another macOS than build_ffmpeg.sh's MACOS_MIN)
+FF_MIN=$(sed -n 's/^MACOS_MIN=\([0-9.]*\).*/\1/p' tools/build_ffmpeg.sh)
+FF_HAS=$(otool -l $FFL/ffmpeg 2>/dev/null | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}')
+[[ -x $FFL/ffmpeg && -x $FFL/ffprobe && -f $CACHE/ffmpeg-lgpl-source.zip && $FF_HAS == $FF_MIN ]] || tools/build_ffmpeg.sh
 mkdir -p "$RES/bin"
 cp $FFL/ffmpeg $FFL/ffprobe $FFL/COPYING.LGPLv2.1 $FFL/COPYING.LAME "$RES/bin/"
 cp $FFL/SOURCE.txt "$RES/bin/README.txt"
@@ -133,6 +136,7 @@ step "Disk image"
 DMG="$DIST/Phrase-DJ-$VERSION.dmg"
 STAGE=$(mktemp -d); ditto "$APP" "$STAGE/Phrase DJ.app"; ln -s /Applications "$STAGE/Applications"
 cp "$RES/THIRD-PARTY-NOTICES.txt" "$STAGE/"
+cp packaging/Licence.txt "$STAGE/"   # the installer licence, in plain words (GPL, the request not to share, the name)
 hdiutil create -quiet -volname "Phrase DJ $VERSION" -srcfolder "$STAGE" -format UDZO -fs APFS "$DMG"
 rm -rf "$STAGE"
 [[ -n $ID ]] && codesign --force --timestamp --sign "$ID" "$DMG"
