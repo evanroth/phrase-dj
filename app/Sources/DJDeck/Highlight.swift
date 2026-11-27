@@ -1,15 +1,15 @@
 // The theme and the highlight colour, put into every page (and the Settings overlay) as it starts, so its canvases
 // read them too; an open page follows a change (the storage event).
 //   Theme (localStorage "djay.theme"): a theme, with ":dark" for its inverted version (the Invert button: __djayInvert);
-//   the old System / Light / Dark read as HTML Colors (Dark inverted):
-//     "html"   HTML Colors: the light look, every colour an HTML colour name (panels, highlight, sections, labels);
-//     "all"    All Colors: the pages' own light look; any colour can be picked;
-//     "evan"   (after evan-roth.com: white, black type, square corners, and its pyramid's 12 stripe colours);
-//     "fills"  Fiber Optics (after evan-roth.com/~/shows; was Color Fills, first "shows"): every colour from the site's
-//              12, the waveforms' too; every block of the page on its own colour, dealt at random, and the sections'
-//              colours dealt from them (a song's own picks give way); the dice deals them all again;
-//     "fills+" Fiber Optics+: the same, each block's controls on a second colour of their own;
-//     "grad"   Gradient: Fiber Optics+ with every block a gradient of two, and every section of the waveforms too.
+//   the old HTML Colors ("html") and All Colors ("all"), and before them System / Light / Dark, read as Minimal (Dark
+//   and an inverted one: inverted):
+//     "evan"   Minimal (was Evan Roth; after evan-roth.com: white, black type, square corners, and its pyramid's 12
+//              stripe colours);
+//     "fills"  Color Blocks (after evan-roth.com/~/shows; was Fiber Optics, Color Fills, first "shows"): every colour
+//              from the site's 12, the waveforms' too; every block of the page on its own colour, dealt at random, and
+//              the sections' colours dealt from them (a song's own picks give way); the dice deals them all again;
+//     "fills+" Color Blocks+: the same, each block's controls on a second colour of their own;
+//     "grad"   Gradient: Color Blocks+ with every block a gradient of two, and every section of the waveforms too.
 //   A new copy starts in Gradient. A theme chosen starts on its default look: yours (the heart), or for Gradient its
 //   own (GRAD_LOOK, Evan's look of 2026-11-22); the dice deals new colours.
 //   In every theme, ⌥-click a block to pick its colours from what the theme allows.
@@ -27,7 +27,7 @@ extension AppDelegate {
       const SITE = ["#2531F5", "#EF8732", "#75FB4C", "#964B00", "#737F8F", "#FFFFFF", "#E93423", "#000000", "#FFFF55", "#8218F6", "#ED72B1", "#75FBFE"];
       const WHITE_INK = new Set(["#2531F5", "#000000", "#8218F6", "#964B00", "#737F8F"]);
       const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(", ");
-      // the HTML colour names (the HTML Colors theme: every colour one of these), name → "#RRGGBB"
+      // the HTML colour names (the highlight's: Settings lists them), name → "#RRGGBB"
       const HTML_NAMES = (() => { const a = "AliceBlue F0F8FF AntiqueWhite FAEBD7 Aqua 00FFFF Aquamarine 7FFFD4 Azure F0FFFF Beige F5F5DC Bisque FFE4C4 Black 000000 BlanchedAlmond FFEBCD Blue 0000FF BlueViolet 8A2BE2 Brown A52A2A BurlyWood DEB887 CadetBlue 5F9EA0 Chartreuse 7FFF00 Chocolate D2691E Coral FF7F50 CornflowerBlue 6495ED Cornsilk FFF8DC Crimson DC143C Cyan 00FFFF DarkBlue 00008B DarkCyan 008B8B DarkGoldenrod B8860B DarkGray A9A9A9 DarkGreen 006400 DarkKhaki BDB76B DarkMagenta 8B008B DarkOliveGreen 556B2F DarkOrange FF8C00 DarkOrchid 9932CC DarkRed 8B0000 DarkSalmon E9967A DarkSeaGreen 8FBC8F DarkSlateBlue 483D8B DarkSlateGray 2F4F4F DarkTurquoise 00CED1 DarkViolet 9400D3 DeepPink FF1493 DeepSkyBlue 00BFFF DimGray 696969 DodgerBlue 1E90FF FireBrick B22222 FloralWhite FFFAF0 ForestGreen 228B22 Fuchsia FF00FF Gainsboro DCDCDC GhostWhite F8F8FF Gold FFD700 Goldenrod DAA520 Gray 808080 Green 008000 GreenYellow ADFF2F Honeydew F0FFF0 HotPink FF69B4 IndianRed CD5C5C Indigo 4B0082 Ivory FFFFF0 Khaki F0E68C Lavender E6E6FA LavenderBlush FFF0F5 LawnGreen 7CFC00 LemonChiffon FFFACD LightBlue ADD8E6 LightCoral F08080 LightCyan E0FFFF LightGoldenrodYellow FAFAD2 LightGray D3D3D3 LightGreen 90EE90 LightPink FFB6C1 LightSalmon FFA07A LightSeaGreen 20B2AA LightSkyBlue 87CEFA LightSlateGray 778899 LightSteelBlue B0C4DE LightYellow FFFFE0 Lime 00FF00 LimeGreen 32CD32 Linen FAF0E6 Magenta FF00FF Maroon 800000 MediumAquamarine 66CDAA MediumBlue 0000CD MediumOrchid BA55D3 MediumPurple 9370DB MediumSeaGreen 3CB371 MediumSlateBlue 7B68EE MediumSpringGreen 00FA9A MediumTurquoise 48D1CC MediumVioletRed C71585 MidnightBlue 191970 MintCream F5FFFA MistyRose FFE4E1 Moccasin FFE4B5 NavajoWhite FFDEAD Navy 000080 OldLace FDF5E6 Olive 808000 OliveDrab 6B8E23 Orange FFA500 OrangeRed FF4500 Orchid DA70D6 PaleGoldenrod EEE8AA PaleGreen 98FB98 PaleTurquoise AFEEEE PaleVioletRed DB7093 PapayaWhip FFEFD5 PeachPuff FFDAB9 Peru CD853F Pink FFC0CB Plum DDA0DD PowderBlue B0E0E6 Purple 800080 RebeccaPurple 663399 Red FF0000 RosyBrown BC8F8F RoyalBlue 4169E1 SaddleBrown 8B4513 Salmon FA8072 SandyBrown F4A460 SeaGreen 2E8B57 Seashell FFF5EE Sienna A0522D Silver C0C0C0 SkyBlue 87CEEB SlateBlue 6A5ACD SlateGray 708090 Snow FFFAFA SpringGreen 00FF7F SteelBlue 4682B4 Tan D2B48C Teal 008080 Thistle D8BFD8 Tomato FF6347 Turquoise 40E0D0 Violet EE82EE Wheat F5DEB3 White FFFFFF WhiteSmoke F5F5F5 Yellow FFFF00 YellowGreen 9ACD32".split(" "), o = {};
         for (let i = 0; i < a.length; i += 2) o[a[i]] = "#" + a[i + 1]; return o; })();
       const HTML_HEX = [...new Set(Object.values(HTML_NAMES))];
@@ -69,35 +69,11 @@ extension AppDelegate {
         --line: #FFFFFF !important; --chip-ink: #FFFFFF !important; --seq: ${S(12)} !important; --select: rgba(${rgb(S(12))}, 0.16) !important;
         --fx-vol: #FFFFFF !important;
         color-scheme: dark !important;`;
-      // HTML Colors (was Light): today's light look, every colour an HTML colour name; inverted, a dark one
-      const HTML_LIGHT = `
-        --bg: WhiteSmoke !important; --panel: White !important; --ink: Black !important; --ink-2: DimGray !important; --muted: SlateGray !important;
-        --line: Gainsboro !important; --grid: Gainsboro !important; --chip-ink: Black !important; --select: rgba(0, 0, 0, 0.07) !important;
-        --wave-free: LightSeaGreen !important; --wave-free-soft: rgba(32, 178, 170, 0.32) !important;
-        --loop: rgba(255, 140, 0, 0.22) !important; --loop-edge: DarkOrange !important;
-        --seq: RoyalBlue !important; --play: Crimson !important; --on: SeaGreen !important;
-        --g-V: MediumVioletRed !important; --g-B: LightSeaGreen !important; --g-D: DarkGoldenrod !important; --g-OT: LightSeaGreen !important; --g-BA: RoyalBlue !important;
-        --vu-g: MediumSeaGreen !important; --vu-y: Goldenrod !important; --vu-r: Crimson !important; --vu-off: Gainsboro !important;
-        --fx-vol: Black !important; --fx-filter: MediumOrchid !important; --fx-echo: DarkOrange !important;
-        --cue-1: RoyalBlue !important; --cue-2: DarkOrange !important; --cue-3: MediumSeaGreen !important; --cue-4: Goldenrod !important;
-        --cue-5: Orchid !important; --cue-6: Green !important; --cue-7: SlateBlue !important; --cue-8: DarkTurquoise !important;
-        --pie-1: RoyalBlue; --pie-2: DarkOrange; --pie-3: MediumSeaGreen; --pie-4: Goldenrod; --pie-5: Orchid; --pie-6: White;
-        --pie-7: Crimson; --pie-8: DimGray; --pie-9: Gold; --pie-10: SlateBlue; --pie-11: HotPink; --pie-12: DarkTurquoise;
-        color-scheme: light !important;`;
-      const HTML_DARK = `
-        --bg: Black !important; --panel: Black !important; --ink: WhiteSmoke !important; --ink-2: Silver !important; --muted: DarkGray !important;
-        --line: DimGray !important; --grid: DarkSlateGray !important; --chip-ink: White !important; --select: rgba(255, 255, 255, 0.08) !important;
-        --wave-free: MediumTurquoise !important; --wave-free-soft: rgba(72, 209, 204, 0.3) !important;
-        --loop: rgba(255, 165, 0, 0.22) !important; --loop-edge: Orange !important;
-        --seq: DodgerBlue !important; --play: Tomato !important; --on: MediumSeaGreen !important;
-        --g-V: HotPink !important; --g-B: MediumTurquoise !important; --g-D: Goldenrod !important; --g-OT: MediumTurquoise !important; --g-BA: CornflowerBlue !important;
-        --vu-off: DarkSlateGray !important; --vu-r: Tomato !important; --fx-vol: White !important;
-        color-scheme: dark !important;`;
       const SQUARE = p => `:root[data-palette="${p}"] :is(button, select, input, textarea, section, .deck, .lib, .chart, .fx, .box, .tag, canvas, .pad, .stem, .busy, .seg label, .seg button, .toc a, .ss-chip, .mixer, .sdeck, header) { border-radius: 0 !important; }`;
       // a block: its colour (--er-c), its type's (--er-i), and its controls' (--er-p: Color Fills+; else its own colour).
       // Registered, so they glide: the controls fade with the block in Color Fills
       const PROPS = ["--er-c", "--er-p", "--er-i"].map(n => `@property ${n} { syntax: "<color>"; inherits: true; initial-value: transparent; }`).join("\\n");
-      // a block on its own colour: every theme (dealt in Fiber Optics and Gradient; picked with ⌥-click in all of them)
+      // a block on its own colour: every theme (dealt in Color Blocks and Gradient; picked with ⌥-click in all of them)
       const BLOCK_RULES = p => `
           :root[data-palette="${p}"] .er-block { background-color: var(--er-c) !important; color: var(--er-i);
             --panel: var(--er-p); --bg: var(--er-p); --ink: var(--er-i); --ink-2: var(--er-i); --muted: var(--er-m);
@@ -112,16 +88,14 @@ extension AppDelegate {
           :root[data-palette="${p}"][data-theme="dark"] { ${FILLS_DARK} }
           ${SQUARE(p)} ${BLOCK_RULES(p)}`;
       const PALETTES = {
-        html: PROPS + `:root[data-palette="html"] { ${HTML_LIGHT} } :root[data-palette="html"][data-theme="dark"] { ${HTML_DARK} }` + BLOCK_RULES("html"),
-        all: PROPS + BLOCK_RULES("all"),   // (All Colors: the pages' own light / dark look; any colour picked)
         evan: PROPS + `:root[data-palette="evan"] { ${BASE} ${LIGHT} --seq: #2232FB !important;
             --body: "Helvetica Neue", Helvetica, Arial, sans-serif !important; --display: "Helvetica Neue", Helvetica, Arial, sans-serif !important; }
           :root[data-palette="evan"][data-theme="dark"] { ${DARK} }
           ${SQUARE("evan")}` + BLOCK_RULES("evan"),
         fills: PROPS + FILL_BLOCKS("fills"),
         "fills+": PROPS + FILL_BLOCKS("fills+"),
-        // Gradient: Fiber Optics+ with every panel a gradient of two of the 12, at an angle (--er-g); the waveforms'
-        // sections one colour each, as Fiber Optics+
+        // Gradient: Color Blocks+ with every panel a gradient of two of the 12, at an angle (--er-g); the waveforms'
+        // sections one colour each, as Color Blocks+
         grad: PROPS + FILL_BLOCKS("grad") + `:root[data-palette="grad"] .er-block { background-image: var(--er-g) !important; }`
       };
       // the themes that deal every block a colour (and the sections theirs); the others colour only what's picked
@@ -130,13 +104,13 @@ extension AppDelegate {
       // still select and edit)
       const NO_SELECT = `html, body { -webkit-user-select: none; user-select: none; }
         input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: text; user-select: text; }\\n`;
-      // "evan:dark" → { base: "evan", dark: true }. Old names: "shows" (Fiber Optics' first), and System, Light and Dark,
-      // now HTML Colors (Dark: inverted; System: as the Mac is)
+      // "evan:dark" → { base: "evan", dark: true }. Old names: "shows" (Color Blocks' first); HTML Colors, All Colors
+      // and System, Light and Dark before them, now Minimal (Dark: inverted)
       const parse = th => { let [b, v] = String(th || "").split(":"), dark = v === "dark";
         if (b === "shows") b = "fills";
         if (!b) b = "grad";   // (a new copy: Gradient, in its default look, GRAD_LOOK)
-        else if (b === "light") b = "html"; else if (b === "dark") { b = "html"; dark = true; }
-        if (!PALETTES[b]) b = "html";
+        else if (b === "dark") { b = "evan"; dark = true; }
+        if (!PALETTES[b]) b = "evan";
         return { base: b, dark }; };
       const canon = th => { const { base, dark } = parse(th); return dark ? `${base}:dark` : base; };
       const read = () => { let th = null; try { th = localStorage.getItem("djay.theme"); } catch (_) {} try { const t = new URLSearchParams(location.search).get("theme"); if (t) th = t; } catch (_) {} return canon(th); };   // (?theme=…: a test)
@@ -156,11 +130,9 @@ extension AppDelegate {
         let c = null; try { c = localStorage.getItem("djay.highlight"); } catch (_) {}
         const root = document.documentElement;
         root.dataset.palette = base; root.dataset.theme = dark ? "dark" : "light";
-        // the highlight: an HTML colour name (any colour, "#rrggbb", in All Colors and Gradient); HTML Colors and All
-        // Colors start on DeepPink, the others on their own
-        if (!c) c = base === "html" || base === "all" ? "DeepPink" : "theme";
+        // the highlight: an HTML colour name (any colour, "#rrggbb", in Gradient); every theme starts on its own
+        if (!c) c = "theme";
         if (c !== "theme" && c !== "original" && !/^[A-Za-z]+$/.test(c) && !/^#[0-9a-fA-F]{6}$/.test(c)) c = "DeepPink";
-        if (/^#/.test(c) && base === "html") c = nameOf(nearestOf(HTML_HEX, c));
         let s = document.getElementById("djay-highlight");
         if (!s) { s = document.createElement("style"); s.id = "djay-highlight"; (document.head || document.documentElement).appendChild(s); }
         s.textContent = NO_SELECT + (pal || "") + (c === "original" || c === "theme" ? "" : `\\n:root, :root[data-theme] { --seq: ${c} !important; }`);
@@ -215,8 +187,7 @@ extension AppDelegate {
           try { if (localStorage.getItem("djay.liveSections") !== live) localStorage.setItem("djay.liveSections", live); } catch (_) {}
         };   // (the pages draw the waveforms again)
         // (Color Fills: always one of the theme's 12; a colour picked outside them shows as the nearest)
-        // (HTML Colors: the nearest HTML colour name)
-        const pal = root.dataset.palette, snap = h => fills() ? nearest12(h) : pal === "html" ? nearestOf(HTML_HEX, h) : h;
+        const pal = root.dataset.palette, snap = h => fills() ? nearest12(h) : h;
         const fixedOnes = () => { const f = secFixed(); SEC_TYPES.forEach((T, i) => { if (okHex(f[T])) { root.style.setProperty(`--sec-${i + 1}`, rgb(snap(f[T]))); root.style.removeProperty(`--sec2-${i + 1}`); } }); };
         if (!fills()) { for (let i = 1; i <= 7; i++) { root.style.removeProperty(`--sec-${i}`); root.style.removeProperty(`--sec2-${i}`); } fixedOnes(); told(); return; }
         let deal = null; try { deal = JSON.parse(sessionStorage.getItem("djay.fillSections") || "null"); } catch (_) {}
@@ -348,8 +319,7 @@ extension AppDelegate {
         .er-pick .er-pk-row { display: flex; align-items: center; gap: 4px; margin: 0 0 6px; } .er-pick .er-pk-row span { width: 54px; }
         .er-pick button { width: 20px; height: 20px; padding: 0; border: 1px solid #000; border-radius: 3px; cursor: pointer; }
         .er-pick button[aria-pressed="true"] { outline: 2px solid #000; outline-offset: 1px; } .er-pick p { margin: 2px 0 0; color: #555; }
-        .er-pick .er-sw { display: flex; flex-wrap: wrap; gap: 4px; } .er-pick .er-pk-row.many { align-items: flex-start; }
-        .er-pick .er-pk-row.many button { width: 14px; height: 14px; border-radius: 2px; }
+        .er-pick .er-sw { display: flex; flex-wrap: wrap; gap: 4px; }
         .er-pick input[type=color] { width: 44px; height: 24px; padding: 0; border: 1px solid #000; }
         .er-pick button.er-auto { width: auto; height: auto; padding: 2px 6px; font: 11px -apple-system, sans-serif; background: #f2f2f2; color: #000; }`;
         (document.head || document.documentElement).appendChild(st); }
@@ -357,15 +327,11 @@ extension AppDelegate {
       const watch = () => new MutationObserver(ms => { if (ms.some(m => m.addedNodes.length)) later(); }).observe(document.documentElement, { childList: true, subtree: true });
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { blocks(); watch(); }); else { blocks(); watch(); }
       window.__djayDealBlocks = () => { deal = []; deal2 = []; picked = false; blocks(); };
-      // ⌥-click a panel, in every theme: pick its colour (and its buttons'; not in Fiber Optics, where they're its own)
-      // from what the theme allows: Fiber Optics and Evan Roth the 12, HTML Colors the HTML colour names, All Colors any
-      // colour, Gradient two colours and an angle. It shows at once; the heart saves it as a look (the default)
+      // ⌥-click a panel, in every theme: pick its colour (and its buttons'; not in Color Blocks, where they're its own)
+      // from what the theme allows: Color Blocks and Minimal the 12, Gradient two colours and an angle (its buttons any
+      // colour). It shows at once; the heart saves it as a look (the default)
       let pickEl = null;
       const closePick = () => { if (pickEl) { pickEl.remove(); pickEl = null; } };
-      const HTML_BY_HUE = HTML_HEX.slice().sort((a, b) => {
-        const hsl = h => { const [r, g, b] = rgb(h).split(", ").map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
-          if (d < 0.08) return [-1, l]; const hu = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [Math.floor(hu * 2), l]; };
-        const A = hsl(a), B = hsl(b); return A[0] - B[0] || B[1] - A[1]; });
       const sw = (which, c, cur, label) => `<button type="button" class="${which === "x" ? "" : "sw"}" data-w="${which}" data-c="${c}" title="${nameOf(c)}" aria-label="${label} ${nameOf(c)}" aria-pressed="${cur === c}" style="background:${c}"></button>`;
       document.addEventListener("click", e => {
         if (pickEl && !pickEl.contains(e.target)) closePick();
@@ -375,9 +341,8 @@ extension AppDelegate {
         const k = +blk.dataset.erK, pal = document.documentElement.dataset.palette, dealt = fills();
         const curB = dealt ? colourAt(k) : deal[k] || null, curP = deal2[k] || null, buttons = pal !== "fills";
         const rowOf = (label, which, cur) => {
-          if (pal === "all" || pal === "grad") return `<div class="er-pk-row"><span>${label}</span><input type="color" data-w="${which}" value="${cur || "#ffffff"}" aria-label="${label} colour"></div>`;
-          const list = pal === "html" ? HTML_BY_HUE : SITE;
-          return `<div class="er-pk-row${pal === "html" ? " many" : ""}"><span>${label}</span><div class="er-sw">${list.map(c => sw(which, c, cur, label)).join("")}</div></div>`;
+          if (pal === "grad") return `<div class="er-pk-row"><span>${label}</span><input type="color" data-w="${which}" value="${cur || "#ffffff"}" aria-label="${label} colour"></div>`;
+          return `<div class="er-pk-row"><span>${label}</span><div class="er-sw">${SITE.map(c => sw(which, c, cur, label)).join("")}</div></div>`;
         };
         const g = dealG[k] || [curB || "#2531F5", "#FFFFFF", 90];
         pickEl = document.createElement("div"); pickEl.className = "er-pick"; pickEl.setAttribute("role", "dialog"); pickEl.setAttribute("aria-label", "Panel colours");
@@ -387,8 +352,8 @@ extension AppDelegate {
             : rowOf("Panel", "b", curB))
           + (buttons ? rowOf("Buttons", "p", curP || curB) : "")
           + `<p>${dealt ? "" : `<button type="button" class="er-auto" data-w="auto">As the theme has it</button> · `}The heart saves it as your look.</p>`;
-        const W = pal === "html" ? 470 : 330;
-        pickEl.style.cssText = `position:fixed;z-index:2147483647;left:${Math.max(8, Math.min(e.clientX, innerWidth - W - 8))}px;top:${Math.max(8, Math.min(e.clientY, innerHeight - (pal === "html" ? 330 : 120)))}px;max-width:${W}px`;
+        const W = 330;
+        pickEl.style.cssText = `position:fixed;z-index:2147483647;left:${Math.max(8, Math.min(e.clientX, innerWidth - W - 8))}px;top:${Math.max(8, Math.min(e.clientY, innerHeight - 120))}px;max-width:${W}px`;
         const set = (which, v) => {
           if (dealt) colourAt(k);
           while (deal2.length <= k) deal2.push(null);
@@ -439,8 +404,10 @@ extension AppDelegate {
       document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#dice") && fills()) { window.__djayDealBlocks(); sections(true); favUI(); } }, true);
       // ---- user themes: a look saved with the heart (the newest saved, or one picked in Settings, is the default)
       const LOOKS = "djay.userThemes", DEFAULT = "djay.userTheme", N = 24;   // (the first N blocks' colours are kept)
-      // (looks named by the themes' old names show the new ones: Color Fills is Fiber Optics, Light is HTML Colors)
-      const renamed = n => String(n || "").replace(/^Color Fills/, "Fiber Optics").replace(/^(Light|System|Dark)(?= |$)/, m => m === "Dark" ? "HTML Colors · inverted" : "HTML Colors");
+      // (looks named by the themes' old names show the new ones: Color Fills and Fiber Optics are Color Blocks, Evan Roth
+      // is Minimal, and HTML Colors, All Colors, Light, System and Dark, whose themes now open as Minimal, are too)
+      const renamed = n => String(n || "").replace(/^(Color Fills|Fiber Optics)/, "Color Blocks").replace(/^Evan Roth/, "Minimal")
+        .replace(/^(HTML Colors|All Colors|Light|System)(?= |$)/, "Minimal").replace(/^Dark(?= |$)/, "Minimal · inverted");
       const getLooks = () => { try { const a = JSON.parse(localStorage.getItem(LOOKS) || "[]"); return Array.isArray(a) ? a.map(L => ({ ...L, name: renamed(L.name) })) : []; } catch (_) { return []; } };
       const setLooks = a => { try { localStorage.setItem(LOOKS, JSON.stringify(a)); } catch (_) {} };
       const defaultId = () => { try { return localStorage.getItem(DEFAULT) || ""; } catch (_) { return ""; } };
@@ -450,7 +417,7 @@ extension AppDelegate {
       // (the dice deals new ones)
       const GRAD_LOOK = {"theme":"grad","highlight":"theme","sections":["#2531F5","#75FBFE","#EF8732","#ED72B1","#75FB4C","#75FBFE","#75FBFE"],"sections2":null,"blocks":["#75FBFE","#ED72B1","#EF8732","#ffd877","#001e57","#737F8F","#E93423","#75FBFE","#75FB4C","#2531F5","#ED72B1","#EF8732","#8218F6","#737F8F","#000000","#2531F5","#E93423","#000000","#EF8732","#FFFF55","#000000","#8218F6","#75FB4C","#737F8F"],"blocks2":["#E93423","#75FBFE","#ED72B1","#fffb00","#000000","#2531F5","#75FB4C","#FFFF55","#ED72B1","#737F8F","#E93423","#75FB4C","#2531F5","#2531F5","#737F8F","#737F8F","#ED72B1","#737F8F","#FFFF55","#ED72B1","#2531F5","#737F8F","#EF8732","#000000"],"blocksG":[["#75FBFE","#E93423",90],["#ED72B1","#75FBFE",135],["#EF8732","#ED72B1",0],["#ffd877","#450e59",15],["#001e57","#7a7a7a",90],["#737F8F","#000000",45],["#E93423","#FFFF55",0],["#75FBFE","#75FB4C",180],["#75FB4C","#FFFF55",225],["#2531F5","#737F8F",225],["#ED72B1","#75FB4C",90],["#EF8732","#FFFF55",90],["#8218F6","#2531F5",0],["#737F8F","#2531F5",180],["#000000","#2531F5",45],["#2531F5","#737F8F",0],["#E93423","#EF8732",135],["#000000","#2531F5",225],["#EF8732","#FFFF55",135],["#FFFF55","#ED72B1",90],["#000000","#737F8F",180],["#8218F6","#737F8F",0],["#75FB4C","#E93423",270],["#737F8F","#8218F6",315]],"name":"Gradient","id":"gradient-default"};
       function current() { const L = getLooks().find(x => x.id === defaultId()); return L && canon(L.theme) === read() ? L : parse(read()).base === "grad" ? GRAD_LOOK : null; }
-      const NAMES = { html: "HTML Colors", all: "All Colors", evan: "Evan Roth", fills: "Fiber Optics", "fills+": "Fiber Optics+", grad: "Gradient" };
+      const NAMES = { evan: "Minimal", fills: "Color Blocks", "fills+": "Color Blocks+", grad: "Gradient" };
       // what's on screen now, as a look
       function now() {
         const th = read(), { base, dark } = parse(th), f = FILL_THEMES.has(base), plus = base === "fills+" || base === "grad";

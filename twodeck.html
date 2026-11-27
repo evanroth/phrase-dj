@@ -1802,7 +1802,7 @@ const RPM_SECS = 60 / (100 / 3);
 const PLATTER_SVG = (() => {
   const C = ["#2531F5", "#EF8732", "#75FB4C", "#964B00", "#737F8F", "#FFFFFF", "#E93423", "#3A3A3A", "#FFFF55", "#8218F6", "#ED72B1", "#75FBFE"];
   const p = a => `${(50 + 25 * Math.sin(a)).toFixed(2)} ${(50 - 25 * Math.cos(a)).toFixed(2)}`;
-  // (a theme can bring its own colours for the label: --pie-1 … --pie-12; HTML Colors does, from the colours it uses)
+  // (a theme can bring its own colours for the label: --pie-1 … --pie-12)
   const pie = C.map((c, i) => { const a = i * Math.PI / 6; return `<path d="M50 50 L${p(a)} A25 25 0 0 1 ${p(a + Math.PI / 6)} Z" style="fill: var(--pie-${i + 1}, ${c})"/>`; }).join("");
   return `<svg viewBox="0 0 100 100"><circle class="pd" cx="50" cy="50" r="49.3" fill="#000" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>`
     + `<g class="pt"><rect x="48.6" y="1" width="2.8" height="24" fill="currentColor"/></g>`

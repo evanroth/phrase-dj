@@ -567,20 +567,18 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       <div class="row">
         <span class="lab" id="l-theme">Theme</span>
         <div class="seg" role="radiogroup" aria-labelledby="l-theme">
-          <input type="radio" name="theme" id="th-html" value="html"><label for="th-html" title="The light look, every colour an HTML colour name">HTML Colors</label>
-          <input type="radio" name="theme" id="th-all" value="all"><label for="th-all" title="The light look; any colour can be picked">All Colors</label>
-          <input type="radio" name="theme" id="th-evan" value="evan"><label for="th-evan">Evan Roth</label>
-          <input type="radio" name="theme" id="th-fills" value="fills"><label for="th-fills" title="After evan-roth.com/~/shows: every colour from the site's 12, the waveforms' too; every panel on its own colour; the dice deals new ones">Fiber Optics</label>
-          <input type="radio" name="theme" id="th-fillsplus" value="fills+"><label for="th-fillsplus" title="Fiber Optics, with each panel's controls on a second colour of their own">Fiber Optics+</label>
+          <input type="radio" name="theme" id="th-evan" value="evan"><label for="th-evan" title="White, black type and square corners">Minimal</label>
+          <input type="radio" name="theme" id="th-fills" value="fills"><label for="th-fills" title="After evan-roth.com/~/shows: every colour from the site's 12, the waveforms' too; every panel on its own colour; the dice deals new ones">Color Blocks</label>
+          <input type="radio" name="theme" id="th-fillsplus" value="fills+"><label for="th-fillsplus" title="Color Blocks, with each panel's controls on a second colour of their own">Color Blocks+</label>
           <input type="radio" name="theme" id="th-grad" value="grad"><label for="th-grad" title="Every panel and every section a gradient of two of the 12">Gradient</label>
         </div>
-        <div class="help">The look of every mode; <b>Invert</b> (next to ♡ in every mode) turns any of them dark. <b>HTML Colors</b>: every colour (panels, highlight, waveforms, the records' labels) an HTML colour name. <b>All Colors</b>: any colour. <b>Evan Roth</b>: after <a href="https://www.evan-roth.com" target="_blank" rel="noopener">evan-roth.com</a>, white with black type and square corners, in the twelve colours of his fiber-optic pyramid. <b>Fiber Optics</b>: every panel and section dealt one of those twelve (the dice deals again); <b>+</b> gives each panel's buttons a second. <b>Gradient</b>: every panel and section a gradient of two. In every theme, <b>⌥-click</b> a panel to pick its colours.</div>
+        <div class="help">The look of every mode; <b>Invert</b> (next to ♡ in every mode) turns any of them dark. <b>Minimal</b>: after <a href="https://www.evan-roth.com" target="_blank" rel="noopener">evan-roth.com</a>, white with black type and square corners, in the twelve colours of his fiber-optic pyramid. <b>Color Blocks</b>: every panel and section dealt one of those twelve (the dice deals again); <b>+</b> gives each panel's buttons a second. <b>Gradient</b>: every panel and section a gradient of two. In every theme, <b>⌥-click</b> a panel to pick its colours.</div>
       </div>
       <div class="row">
         <label class="lab" for="hl">Highlight colour</label>
         <div class="ctl"><span class="hlsw" aria-hidden="true"></span><select id="hl"><option value="theme">The theme's own</option></select>
           <input type="color" id="hlc" aria-label="Highlight colour (any)" hidden></div>
-        <div class="help">The colour that marks what's on or moving: the knobs' arcs, the Sync, Key sync and headphone buttons, progress bars and the keyboard focus ring. An HTML colour name; in All Colors and Gradient any colour. In every mode.</div>
+        <div class="help">The colour that marks what's on or moving: the knobs' arcs, the Sync, Key sync and headphone buttons, progress bars and the keyboard focus ring. An HTML colour name; in Gradient any colour. In every mode.</div>
       </div>
       <div class="row">
         <span class="lab" id="l-secc">Section colours</span>
@@ -590,7 +588,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       <div class="row">
         <span class="lab" id="l-looks">User themes</span>
         <div class="looks" id="looks" role="list" aria-labelledby="l-looks"></div>
-        <div class="help">Looks saved with the <b>♡</b> button (next to Invert in every mode): the theme, inverted or not, the highlight colour, the panels' colours you picked (and in Fiber Optics and Gradient the colours dealt to the panels and sections). The newest one saved is the default the app opens with; <b>Use</b> makes another the default. Click a name to rename it. In every theme, <b>⌥-click</b> any panel to pick its colour and its buttons', then ♡ to keep it.</div>
+        <div class="help">Looks saved with the <b>♡</b> button (next to Invert in every mode): the theme, inverted or not, the highlight colour, the panels' colours you picked (and in Color Blocks and Gradient the colours dealt to the panels and sections). The newest one saved is the default the app opens with; <b>Use</b> makes another the default. Click a name to rename it. In every theme, <b>⌥-click</b> any panel to pick its colour and its buttons', then ♡ to keep it.</div>
       </div>
     </section>
     <section id="library" aria-labelledby="h-lib">
@@ -1404,8 +1402,9 @@ for (const [id, key, def] of [["vin-start", "djay.vinylStart", 0], ["vin-stop", 
   document.querySelectorAll('input[name="xlist"]').forEach(r => r.onchange = () => { try { localStorage.setItem("djay.exportTracklist", r.value); } catch (_) {} }); }
 // the theme: every mode's look (the app puts it into every page as it starts; this page changes at once, a mode you
 // come back to from here changes as Settings closes)
-// (stored as "html" or, inverted, "html:dark"; the old System / Light / Dark read as HTML Colors: the app's theme script)
-const themeNow = () => window.__djayTheme ? __djayTheme() : { base: "html", dark: false };
+// (stored as "grad" or, inverted, "grad:dark"; the old ones, HTML Colors, All Colors, System, Light and Dark, read as
+// Minimal: the app's theme script)
+const themeNow = () => window.__djayTheme ? __djayTheme() : { base: "grad", dark: false };
 const themeRadio = base => document.getElementById(`th-${{ "fills+": "fillsplus" }[base] || base}`);
 { const r = themeRadio(themeNow().base); if (r) r.checked = true;
   document.querySelectorAll('input[name="theme"]').forEach(x => x.onchange = () => {
@@ -1415,11 +1414,11 @@ const themeRadio = base => document.getElementById(`th-${{ "fills+": "fillsplus"
     hlUI();
   }); }
 // the highlight colour (the app puts it into every page; this page and any other open one change at once)
-// (the HTML colour names, or in All Colors and Gradient any colour too)
+// (the HTML colour names, or in Gradient any colour too)
 function hlUI() {
-  const base = themeNow().base, any = base === "all" || base === "grad", sel = $("hl"), pick = $("hlc"), names = window.__djayHtml || {};
+  const base = themeNow().base, any = base === "grad", sel = $("hl"), pick = $("hlc"), names = window.__djayHtml || {};
   let v = ""; try { v = localStorage.getItem("djay.highlight") || ""; } catch (_) {}
-  if (!v) v = base === "html" || base === "all" ? "DeepPink" : "theme";
+  if (!v) v = "theme";
   if (/^#/.test(v) && !any) v = window.__djayNearestHtml ? __djayNearestHtml(v) : "DeepPink";
   if (sel.options.length < 2) Object.keys(names).sort((a, b) => a.localeCompare(b)).forEach(n => sel.add(new Option(n, n)));
   [...sel.options].filter(o => o.dataset.custom).forEach(o => o.remove());
@@ -1508,23 +1507,19 @@ function renderSecColours() {
   let fixed = {}; try { fixed = JSON.parse(localStorage.getItem("djay.sectionColors") || "{}") || {}; } catch (_) {}
   const now = i => { const m = getComputedStyle(document.documentElement).getPropertyValue(`--sec-${i + 1}`).match(/(\d+)\D+(\d+)\D+(\d+)/);
     return m ? "#" + [m[1], m[2], m[3]].map(v => (+v).toString(16).padStart(2, "0")).join("").toUpperCase() : ["#1e90ff", "#ff8c00", "#006400", "#ba55d3", "#b8860b", "#6a5acd", "#6b8e23"][i]; };
-  // what the theme allows: Fiber Optics, Gradient and Evan Roth the 12, as swatches; HTML Colors the HTML colour names;
-  // All Colors any colour (a colour set outside what the theme allows shows as, and is there, the nearest it has)
-  const base = (window.__djayTheme ? __djayTheme() : { base: "html" }).base, names = window.__djayHtml || {};
-  const twelve = ["fills", "fills+", "grad", "evan"].includes(base) && window.__djaySite ? __djaySite : null, html = base === "html";
-  box.classList.toggle("fills", !!twelve || html);   // (one row each)
+  // what the theme allows: every theme the 12, as swatches (a colour set outside them shows as, and is there, the
+  // nearest of them); outside the app, any colour
+  const twelve = window.__djaySite || null;
+  box.classList.toggle("fills", !!twelve);   // (one row each)
   box.innerHTML = SEC_TYPES.map((T, i) => { const set = /^#[0-9a-fA-F]{6}$/.test(fixed[T] || "");
-    const cur = set ? (twelve ? __djayNearest12(fixed[T]) : html && window.__djayNearestHtml ? names[__djayNearestHtml(fixed[T])] || fixed[T] : fixed[T]) : now(i);
+    const cur = set ? (twelve ? __djayNearest12(fixed[T]) : fixed[T]) : now(i);
     const pick = twelve
       ? `<span class="sw" role="radiogroup" aria-label="${T} colour">${twelve.map(c => `<button type="button" data-t="${T}" data-c="${c}" title="${c}" aria-label="${T} ${c}" aria-pressed="${set && cur.toUpperCase() === c}"${!set && cur.toUpperCase() === c ? ' class="now"' : ""} style="background:${c}"></button>`).join("")}</span>`
-      : html
-      ? `<i class="dot" style="background:${cur}"></i><select data-t="${T}" aria-label="${T} colour"><option value="">Auto</option>${Object.keys(names).sort((a, b) => a.localeCompare(b)).map(n => `<option value="${names[n]}"${set && names[n].toUpperCase() === cur.toUpperCase() ? " selected" : ""}>${n}</option>`).join("")}</select>`
       : `<input type="color" data-t="${T}" value="${cur}" aria-label="${T} colour">`;
     return `<div class="sc${set ? "" : " auto"}" role="listitem"><span>${T}</span>${pick}
-      ${html ? "" : `<button type="button" data-auto="${T}"${set ? "" : " disabled"} title="The theme's or the song's own">Auto</button>`}</div>`; }).join("");
+      <button type="button" data-auto="${T}"${set ? "" : " disabled"} title="The theme's or the song's own">Auto</button></div>`; }).join("");
   const save = o => { try { localStorage.setItem("djay.sectionColors", JSON.stringify(o)); } catch (_) {} renderSecColours(); };
   box.querySelectorAll("input[type=color]").forEach(inp => inp.onchange = () => save({ ...fixed, [inp.dataset.t]: inp.value }));
-  box.querySelectorAll("select[data-t]").forEach(sel => sel.onchange = () => { const o = { ...fixed }; if (sel.value) o[sel.dataset.t] = sel.value; else delete o[sel.dataset.t]; save(o); });
   box.querySelectorAll(".sw button[data-c]").forEach(b => b.onclick = () => save({ ...fixed, [b.dataset.t]: b.dataset.c }));
   box.querySelectorAll("button[data-auto]").forEach(b => b.onclick = () => { const o = { ...fixed }; delete o[b.dataset.auto]; save(o); });
 }

@@ -151,7 +151,7 @@ const envAt = (env, rate, t0, t1) => {
 // (a colour set for the type in Settings ▸ Display, "djay.sectionColors": that, over the song's own; read again now and then)
 let SEC_FIXED = {}, LIVE = null;
 const LIVE_C = new Map();   // the dealt colours, mixed: section index × 48ths of the way → "rgb(…)" (asked for every pixel)
-// (and the theme's section colours as the app's pages have them now, "djay.liveSections": Fiber Optics' and Gradient's
+// (and the theme's section colours as the app's pages have them now, "djay.liveSections": Color Blocks' and Gradient's
 // dealt colours (over a song's own), Gradient's second colours, each section going from the one to the other)
 const readFixed = () => { try { SEC_FIXED = JSON.parse(localStorage.getItem("djay.sectionColors") || "{}") || {}; } catch (_) { SEC_FIXED = {}; }
   try { LIVE = JSON.parse(q.get("live") || localStorage.getItem("djay.liveSections") || "null"); } catch (_) { LIVE = null; }   // (?live=<json>: a test)
