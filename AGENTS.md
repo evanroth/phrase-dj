@@ -50,6 +50,10 @@ There's no single test suite. Run the checks for what you touched:
 - Python: `tools/check_*.py`. Each says at the top what it checks and whether it needs `phrasing/.venv`.
 - Page logic: `node tools/check_lights.js` and `node tools/autodj_drawcheck.js`.
 - UI changes: run the app and look. `DJDeck --shot out.png [--shot-after 6]` saves the page as a PNG.
+- BROADCAST: `--page "/video?selftest=cast&secs=30&then=<a twodeck selftest URL, encoded>"` opens the broadcast
+  window and records; add `&radio=127.0.0.1:<port>&rpw=<password>` to stream to a local Icecast or Liquidsoap
+  (Stuy Radio's `dev/sandbox.py` works), `&twkey=rtmp://127.0.0.1/…` for Twitch. `DJDECK_TESTURLS=1` allows other
+  hosts. Saved keys and passwords aren't touched.
 
 ## Debug
 

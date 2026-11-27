@@ -7,7 +7,9 @@
 //   cast.newLink                            a new private key (old links stop working)
 //   cast.twitch {on, picture: app|video|card, quality: 720p|1080p, test}
 //   cast.twitchKey {key}                    the stream key, into the Keychain ("" removes it); an rtmp(s):// URL works too
-//   cast.record {on}                        save what goes out (~/Music/DJ Deck Broadcasts)
+//   cast.record {on}                        save what goes out (~/Music/Phrase DJ Broadcasts)
+//   cast.radio {on?, server?: {host, port, mount, user, tls}}   a radio station's DJ input (RadioCast.swift); the server is kept
+//   cast.radioPassword {password}           its password, into the Keychain ("" removes it)
 //   cast.copy {text} / cast.openURL {url} / cast.reveal
 // Events (window.__castEvent): "state" {…} (every second while the window's open or anything's on)
 import AppKit
@@ -19,6 +21,7 @@ final class CastState {
     var hub: CastHub?
     var friends: FriendsServer?, mapping: PortMapping?, mapping2: String?, mapBusy = false, lan: String?, publicIP: String?
     var twitch: TwitchCast?
+    var radio: RadioCast?, radioError: String?
     var recorder: CastRecorder?
     var videoRec: VideoRecorder?          // VIDEO ▸ Record (VideoRecorder.swift)
     var window: NSWindow?, web: WKWebView?
@@ -46,7 +49,7 @@ extension AppDelegate {
         ud.set(k, forKey: "castKey"); return k
     }
     var castPort: UInt16 { UInt16(clamping: ud.integer(forKey: "castPort") == 0 ? 8790 : ud.integer(forKey: "castPort")) }
-    var castLive: Bool { cast.friends != nil || cast.twitch != nil }
+    var castLive: Bool { cast.friends != nil || cast.twitch != nil || cast.radio != nil }
 
     func handleCast(_ cmd: String, _ m: [String: Any]) {
         switch cmd {
@@ -80,6 +83,30 @@ extension AppDelegate {
             keychain(set: k.isEmpty ? nil : k)
         case "cast.record":
             if m["on"] as? Bool == true { startRecording() } else { stopRecording() }
+        case "cast.radio":
+            if let s = m["server"] as? [String: Any], cast.radio == nil {
+                var r = radioServer
+                if let v = s["host"] as? String { r.host = String(v.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)) }
+                if let v = (s["port"] as? NSNumber)?.intValue, (1...65535).contains(v) { r.port = v }
+                if let v = s["mount"] as? String { r.mount = String(v.trimmingCharacters(in: .whitespacesAndNewlines).prefix(100)) }
+                if let v = s["user"] as? String { r.user = String(v.trimmingCharacters(in: .whitespacesAndNewlines).prefix(100)) }
+                if let v = s["tls"] as? Bool { r.tls = v }
+                if let d = try? JSONEncoder().encode(r) { ud.set(d, forKey: "castRadio") }
+            }
+            if let on = m["on"] as? Bool {
+                if on {
+                    // (selftests: a local server and password, nothing saved)
+                    let test = (m["test"] as? [String: Any]).flatMap { t -> (RadioCast.Server, String)? in
+                        guard let h = t["host"] as? String, h == "127.0.0.1" || ProcessInfo.processInfo.environment["DJDECK_TESTURLS"] == "1" else { return nil }
+                        return (RadioCast.Server(host: h, port: (t["port"] as? NSNumber)?.intValue ?? 8000, mount: t["mount"] as? String ?? "/live",
+                                                 user: t["user"] as? String ?? "source", tls: t["tls"] as? Bool ?? false), t["password"] as? String ?? "")
+                    }
+                    startRadio(test)
+                } else { stopRadio() }
+            }
+        case "cast.radioPassword":
+            let p = ((m["password"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            keychain(set: p.isEmpty ? nil : p, account: "radioPassword")
         case "cast.copy":
             if let t = m["text"] as? String { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string) }
         case "cast.openURL":
@@ -168,8 +195,13 @@ extension AppDelegate {
         }
         var rec: [String: Any] = ["on": c.recorder != nil]
         if let r = c.recorder { rec["path"] = r.url.path; rec["bytes"] = r.bytes }
+        let rs = c.radio?.server ?? radioServer
+        var ra: [String: Any] = ["on": c.radio != nil, "passwordSaved": keychain(account: "radioPassword") != nil,
+                                 "server": ["host": rs.host, "port": rs.port, "mount": rs.mount, "user": rs.user, "tls": rs.tls]]
+        if let r = c.radio { ra["status"] = r.status; ra["seconds"] = Int(-r.startedAt.timeIntervalSinceNow); ra["kbps"] = r.kbps; ra["reconnects"] = r.reconnects }
+        if let e = c.radio?.error ?? c.radioError { ra["error"] = e }
         let i = c.info
-        emitCast("state", ["friends": fr, "twitch": tw, "record": rec, "nowPlaying": currentTrackName() ?? "",
+        emitCast("state", ["friends": fr, "twitch": tw, "record": rec, "radio": ra, "nowPlaying": currentTrackName() ?? "",
                            "info": ["name": i.name, "location": i.location, "genre": i.genre, "website": i.website, "notes": i.notes, "showPlaying": c.showPlaying],
                            "videoOn": video.on])
     }
@@ -203,6 +235,7 @@ extension AppDelegate {
         i.nowPlaying = cast.showPlaying ? (currentTrackName() ?? "") : ""
         if let f = cast.friends { cast.hub?.queue.async { f.info = i } }
         if let t = cast.twitch, t.info.nowPlaying != i.nowPlaying || t.info.name != i.name || t.info.genre != i.genre || t.info.location != i.location || t.info.website != i.website { t.info = i }
+        cast.radio?.setInfo(i)
     }
 
     // MARK: friends
@@ -301,26 +334,72 @@ extension AppDelegate {
         cast.recorder = nil
     }
 
-    // MARK: the stream key (Keychain)
+    // MARK: internet radio
 
-    private var keychainQuery: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "local.djaypro.djdeck.twitch", kSecAttrAccount as String: "streamKey"] }
+    /// The station last used (UserDefaults); Stuy Radio's until you change it.
+    var radioServer: RadioCast.Server {
+        ud.data(forKey: "castRadio").flatMap { try? JSONDecoder().decode(RadioCast.Server.self, from: $0) } ?? .stuyRadio
+    }
 
+    /// `test`: a server and password to use instead of the saved ones (selftests; nothing is stored).
+    func startRadio(_ test: (RadioCast.Server, String)? = nil) {
+        guard cast.radio == nil else { return }
+        let s = test?.0 ?? radioServer
+        guard !s.host.isEmpty, let pw = test?.1 ?? keychain(account: "radioPassword") else {
+            cast.radioError = "Fill in the station's address and save its password first"; emitCastState(); return
+        }
+        let r = RadioCast(server: s, password: pw, queue: castHub.queue)
+        r.changed = { [weak self, weak r] in
+            guard let self, let r, r === self.cast.radio else { return }
+            if r.ended { self.cast.radioError = r.error; self.stopRadio(keepError: true) } else { self.emitCastState() }
+        }
+        cast.radio = r; cast.radioError = nil
+        castHub.add(r)
+        var i = cast.info; i.nowPlaying = cast.showPlaying ? (currentTrackName() ?? "") : ""
+        r.start(i)
+        djLog("radio: on (%@:%d%@)", s.host, s.port, s.path)
+    }
+
+    func stopRadio(keepError: Bool = false) {
+        guard let r = cast.radio else { return }
+        castHub.remove(r); r.stop()
+        cast.radio = nil
+        if !keepError { cast.radioError = nil }
+        emitCastState()
+    }
+
+    // MARK: secrets (Keychain): the Twitch stream key, the radio station's password
+
+    private func keychainQuery(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: account == "streamKey" ? "local.djaypro.djdeck.twitch" : "local.djaypro.djdeck.radio",
+         kSecAttrAccount as String: account]
+    }
+
+    func keychain(account: String) -> String? {
+        var q = keychainQuery(account); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? (out as? Data).flatMap { String(data: $0, encoding: .utf8) } : nil
+    }
+
+    func keychain(set value: String?, account: String) {
+        SecItemDelete(keychainQuery(account) as CFDictionary)
+        if let value {
+            var q = keychainQuery(account); q[kSecValueData as String] = Data(value.utf8)
+            let st = SecItemAdd(q as CFDictionary, nil)
+            if st != errSecSuccess { djLog("broadcast: keychain save failed %d", Int(st)) }
+        }
+    }
+
+    /// The Twitch stream key (read once, then cached).
     func keychainKey() -> String? {
         if let k = cachedTwitchKey { return k.isEmpty ? nil : k }
-        var q = keychainQuery; q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: CFTypeRef?
-        let k = SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? (out as? Data).flatMap { String(data: $0, encoding: .utf8) } : nil
+        let k = keychain(account: "streamKey")
         cachedTwitchKey = k ?? ""
         return k
     }
 
     func keychain(set key: String?) {
-        SecItemDelete(keychainQuery as CFDictionary)
-        if let key {
-            var q = keychainQuery; q[kSecValueData as String] = Data(key.utf8)
-            let st = SecItemAdd(q as CFDictionary, nil)
-            if st != errSecSuccess { djLog("broadcast: keychain save failed %d", Int(st)) }
-        }
+        keychain(set: key, account: "streamKey")
         cachedTwitchKey = key ?? ""
     }
 
@@ -334,12 +413,12 @@ extension AppDelegate {
         + ".modes .castbtn.live{background:#d03b3b;border-color:#d03b3b;color:#fff}";
       document.head.append(st);
       const b = document.createElement("button"); b.type = "button"; b.id = "cast-btn"; b.className = "castbtn";
-      b.title = "Broadcast: stream live to friends or Twitch"; b.setAttribute("aria-label", "Broadcast");
+      b.title = "Broadcast: stream live to friends, Twitch or a radio station"; b.setAttribute("aria-label", "Broadcast");
       b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'
         + '<circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none"/><path d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8M5.7 5.7a8.9 8.9 0 0 0 0 12.6M18.3 5.7a8.9 8.9 0 0 1 0 12.6"/></svg>';
       b.onclick = () => window.webkit.messageHandlers.engine.postMessage({ cmd: "cast.open" });
       m.insertBefore(b, m.querySelector(".gear") || null);
-      window.__castLive = on => { b.classList.toggle("live", on); b.title = on ? "Broadcasting live: open the broadcast window" : "Broadcast: stream live to friends or Twitch"; b.setAttribute("aria-label", on ? "Broadcast (live)" : "Broadcast"); };
+      window.__castLive = on => { b.classList.toggle("live", on); b.title = on ? "Broadcasting live: open the broadcast window" : "Broadcast: stream live to friends, Twitch or a radio station"; b.setAttribute("aria-label", on ? "Broadcast (live)" : "Broadcast"); };
       window.webkit.messageHandlers.engine.postMessage({ cmd: "cast.status" });
     })();
     """
