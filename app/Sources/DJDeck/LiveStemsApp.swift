@@ -84,7 +84,7 @@ extension AppDelegate {
     func liveInfo(_ live: LiveStems?, at frame: Int) -> [String: Any]? {
         guard let live else { return nil }
         var d: [String: Any] = ["engine": live.engine, "state": live.state, "done": (live.done * 1000).rounded() / 1000,
-                                "ahead": (live.secondsReady(from: frame) * 10).rounded() / 10]
+                                "ahead": (live.secondsReady(from: frame) * 10).rounded() / 10, "pressure": Diag.pressure]
         if let f = live.failure { d["failure"] = f }
         return d
     }

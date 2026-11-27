@@ -113,6 +113,8 @@ enum Diag {
     // MARK: the system around the app
 
     private static var memorySource: DispatchSourceMemoryPressure?
+    /// The Mac's memory pressure as last reported: normal, warning or critical (the pages say why real-time stems fall behind).
+    @MainActor static var pressure = "normal"
 
     @MainActor private static func watchSystem() {
         let ws = NSWorkspace.shared.notificationCenter
@@ -123,8 +125,9 @@ enum Diag {
         }
         let src = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical, .normal], queue: .global(qos: .utility))
         src.setEventHandler {
-            let e = src.data
-            djLog("system: memory pressure %@ (the app uses %d MB)", e.contains(.critical) ? "critical" : e.contains(.warning) ? "warning" : "normal", footprintMB())
+            let e = src.data, level = e.contains(.critical) ? "critical" : e.contains(.warning) ? "warning" : "normal"
+            djLog("system: memory pressure %@ (the app uses %d MB)", level, footprintMB())
+            DispatchQueue.main.async { MainActor.assumeIsolated { Diag.pressure = level } }
         }
         src.resume(); memorySource = src
         // every 10 minutes, how big the app is (a leak shows as a climb)

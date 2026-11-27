@@ -198,6 +198,9 @@ body:not(.static) .wv canvas { cursor: grab; }
 .key .ksync[aria-pressed="true"] { background: var(--seq); border-color: var(--seq); color: #fff; }
 .stemrow { display: grid; grid-template-columns: repeat(var(--stems, 3), minmax(0, 1fr)); gap: 8px; }
 .stemrow.off { opacity: 0.4; pointer-events: none; }
+/* real-time stems that can't keep up: greyed, but a click still lands (it says why) */
+.stemrow.nolive .stem { opacity: 0.4; }
+.stemrow.nolive .stem button, .stemrow.nolive .stem input { cursor: not-allowed; }
 /* the deck's effects: three slots under the stems, each its effect, two parameters and dry / wet */
 .fxrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 /* the effects on / off (the Rane's paddle; without it, all of them): as tall as the effects, lit while on */
@@ -1203,6 +1206,7 @@ window.__adjEvent = (name, d) => {
     const dk = D[d.deck]; if (!dk.wait || dk.wait.uuid !== d.uuid) return;
     dk.level = d.lufs != null ? { lufs: d.lufs, trimDb: d.trimDb, peakDb: d.peakDb } : null; dk.hasStems = !!d.stems;
     dk.live = d.live || null; dk.liveInfo = null; dk.liveEnv = null; dk.liveRanges = null;   // (live: separated as it plays)
+    dk.liveBad = null; dk.liveSince = performance.now(); dk.liveBehindAt = 0; dk.liveLastAt = 0;
     dk.wait.res(d); dk.wait = null;
   }
   else if (name === "livepeaks") livePeaks(d);
@@ -1253,7 +1257,7 @@ function tick(d) {
     dk.et = x.t;   // (the engine's place, held by hand too: drawn from)
     if (dk.grab) { dk.at = now; dk.playing = false; dk.rep = x.playing; dk.dv = null; return; }   // held by hand (Scroll view): the drag says where it is
     dk.t = x.t; dk.at = now; dk.dv = x.v; dk.playing = x.playing; dk.rep = x.playing; dk.dec = x.dec == null ? null : x.dec;
-    if (x.live || dk.liveInfo) { const was = liveText(dk); dk.liveInfo = x.live || null; if (liveText(dk) !== was) renderHead(i); }
+    if (x.live || dk.liveInfo) { const was = liveText(dk); dk.liveInfo = x.live || null; liveHealth(i, now); if (liveText(dk) !== was) renderHead(i); }
     // a report made before PLAY / STOP reached the engine says the opposite for a moment: the last press stands (else a
     // quick STOP, PLAY could flip the deck the wrong way, the Rane's motor the other). Only the last: a hot cue tapped
     // fast from a stop is a play and a stop within 150 ms, and the play's guard kept the stopped deck "playing", so the
@@ -1283,6 +1287,7 @@ const LIVE_NAMES = { roformer: "BS-RoFormer", stemgen: "StemgenRT" };
 function liveText(dk) {
   const l = dk.liveInfo; if (!dk.live || !l) return dk.live ? "stems: starting…" : "";
   if (l.failure) return "stems stopped";
+  if (dk.liveBad) return "stems can't keep up";
   if (l.done >= 1) return "";   // (all of it separated: nothing to say)
   if (l.state === "loading") return "stems: starting…";
   return l.ahead >= 1 ? `stems ${l.ahead >= 30 ? "30+" : Math.floor(l.ahead)} s ahead` : l.ahead > 0 ? "stems here" : "stems coming…";
@@ -1292,8 +1297,49 @@ function liveTitle(dk) {
   const n = LIVE_NAMES[(l && l.engine) || dk.live] || dk.live;
   if (!l || l.state === "loading") return `Real-time stems: starting ${n}. Until they come, the song plays as it is (the stem buttons work once they do).`;
   if (l.failure) return `Real-time stems (${n}) stopped: ${l.failure}. The song plays as it is where its stems aren't done; load it again to try again.`;
+  if (dk.liveBad) return liveWhy(dk);
   return `Real-time stems (${n}): ${Math.floor(l.done * 100)} % of the song separated` + (l.done >= 1 ? "." : l.ahead > 0 ? `, ${Math.floor(l.ahead)} s ready ahead of the playhead.` :
     ". Not where it's playing yet: it plays as it is there (the stem buttons work once the stems reach it).");
+}
+// real-time stems that can't keep up with the playhead: the deck plays the song as it is (all of it: the stem buttons do
+// nothing there), so they're greyed, and a press says why instead of seeming to work. "behind": no stems where it plays
+// for LIVE_BEHIND, past LIVE_GRACE after a load or a jump (they take a second or two to come there); it's lifted once
+// 3 s are ready ahead again. "failed": the separator stopped.
+const LIVE_GRACE = 4000, LIVE_BEHIND = 3000;
+let LIVE_SAID = 0;
+function liveHealth(k, now) {
+  const dk = D[k], l = dk.liveInfo;
+  if (dk.liveLastAt) {   // (a jump: the playhead somewhere it couldn't have played to)
+    const exp = dk.playing ? (now - dk.liveLastAt) / 1000 * (dk.shownRate || 1) : 0;
+    if (Math.abs(dk.t - dk.liveLastT - exp) > 1) dk.liveSince = now;
+  }
+  dk.liveLastT = dk.t; dk.liveLastAt = now;
+  if (l && l.state === "loading") dk.liveSince = now;   // (its model still loading: "starting…", not behind)
+  let bad = null;
+  if (dk.live && l && l.done < 1 && l.failure) bad = "failed";
+  else if (dk.live && l && l.done < 1) {
+    const behind = dk.playing && !(l.ahead > 0);
+    if (!behind) dk.liveBehindAt = 0; else if (!dk.liveBehindAt) dk.liveBehindAt = now;
+    if (dk.liveBad === "behind") bad = l.ahead >= 3 ? null : "behind";
+    else if (behind && now - (dk.liveSince || 0) > LIVE_GRACE && now - dk.liveBehindAt > LIVE_BEHIND) bad = "behind";
+  }
+  if (bad !== (dk.liveBad || null)) {
+    dk.liveBad = bad; renderStems(k); renderHead(k);
+    post({ cmd: "log", msg: `twodeck: deck ${k + 1} real-time stems ${bad ? `can't be used (${bad}: ${l && l.ahead} s ahead, memory pressure ${l && l.pressure})` : "usable again"}` });
+  }
+}
+function liveWhy(dk) {
+  const l = dk.liveInfo || {}, then = "Quit other apps, or separate its stems ahead of time (right-click the song ▸ Separate Stems).";
+  if (dk.liveBad === "failed") return `Real-time stems stopped (${l.failure}), so the song plays as it is. To use its stems, separate them ahead of time: right-click the song ▸ Separate Stems.`;
+  return l.pressure === "warning" || l.pressure === "critical"
+    ? `Not enough memory to make this song's stems as it plays, so it plays as it is. ${then}`
+    : `This Mac can't make this song's stems fast enough as it plays, so it plays as it is. ${then}`;
+}
+// a stem button pressed while they can't be used: refused, and why (once a second and a half at most: ACAPELLA presses four)
+function liveRefuse(k) {
+  const dk = D[k]; if (!dk.liveBad) return false;
+  if (performance.now() - LIVE_SAID > 1500) { LIVE_SAID = performance.now(); toast(liveWhy(dk)); }
+  renderStems(k); return true;
 }
 function livePeaks(d) {
   const dk = D[d.deck]; if (!dk || !dk.live || d.uuid !== dk.uuid) return;
@@ -1956,6 +2002,7 @@ const eqGain = v => v >= 0.5 ? 10 ** ((v - 0.5) / 0.5 * 6 / 20) : (v / 0.5) ** 2
 const eqLabel = v => { const g = eqGain(v); return g <= 0.001 ? "kill" : `${g >= 1 ? "+" : "−"}${Math.abs(20 * Math.log10(g)).toFixed(1)} dB`; };
 const applyEQ = k => { const e = D[k].eq; post({ cmd: "dd.eq", deck: k, low: eqGain(e.lo), mid: eqGain(e.mid), high: eqGain(e.hi) }); };
 function setStem(k, g, v, on) {
+  if (liveRefuse(k)) return;
   const dk = D[k], wasOn = dk.stemOn[g]; if (v != null) dk.stem[g] = v; if (on != null) dk.stemOn[g] = on;
   // turned off with its echo armed, while it plays: it echoes out (the engine cuts it and repeats its last beat, fading)
   if (wasOn && on === false && dk.echo[g] && dk.playing) post({ cmd: "dd.echoOut", deck: k, group: g });
@@ -2496,7 +2543,9 @@ function renderLoop(k) {
 }
 function renderStems(k) {
   const el = $(`deck${k}`), dk = D[k];
-  el.querySelector(".stemrow").classList.toggle("off", !dk.hasStems);
+  const row = el.querySelector(".stemrow");
+  row.classList.toggle("off", !dk.hasStems); row.classList.toggle("nolive", !!dk.liveBad);
+  if (dk.liveBad) row.title = liveWhy(dk); else row.removeAttribute("title");
   el.querySelectorAll(".stem").forEach(s => {
     const g = s.dataset.g;
     s.querySelector("button").setAttribute("aria-pressed", String(dk.stemOn[g]));
