@@ -2,7 +2,7 @@
 // /api/activity). A chip that always says what's working in the background: songs downloading from Spotify, stems
 // being separated (which track, how far along, how many wait, roughly how long, or that the queue is paused) and beat
 // grids being estimated. Click it for each one's list: stop the downloads or the estimates; pause / resume the stems,
-// move a track to the front, cancel one, clear the finished ones.
+// move a track to the front, cancel one, clear the finished ones (Clear all: every finished or failed item).
 //   Activity.mount(containerElement)
 (() => {
   const css = `
@@ -31,6 +31,7 @@
   border-radius: 6px; padding: 3px 9px; cursor: pointer; }
 .ss-pop button:hover { border-color: var(--muted, #6b7382); }
 .ss-pop button:focus-visible { outline: 2px solid var(--seq, #2a78d6); outline-offset: 1px; }
+.ss-pop button:disabled { opacity: 0.45; cursor: default; border-color: var(--line, #dfe3ea); }
 .ss-pop .ss-body { overflow-y: auto; padding: 4px 0 8px; }
 .ss-pop h4 { margin: 8px 12px 2px; font: 600 10.5px var(--mono, monospace); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted, #6b7382); }
 .ss-pop .ss-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 5px 12px; }
@@ -43,10 +44,41 @@
 .ss-pop .ss-prog { grid-column: 1 / 3; height: 6px; border-radius: 3px; background: var(--grid, #e9ecf1); overflow: hidden; }
 .ss-pop .ss-prog i { display: block; height: 100%; background: var(--seq, #2a78d6); transition: width 0.4s; }
 .ss-pop .ss-empty { padding: 10px 12px; color: var(--muted, #6b7382); }
-.ss-pop .ss-note { padding: 8px 12px; margin: 6px 12px 0; border-radius: 6px; background: var(--select, rgba(18, 22, 29, 0.05)); color: var(--ink-2, #4a5261); font-size: 12.5px; }`;
+.ss-pop .ss-note { padding: 8px 12px; margin: 6px 12px 0; border-radius: 6px; background: var(--select, rgba(18, 22, 29, 0.05)); color: var(--ink-2, #4a5261); font-size: 12.5px; }
+.ss-ask { width: min(420px, calc(100vw - 48px)); padding: 20px 22px 16px; border: 1px solid var(--line, #dfe3ea); border-radius: 12px; background: var(--panel, #fff);
+  color: var(--ink, #12161d); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.3); font: 14px/1.45 var(--body, system-ui); }
+.ss-ask::backdrop { background: rgba(0, 0, 0, 0.45); }
+.ss-ask h3 { margin: 0 0 8px; font: 700 17px var(--display, inherit); }
+.ss-ask p { margin: 0 0 10px; color: var(--ink-2, #4a5261); }
+.ss-ask .ss-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.ss-ask button { font: 600 13px var(--body, system-ui); border-radius: 7px; padding: 7px 14px; cursor: pointer; border: 1px solid var(--line, #dfe3ea);
+  background: var(--panel, #fff); color: var(--ink, #12161d); }
+.ss-ask button.primary { background: var(--seq, #2a78d6); border-color: var(--seq, #2a78d6); color: #fff; }
+.ss-ask button:focus-visible { outline: 2px solid var(--seq, #2a78d6); outline-offset: 2px; }`;
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const dur = s => { s = Math.max(0, Math.round(s)); if (s < 60) return `${s} s`; const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
   const post = path => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(r => r.json()).catch(() => null);
+  const engine = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine;   // (null: a browser, not the app)
+  const signInYouTube = () => engine && engine.postMessage({ cmd: "app.youtubeSignIn" });   // (YouTubeSignIn.swift)
+
+  // A sync YouTube stopped until you sign in (spotify_sync.py, needsYouTube: when): asked once, in a modal you can turn
+  // down; signing in carries the sync on by itself. (localStorage: asked once per stop, whichever page saw it first)
+  function askYouTube() {
+    const when = String(S.needsYouTube);
+    if (localStorage.getItem("phrasedj.ytAsked") === when || document.querySelector(".ss-ask")) return;
+    localStorage.setItem("phrasedj.ytAsked", when);
+    const d = document.createElement("dialog");
+    d.className = "ss-ask"; d.setAttribute("aria-labelledby", "ss-ask-h");
+    d.innerHTML = `<h3 id="ss-ask-h">Sign in to YouTube to keep downloading</h3>` +
+      `<p>“${esc(S.playlist || "Your Spotify sync")}” stopped: YouTube wants you signed in before it lets Phrase DJ download songs.</p>` +
+      `<p>Sign in once with a Google account (a spare one is best: YouTube can flag accounts that download). The sync then carries on where it stopped.</p>` +
+      (engine ? "" : `<p>Open Phrase DJ to sign in: a browser can't.</p>`) +
+      `<div class="ss-btns"><button type="button" value="no">Not now</button>${engine ? `<button type="button" class="primary" value="yes" autofocus>Sign in to YouTube…</button>` : ""}</div>`;
+    d.querySelectorAll("button").forEach(b => b.onclick = () => { if (b.value === "yes") signInYouTube(); d.close(); });
+    d.addEventListener("close", () => d.remove());
+    document.body.appendChild(d);
+    d.showModal();
+  }
 
   let Q = null, G = null, S = null, chip = null, pop = null, timer = 0;   // (the stem queue, the grid estimates, Spotify's downloads)
 
@@ -68,7 +100,7 @@
     poll();
   }
   function open() { pop.hidden = false; chip.setAttribute("aria-expanded", "true"); place(); renderPop(); poll(); }
-  function close() { pop.hidden = true; chip.setAttribute("aria-expanded", "false"); }
+  function close() { pop.hidden = true; pop.style.minHeight = ""; chip.setAttribute("aria-expanded", "false"); }
   function place() {
     const r = chip.getBoundingClientRect(), w = pop.offsetWidth;
     pop.style.top = `${Math.round(r.bottom + 6)}px`;
@@ -76,15 +108,20 @@
   }
   function poll() {
     clearTimeout(timer);
-    fetch("/api/activity").then(r => (r.ok ? r.json() : null)).then(a => { if (a) { Q = a.stems; G = a.grids; S = a.spotify; renderChip(); if (!pop.hidden) renderPop(); } })
+    fetch("/api/activity").then(r => (r.ok ? r.json() : null)).then(a => {
+      if (!a) return;
+      Q = a.stems; G = a.grids; S = a.spotify; renderChip(); if (!pop.hidden) renderPop();
+      if (S && S.needsYouTube && !S.running) askYouTube();
+    })
       .catch(() => {}).finally(() => {
         const busy = (Q && !Q.paused && Q.items.some(j => j.state === "running" || j.state === "queued")) || (G && G.running && !G.held) || (S && S.running);
         timer = setTimeout(poll, document.hidden ? 30000 : !pop.hidden || busy ? 2000 : 10000);
       });
   }
   // what each kind of work says in the chip, in brief (null: nothing to say)
-  const dlNow = () => S && S.running ? { text: `Downloading ${S.total ? `${Math.min(S.done + 1, S.total)} of ${S.total}` : "…"}${(S.queued || []).length ? ` (+${S.queued.length})` : ""}`, bar: S.total ? 100 * S.done / S.total : 0 } : null;
-  const gridNow = () => G && G.running ? { text: G.held ? `Grids waiting · ${G.waiting + (G.current ? 1 : 0)}` : `Grids ${G.done + 1} of ${G.total}`, bar: G.total ? 100 * G.done / G.total : 0, held: !!G.held } : null;
+  const dlNow = () => S && S.running ? { text: `Downloading ${S.total ? `${Math.min(S.done + 1, S.total)} of ${S.total}` : "…"}${(S.queued || []).length ? ` (+${S.queued.length})` : ""}`, bar: S.total ? 100 * S.done / S.total : 0 }
+    : S && S.needsYouTube ? { text: "Downloads waiting: sign in to YouTube", held: true } : null;
+  const gridNow = () => G && G.running ? { text: G.held ? `Beat analysis waiting · ${G.waiting + (G.current ? 1 : 0)}` : `Beat analysis ${G.done + 1} of ${G.total}`, bar: G.total ? 100 * G.done / G.total : 0, held: !!G.held } : null;
   const lists = () => {
     const it = (Q && Q.items) || [];
     const by = (a, b) => (a.queuedAt || 0) - (b.queuedAt || 0);
@@ -114,19 +151,22 @@
     const { run, wait, done } = lists(), busy = run.length || wait.length;
     const row = (j, body, buttons = "") => `<div class="ss-row" data-u="${esc(j.uuid)}"><span class="n">${esc(j.title || "?")}<small>${esc(j.artist || "")}</small></span>${buttons ? `<span class="b">${buttons}</span>` : ""}${body}</div>`;
     const plain = (title, sub, body, buttons = "") => `<div class="ss-row"><span class="n">${esc(title)}<small>${esc(sub || "")}</small></span>${buttons ? `<span class="b">${buttons}</span>` : ""}${body}</div>`;
-    let h = `<header><h3>Background activity</h3></header><div class="ss-body">`;
+    const finished = done.length || (S && !S.running && (S.result || S.error || (S.failed || []).length)) || (G && !G.running && (G.done || G.failed));
+    // (Clear all always there, greyed when there's nothing to clear: the header never changes height)
+    let h = `<header><h3>Background activity</h3><button type="button" data-a="clear-all"${finished ? "" : " disabled"} title="Forget what's finished or failed; what's running carries on">Clear all</button></header><div class="ss-body">`;
     // Spotify's downloads (spotify_sync.py): the sync running, those waiting, the last one's result and failures
     if (S && (S.running || S.result || S.error || (S.failed || []).length)) {
       h += `<h4>Downloads from Spotify</h4>`;
       if (S.running) h += plain(S.playlist || "Spotify", S.total ? `${S.done} of ${S.total}` : "", `<span class="s">${esc(S.current ? `Getting ${S.current}` : S.phase || "Working")}</span><span class="ss-prog"><i style="width:${Math.max(2, S.total ? 100 * S.done / S.total : 0)}%"></i></span>`,
         `<button type="button" data-a="dl-stop" title="Stop downloading, and drop the playlists waiting">Stop</button>`);
-      else h += plain(S.playlist || "Spotify", "", `<span class="s${S.error ? " bad" : ""}">${S.error ? `Stopped: ${esc(S.error)}` : S.result ? `${S.phase === "Stopped" ? "Stopped" : "✓ Done"}: ${S.result.downloaded} downloaded, ${S.result.already} already here${S.result.failed ? `, ${S.result.failed} not found` : ""}` : ""}</span>`);
+      else h += plain(S.playlist || "Spotify", "", `<span class="s${S.error ? " bad" : ""}">${S.error ? `${S.needsYouTube ? "Waiting" : "Stopped"}: ${esc(S.error)}` : S.result ? `${S.phase === "Stopped" ? "Stopped" : "✓ Done"}: ${S.result.downloaded} downloaded, ${S.result.already} already here${S.result.failed ? `, ${S.result.failed} not found` : ""}` : ""}</span>`,
+        S.needsYouTube && engine ? `<button type="button" data-a="yt-in" title="Sign in, and the sync carries on">Sign in…</button>` : "");
       (S.queued || []).forEach((n, i) => { h += plain(n, "", `<span class="s">${i ? `#${i + 1}` : "next"} · waiting</span>`); });
       (S.failed || []).slice(-8).forEach(f => { h += plain(f.title, f.artist, `<span class="s bad">Not found: ${esc(f.why)}</span>`); });
     }
     // Phrase's grid estimates (djay_server estimate_*): the song now, how many wait, what failed
     if (G && (G.running || G.done || G.failed)) {
-      h += `<h4>Beat grids${G.running ? ` · ${G.waiting + (G.current ? 1 : 0)} to go` : ""}</h4>`;
+      h += `<h4>Beat analysis${G.running ? ` · ${G.waiting + (G.current ? 1 : 0)} to go` : ""}</h4>`;
       if (G.held) h += `<div class="ss-note">${esc(G.held)}</div>`;
       if (G.running) h += plain(G.song ? G.song.title || "A song" : "Starting", G.song ? G.song.artist : "", `<span class="s">${G.done} of ${G.total} done</span><span class="ss-prog"><i style="width:${Math.max(2, G.total ? 100 * G.done / G.total : 0)}%"></i></span>`,
         `<button type="button" data-a="grid-stop" title="Stop estimating (the songs left wait for the next time)">Stop</button>`);
@@ -153,6 +193,9 @@
       const a = b.dataset.a, u = b.closest("[data-u]") && b.closest("[data-u]").dataset.u;
       b.disabled = true;
       if (a === "dl-stop" || a === "grid-stop") { post(a === "dl-stop" ? "/api/spotify/stop" : "/api/estimate/stop").then(poll); return; }
+      // (the menu keeps its height until it closes: the rows going don't pull it up under the pointer)
+      if (a === "clear-all") { pop.style.minHeight = `${pop.offsetHeight}px`; Promise.all(["/api/stems/queue/clear", "/api/spotify/clear", "/api/estimate/clear"].map(post)).then(poll); return; }
+      if (a === "yt-in") { signInYouTube(); close(); return; }
       const path = a === "pause" || a === "resume" ? `/api/stems/queue/${a}` : a === "clear" ? "/api/stems/queue/clear" : `/api/stems/${u}/${a}`;
       post(path).then(q => { if (q && q.items) { Q = q; renderChip(); renderPop(); } else poll(); });
     });

@@ -619,7 +619,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       <div class="row">
         <span class="lab">Spotify</span>
         <div class="ctl lib-paths"><div id="sp-acct"></div><div id="sp-browse" hidden><input type="search" id="sp-q" size="30" aria-label="Filter"> <label id="sp-mine-l"><input type="checkbox" id="sp-mine"> Only mine</label></div><div id="sp-list" hidden></div><div id="sp-tracks" hidden></div><div><button type="button" id="sp-stop" hidden>Stop</button> <span id="sp-note" class="unit" role="status"></span></div><div id="sp-failed" class="unit"></div></div>
-        <div class="help">Log in to Spotify to see your Liked Songs and playlists, then <b>Sync</b> one, or open it and get single tracks; syncs wait their turn. Spotify's audio can't be downloaded, so each track is found on YouTube (the upload whose length matches best, the artist's own audio first), saved in your data folder (<span class="path">Spotify</span>) tagged with Spotify's title and artist, and added as if you'd dragged it in. A synced playlist becomes one of yours, in a folder named Spotify; sync it again for its new tracks. Check what you get: now and then YouTube's match is another version. <b>Add account…</b> logs in another Spotify account (on Spotify's page, “Not you?” changes who's logged in there); switch between them by name. Phrase DJ has no Spotify app of its own yet: make one at developer.spotify.com, add the redirect URI <span class="path">http://127.0.0.1:8888/callback</span>, and paste its client ID here.</div>
+        <div class="help"><b>Experimental.</b> This needs two accounts: <b>Spotify</b>, to read your playlists, and <b>YouTube</b>, where the audio comes from (YouTube often asks you to sign in before it lets Phrase DJ download; a spare Google account is best, as YouTube can flag accounts that download). The rips are imperfect: now and then you get another version, a live take or a worse-sounding upload, so check what you get.<br><br>Log in to Spotify to see your Liked Songs and playlists, then <b>Sync</b> one, or open it and get single tracks; syncs wait their turn. Spotify's audio can't be downloaded, so each track is found on YouTube (the upload whose length matches best, the artist's own audio first), saved in your data folder (<span class="path">Spotify</span>) tagged with Spotify's title and artist, and added as if you'd dragged it in. A synced playlist becomes one of yours, in a folder named Spotify; sync it again for its new tracks. <b>Add account…</b> logs in another Spotify account (on Spotify's page, “Not you?” changes who's logged in there); switch between them by name. Phrase DJ has no Spotify app of its own yet: make one at developer.spotify.com, add the redirect URI <span class="path">http://127.0.0.1:8888/callback</span>, and paste its client ID here.</div>
       </div>
       <div class="row">
         <label for="grid-auto">Estimate grids on their own</label>
@@ -942,13 +942,18 @@ function spShow() {
   const waiting = `<span class="unit">${st.waiting ? "Finish logging in on Spotify's page, in your browser…" : st.loginError ? wesc(st.loginError) : ""}</span>`;
   $("sp-acct").innerHTML = st.linked
     ? `Logged in as ${accts.length > 1 ? `<select id="sp-who" aria-label="Spotify account">${accts.map(a => `<option value="${wesc(a.id)}"${a.id === st.user.id ? " selected" : ""}>${wesc(a.name)}</option>`).join("")}</select>` : `<b>${wesc(st.user.name)}</b>`} ` +
-      `<button type="button" id="sp-in"${st.waiting ? " disabled" : ""}>Add account…</button> <button type="button" id="sp-out">Log out</button> ${waiting}`
+      `<button type="button" id="sp-in"${st.waiting ? " disabled" : ""}>Add account…</button> <button type="button" id="sp-out">Log out</button> ${waiting}` +
+      // (YouTube asks some Macs to sign in before it lets yt-dlp download: the app's own sign-in window, YouTubeSignIn.swift)
+      `<div>${st.youtube ? `YouTube: <b>signed in</b> <button type="button" id="sp-yt-out">Sign out</button>`
+        : `<button type="button" id="sp-yt-in">Sign in to YouTube…</button> <span class="unit">when downloads say YouTube wants you signed in</span>`}</div>`
     : `<label>Client ID <input id="sp-cid" size="34" spellcheck="false" value="${wesc(st.clientId)}" placeholder="from developer.spotify.com"></label> <button type="button" id="sp-csave">Save</button> ` +
       (st.clientId ? `<button type="button" class="primary" id="sp-in"${st.waiting ? " disabled" : ""}>Log in to Spotify…</button> ` : "") + waiting;
   if ($("sp-who")) $("sp-who").onchange = e => spDo("switch", { user: e.target.value });
   if ($("sp-out")) $("sp-out").onclick = () => spDo("logout", { user: st.user.id });
   if ($("sp-csave")) $("sp-csave").onclick = async () => { try { SP.st = await spPost("client", { clientId: $("sp-cid").value }); $("sp-note").textContent = "Saved"; } catch (e) { $("sp-note").textContent = e.message; } spShow(); };
   if ($("sp-in")) $("sp-in").onclick = () => spDo("login");
+  if ($("sp-yt-in")) $("sp-yt-in").onclick = () => { SP.ytWait = Date.now(); post({ cmd: "app.youtubeSignIn" }); spLoad(); };
+  if ($("sp-yt-out")) $("sp-yt-out").onclick = () => { post({ cmd: "app.youtubeSignOut" }); spDo("youtube", {}); };
   const o = SP.open, q = $("sp-q").value.trim().toLowerCase(), hit = (...s) => !q || s.some(x => String(x || "").toLowerCase().includes(q));
   $("sp-browse").hidden = !st.linked || (!SP.pls && !o);
   $("sp-q").placeholder = o ? `Filter “${o.name}”` : "Filter playlists";
@@ -975,9 +980,9 @@ function spShow() {
   const r = job.result, queued = (job.queued || []).length ? ` (then ${job.queued.length} more queued)` : "";
   $("sp-stop").hidden = !busy;
   $("sp-note").textContent = busy ? `${job.playlist}: ${job.phase.toLowerCase()}${job.total ? ` ${Math.min(job.done + 1, job.total)} of ${job.total}` : ""}${job.current ? `: ${job.current}` : ""}…${queued}`
-    : job.error ? `Sync stopped: ${job.error}` : r ? `${job.phase === "Stopped" ? "Stopped" : "Synced"} “${job.playlist}”: ${r.downloaded} downloaded, ${r.already} already here${r.failed ? `, ${r.failed} not found` : ""}. In the library under Spotify ▸ ${job.playlist}.` : "";
+    : job.error ? `${job.needsYouTube ? `Sync waiting: ${job.error}. Sign in to YouTube (above) and it carries on` : `Sync stopped: ${job.error}`}` : r ? `${job.phase === "Stopped" ? "Stopped" : "Synced"} “${job.playlist}”: ${r.downloaded} downloaded, ${r.already} already here${r.failed ? `, ${r.failed} not found` : ""}. In the library under Spotify ▸ ${job.playlist}.` : "";
   $("sp-failed").innerHTML = (job.failed || []).map(f => `<div>Not found: ${wesc(f.artist)} – ${wesc(f.title)} (${wesc(f.why)})</div>`).join("");
-  clearTimeout(spT); if (busy || st.waiting) spT = setTimeout(spLoad, 1500);
+  clearTimeout(spT); if (busy || st.waiting || (SP.ytWait && !st.youtube && Date.now() - SP.ytWait < 600000)) spT = setTimeout(spLoad, 1500);
 }
 $("sp-q").oninput = $("sp-mine").onchange = spShow;
 $("sp-stop").onclick = async () => { try { SP.st.job = await spPost("stop"); } catch (_) {} spShow(); };

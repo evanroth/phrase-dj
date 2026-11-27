@@ -827,8 +827,8 @@ function spSide() {
   const keep = act && side.contains(act) && act.classList.contains("sp-f") ? [act.selectionStart, act.selectionEnd] : null, top = side.scrollTop;   // (typing in the filter: kept)
   let body;
   if (!s) { body = `<p class="sp-note">${SP.err ? `<span class="sp-err">Couldn't reach Spotify here: ${esc(SP.err)}</span>` : "Loading…"}</p>`; if (!SP.busy) spState(); }
-  else if (!s.clientId) body = '<p class="sp-note">Spotify needs setting up first: your own Spotify app\'s Client ID, in Settings ▸ Library ▸ Spotify.</p><button type="button" class="sp-go sp-setup">Set Up in Settings…</button>';
-  else if (!s.linked) body = `<p class="sp-note">Log in to see your Liked Songs and playlists, and get their songs into your library.</p>
+  else if (!s.clientId) body = '<p class="sp-note"><b>Experimental:</b> songs come from YouTube, matched to your Spotify playlists, so you need both accounts, and now and then a match is another version.</p><p class="sp-note">Spotify needs setting up first: your own Spotify app\'s Client ID, in Settings ▸ Library ▸ Spotify.</p><button type="button" class="sp-go sp-setup">Set Up in Settings…</button>';
+  else if (!s.linked) body = `<p class="sp-note"><b>Experimental:</b> songs come from YouTube, matched to your Spotify playlists, so you need both accounts, and now and then a match is another version.</p><p class="sp-note">Log in to see your Liked Songs and playlists, and get their songs into your library.</p>
     <button type="button" class="sp-go sp-login"${s.waiting ? " disabled" : ""}>Log in to Spotify…</button>${s.waiting ? '<p class="sp-note">Waiting for you to log in, in your browser…</p>' : ""}${s.loginError ? `<p class="sp-note sp-err">${esc(s.loginError)}</p>` : ""}`;
   else {
     const accts = s.accounts || [], me = s.user || {};

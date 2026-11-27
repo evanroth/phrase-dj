@@ -1294,6 +1294,14 @@ def estimate_stop():
     return estimate_status()
 
 
+def estimate_clear():
+    """The last batch's count and failures forgotten (the activity menu's Clear all); nothing while one runs."""
+    with EST_COND:
+        if not EST["waiting"] and not EST["current"]:
+            EST.update(done=0, total=0, failed={}, finished=set())
+    return estimate_status()
+
+
 def estimate_status(uuid=None):
     with EST_COND:
         cur = EST["current"]
@@ -3362,12 +3370,14 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(d, name), "wb") as f:
                 f.write(self.rfile.read(n))
             return self.send(200, json.dumps({"ok": True, "name": name}))
-        if path in ("/api/estimate", "/api/estimate/stop"):   # {uuids: [...]} or {all: true}: only songs with no djay grid
+        if path in ("/api/estimate", "/api/estimate/stop", "/api/estimate/clear"):   # {uuids: [...]} or {all: true}: only songs with no djay grid
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if path.endswith("stop"):
                     return self.send(200, json.dumps(estimate_stop()))
+                if path.endswith("clear"):
+                    return self.send(200, json.dumps(estimate_clear()))
                 return self.send(200, json.dumps(estimate_request(estimate_candidates() if body.get("all") else list(body.get("uuids") or []))))
             except ValueError as e:
                 return self.send(400, json.dumps({"error": str(e)}))
@@ -3452,9 +3462,11 @@ class Handler(BaseHTTPRequestHandler):
                                              [str(i) for i in ids] if isinstance(ids, list) else None)
                 elif act == "client":
                     out = spotify_sync.set_client(body.get("clientId"), body.get("redirectUri"))
+                elif act == "youtube":   # {cookies}: the app signed in to YouTube (YouTubeSignIn.swift); {}: signed out
+                    out = spotify_sync.set_youtube(body.get("cookies"))
                 elif act in ("logout", "switch"):
                     out = getattr(spotify_sync, act)(str(body.get("user") or "") or None)
-                elif act in ("login", "stop"):
+                elif act in ("login", "stop", "clear"):
                     out = getattr(spotify_sync, act)()
                 else:
                     return self.send(404, json.dumps({"error": "not found"}))

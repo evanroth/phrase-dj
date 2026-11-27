@@ -286,7 +286,8 @@ def logout(uid=None, everyone=False):
 def status():
     acc, uid = _accounts(), current()
     return {"clientId": client_id(), "redirectUri": redirect_uri(), "linked": bool(uid), "user": acc[uid]["user"] if uid else None,
-            "accounts": [a["user"] for a in acc.values()], "waiting": bool(LOGIN["srv"]), "loginError": LOGIN["error"], "job": job()}
+            "accounts": [a["user"] for a in acc.values()], "waiting": bool(LOGIN["srv"]), "loginError": LOGIN["error"],
+            "youtube": os.path.exists(YT_COOKIES), "job": job()}
 
 
 # ---- playlists and their tracks
@@ -445,10 +446,35 @@ def with_have(ts):
 
 # ---- YouTube: find each track, download it
 
+YT_COOKIES = os.path.join(config.SUPPORT_DIR, "youtube_cookies.txt")   # YouTube's sign-in (the app's YouTubeSignIn.swift), mode 0600
+
+
+class NeedsYouTube(ValueError):
+    """YouTube won't let yt-dlp download until it's signed in ("Sign in to confirm you're not a bot")."""
+
+
 def _ytdlp():
-    """Homebrew's yt-dlp when it's there (kept up to date, as YouTube needs), else the one in Phrase DJ's Python."""
+    """Homebrew's yt-dlp when it's there (kept up to date, as YouTube needs), else the one in Phrase DJ's Python; signed
+    in to YouTube when the app has done that (YouTube asks some Macs to before it lets them download)."""
     exe = shutil.which("yt-dlp")
-    return [exe] if exe else [*config.STEMS_RUN, "-m", "yt_dlp"]
+    cookies = ["--cookies", YT_COOKIES] if os.path.exists(YT_COOKIES) else []
+    return [exe, *cookies] if exe else [*config.STEMS_RUN, "-m", "yt_dlp", *cookies]
+
+
+def set_youtube(cookies):
+    """The app's YouTube cookies (a Netscape cookies.txt), or None: signed out."""
+    if cookies is None:
+        if os.path.exists(YT_COOKIES):
+            os.remove(YT_COOKIES)
+        return status()
+    if not str(cookies).startswith("# Netscape HTTP Cookie File") or "youtube.com" not in cookies:
+        raise ValueError("those aren't YouTube's cookies")
+    tmp = YT_COOKIES + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(cookies)
+    os.replace(tmp, YT_COOKIES)
+    _resume()
+    return status()
 
 
 def score(entry, artist, title, want):
@@ -530,8 +556,9 @@ def download(t, stop):
                 raise ValueError("stopped")
             msg = (err or out or "").strip().splitlines()
             why = (msg[-1] if msg else "yt-dlp failed")[:200]
-            if "not a bot" in why:
-                break   # (every other upload hits the same wall)
+            if "not a bot" in why:   # (every other upload, and track, hits the same wall)
+                raise NeedsYouTube("YouTube signed Phrase DJ out: sign in again" if os.path.exists(YT_COOKIES)
+                                   else "YouTube wants you to sign in before it lets Phrase DJ download")
         raise ValueError(why)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -540,7 +567,8 @@ def download(t, stop):
 # ---- the sync job: one at a time, the rest queued, followed by status()["job"]. The one running and those queued are
 # kept in QUEUE_FILE, so a server restart (a new version, --reload) picks them up again where the downloads got to
 
-JOB = {"lock": threading.Lock(), "state": {}, "item": None, "queue": [], "stop": threading.Event(), "proc": None}
+JOB = {"lock": threading.Lock(), "state": {}, "item": None, "queue": [], "stop": threading.Event(), "proc": None,
+       "resume": None}   # resume: the sync waiting for YouTube's sign-in
 QUEUE_FILE = os.path.join(config.STATE_DIR, "spotify_queue.json")
 LIBRARY = {}   # the server's side (attach): add(path) -> uuid; make(sidebar id or None, name, uuids) -> sidebar id
 
@@ -548,6 +576,15 @@ LIBRARY = {}   # the server's side (attach): add(path) -> uuid; make(sidebar id 
 def job():
     with JOB["lock"]:
         return {**JOB["state"], "queued": [q["name"] for q in JOB["queue"]]}
+
+
+def clear():
+    """The last sync's result and failures forgotten (the activity menu's Clear all); nothing while one runs."""
+    with JOB["lock"]:
+        if not JOB["state"].get("running"):
+            JOB["state"], JOB["resume"] = {}, None
+            _save_queue()
+    return job()
 
 
 def _set(**kw):
@@ -565,7 +602,7 @@ def _begin(item):
 
 def _save_queue():
     """(JOB's lock held)"""
-    todo = ([JOB["item"]] if JOB["item"] else []) + JOB["queue"]
+    todo = [q for q in (JOB["item"], JOB["resume"]) if q] + JOB["queue"]
     try:
         os.makedirs(os.path.dirname(QUEUE_FILE), exist_ok=True)
         datafile.write(QUEUE_FILE, [{**q, "ids": sorted(q["ids"]) if q["ids"] else None} for q in todo])
@@ -602,7 +639,7 @@ def start(pid, name, ids):
     item = {"pid": pid, "uid": uid, "name": name, "ids": set(ids) if ids else None}
     same = lambda q: q and (q["pid"], q["uid"], q["ids"]) == (pid, uid, item["ids"])
     with JOB["lock"]:
-        go = not JOB["state"].get("running")
+        go = not JOB["state"].get("running") and not JOB["resume"]   # (waiting for YouTube: after that one)
         if go:
             _begin(item)
         elif not same(JOB["item"]) and not any(same(q) for q in JOB["queue"]):
@@ -617,7 +654,7 @@ def stop():
     """Stop the sync running, and drop those queued."""
     with JOB["lock"]:
         JOB["queue"].clear()
-        JOB["item"] = None
+        JOB["item"] = JOB["resume"] = None
         _save_queue()
     JOB["stop"].set()
     p = JOB["proc"]
@@ -630,13 +667,28 @@ def _worker(item):
     while item:
         end = _run(item)
         with JOB["lock"]:
-            item = JOB["queue"].pop(0) if JOB["queue"] else None
+            if end.get("needsYouTube"):   # (this one, then the rest, once signed in)
+                JOB["resume"], item = JOB["item"], None
+            else:
+                item = JOB["queue"].pop(0) if JOB["queue"] else None
             if item:
                 _begin(item)
             else:
                 JOB["item"] = None
                 JOB["state"].update(end, running=False, current=None, currentId=None)
             _save_queue()
+
+
+def _resume():
+    """The sync waiting for YouTube's sign-in, started again (its downloads so far are kept)."""
+    with JOB["lock"]:
+        item = JOB["resume"]
+        if not item or JOB["state"].get("running"):
+            return
+        JOB["resume"] = None
+        _begin(item)
+        _save_queue()
+    threading.Thread(target=_worker, args=(item,), daemon=True).start()
 
 
 def _record(man):
@@ -664,6 +716,8 @@ def _run(item):
                 man["tracks"][t["id"]] = {"file": f, "uuid": LIBRARY["add"](os.path.join(FOLDER, f)), "youtube": vid, "title": t["title"], "artist": t["artist"]}
                 _record(man)
                 got += 1
+            except NeedsYouTube:
+                raise
             except (ValueError, OSError, subprocess.SubprocessError) as e:
                 if not JOB["stop"].is_set():
                     failed.append({"id": t["id"], "title": t["title"], "artist": t["artist"], "why": str(e)})
@@ -677,5 +731,7 @@ def _run(item):
             _record(man)
         return {"phase": "Stopped" if JOB["stop"].is_set() else "Done",
                 "result": {"downloaded": got, "already": len(pick) - len(todo), "failed": len(failed), "inPlaylist": len(uuids), "tracks": len(ts)}}
+    except NeedsYouTube as e:   # (paused: the rest would hit the same wall; signing in starts it again, set_youtube)
+        return {"phase": "Waiting for YouTube", "error": str(e), "needsYouTube": time.time()}
     except Exception as e:  # noqa: BLE001 - shown in Settings
         return {"phase": "Stopped", "error": str(e)}
