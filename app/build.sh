@@ -33,6 +33,13 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
 </dict></plist>
 PLIST
+# the version (VERSION; tools/package.sh sets it too, with the build number), and the commit it was built from,
+# "-dirty" with uncommitted changes (the log's first line on each launch says both)
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(cat ../VERSION 2>/dev/null || echo 0.1)" "$APP/Contents/Info.plist"
+if COMMIT=$(git rev-parse --short HEAD 2>/dev/null); then
+  git diff --quiet HEAD 2>/dev/null || COMMIT="$COMMIT-dirty"
+  /usr/libexec/PlistBuddy -c "Add :PhraseDJCommit string $COMMIT" "$APP/Contents/Info.plist"
+fi
 # Signed with this Mac's Apple Development certificate when there is one: the app then has a team, which macOS needs
 # to remember "Allow" for reading another app's data (djay's analysis files; it asked again on every read when signed
 # ad hoc), and it keeps every permission across rebuilds (the requirement: this bundle id, signed by this team).

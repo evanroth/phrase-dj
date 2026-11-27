@@ -1,0 +1,73 @@
+# Working on Phrase DJ
+
+Notes for people and coding agents working in this repo. `README.md` covers what the app is and how it's put together;
+this file covers how to build it, run it, check it and debug it. `CLAUDE.md` is a link to this file.
+
+## Set up once
+
+- macOS on Apple Silicon, Xcode (or its command line tools), Python 3, ffmpeg, and djay Pro for its library.
+- The helper Pythons the server starts (`config.py`: `HELPER_PY`, `STEMS_PY`):
+  ```
+  python3 -m venv phrasing/.venv && phrasing/.venv/bin/pip install -r phrasing/requirements.txt
+  python3 -m venv stems/.venv && stems/.venv/bin/pip install -r stems/requirements.txt
+  ```
+- Stem models go in `stems/models/` (gitignored). `tools/package.sh` lists the ones it needs (`MODELS`). Copy them from
+  a packaged app's `Contents/Resources/models`, or download them. `stems/separate.py` says where each one comes from.
+
+## Build and run
+
+- `app/build.sh` builds `app/build/PhraseDJ.app`. `open app/build/PhraseDJ.app` starts it, and it starts the server
+  (`djay_server.py`) from this folder if one isn't running.
+- A source build is in dev mode: "(dev)" in the window title and a Debug menu.
+- A source build stops any other `djay_server.py` on its port, including a packaged app's. To run beside an installed
+  copy, give it its own port and leave the controllers alone:
+  `PHRASEDJ_SERVER=http://127.0.0.1:8790 app/build/PhraseDJ.app/Contents/MacOS/DJDeck --no-controllers`
+- Source and packaged builds share a bundle id (`local.djaypro.djdeck`), so they share settings and permissions.
+- `tools/package.sh` makes the standalone app and DMG in `dist/`. It packages HEAD's server code, so commit first.
+  `PHRASEDJ_TEST_BUILD=1` makes a test build with no release tag.
+
+## Check your change
+
+There's no single test suite. Run the checks for what you touched:
+
+- Swift: `app/build.sh` must build cleanly. `deckcheck`, `mixcheck`, `mapcheck` and `reccheck` (built beside the app;
+  `swift build --show-bin-path` says where) measure the engine, the mixer, the controller mapping and the recorder.
+  Each file's header says how to run it.
+- Python: `tools/check_*.py`. Each says at the top what it checks and whether it needs `phrasing/.venv`.
+- Page logic: `node tools/check_lights.js` and `node tools/autodj_drawcheck.js`.
+- UI changes: run the app and look. `DJDeck --shot out.png [--shot-after 6]` saves the page as a PNG.
+
+## Debug
+
+Logs live in `~/Library/Logs`:
+
+- `DJDeck.log` is the app's log, with the page's notes and errors. `DJDeck.1.log` is the one before it.
+- `PhraseDJ-server.log` is the server's log, time-stamped. `PhraseDJ-server.1.log` is from the previous start.
+- `PhraseDJ/hangs` holds stack samples taken when the main thread stops answering for 2 s.
+- `PhraseDJ/crashes` holds crash reports from sessions that ended without quitting.
+
+Every launch starts the log with a `====` line: version, commit, macOS and Mac model. The app also logs these by itself:
+
+- main-thread hangs, with a stack sample
+- the page's scripts held up for over a second, or the page not answering
+- the page's web process ending (the page is then reloaded)
+- output device changes and engine restarts, with timings
+- slow server requests (over 1 s)
+- sleep and wake, memory pressure, and heat
+
+Tools:
+
+- **Help ▸ Save Debug Report** zips the logs, samples, crash reports and the Mac's details onto the Desktop. Ask
+  testers for this.
+- **The Debug menu** (dev mode) can follow both logs in Terminal, sample the app, dump the server's threads,
+  log every main-thread hold-up over 60 ms, and freeze the main thread for 5 s to check the hang watch.
+- `kill -USR1 $(cat ~/Library/Logs/PhraseDJ/server-8777.pid)` dumps every server thread's stack into its log.
+- Safari ▸ Develop ▸ (this Mac) ▸ DJ Deck opens the Web Inspector on the page.
+- Dev mode can be set with `--dev` or `PHRASEDJ_DEV=1`, or turned off with `PHRASEDJ_DEV=0`.
+
+## Conventions
+
+- Match the code around you. Comments say what something does and why, briefly. The code shows the how.
+- The Swift package uses Swift 5 language mode and builds arm64 (`app/build.sh` forces it).
+- Log with `djLog` in the app and `engineLog` in DeckEngine. Log one line per event, never per tick or audio block.
+- Keep the main thread free. CoreAudio, file and network calls on it freeze the window while the music plays on.
