@@ -119,7 +119,7 @@
       });
   }
   // what each kind of work says in the chip, in brief (null: nothing to say)
-  const dlNow = () => S && S.running ? { text: `Downloading ${S.total ? `${Math.min(S.done + 1, S.total)} of ${S.total}` : "…"}${(S.queued || []).length ? ` (+${S.queued.length})` : ""}`, bar: S.total ? 100 * S.done / S.total : 0 }
+  const dlNow = () => S && S.running ? { text: `Downloading ${S.song && S.total <= 1 ? S.song : S.total ? `${Math.min(S.done + 1, S.total)} of ${S.total}` : "…"}${(S.queued || []).length ? ` (+${S.queued.length})` : ""}`, bar: S.total ? 100 * S.done / S.total : 0 }
     : S && S.needsYouTube ? { text: "Downloads waiting: sign in to YouTube", held: true } : null;
   const gridNow = () => G && G.running ? { text: G.held ? `Beat analysis waiting · ${G.waiting + (G.current ? 1 : 0)}` : `Beat analysis ${G.done + 1} of ${G.total}`, bar: G.total ? 100 * G.done / G.total : 0, held: !!G.held } : null;
   const lists = () => {
@@ -154,14 +154,17 @@
     const finished = done.length || (S && !S.running && (S.result || S.error || (S.failed || []).length)) || (G && !G.running && (G.done || G.failed));
     // (Clear all always there, greyed when there's nothing to clear: the header never changes height)
     let h = `<header><h3>Background activity</h3><button type="button" data-a="clear-all"${finished ? "" : " disabled"} title="Forget what's finished or failed; what's running carries on">Clear all</button></header><div class="ss-body">`;
-    // Spotify's downloads (spotify_sync.py): the sync running, those waiting, the last one's result and failures
+    // Spotify's downloads (spotify_sync.py): the sync running, those waiting, the last one's result and failures. A
+    // song got on its own shows as itself, from its playlist; a whole playlist as the playlist
+    const what = j => j.song ? [j.song, `from ${j.playlist || j.name}`] : [j.playlist || j.name || "Spotify", ""];
     if (S && (S.running || S.result || S.error || (S.failed || []).length)) {
       h += `<h4>Downloads from Spotify</h4>`;
-      if (S.running) h += plain(S.playlist || "Spotify", S.total ? `${S.done} of ${S.total}` : "", `<span class="s">${esc(S.current ? `Getting ${S.current}` : S.phase || "Working")}</span><span class="ss-prog"><i style="width:${Math.max(2, S.total ? 100 * S.done / S.total : 0)}%"></i></span>`,
-        `<button type="button" data-a="dl-stop" title="Stop downloading, and drop the playlists waiting">Stop</button>`);
-      else h += plain(S.playlist || "Spotify", "", `<span class="s${S.error ? " bad" : ""}">${S.error ? `${S.needsYouTube ? "Waiting" : "Stopped"}: ${esc(S.error)}` : S.result ? `${S.phase === "Stopped" ? "Stopped" : "✓ Done"}: ${S.result.downloaded} downloaded, ${S.result.already} already here${S.result.failed ? `, ${S.result.failed} not found` : ""}` : ""}</span>`,
+      const [t, from] = what(S);
+      if (S.running) h += plain(t, from || (S.total ? `${S.done} of ${S.total}` : ""), `<span class="s">${esc(S.current && !S.song ? `Getting ${S.current}` : S.phase || "Working")}</span><span class="ss-prog"><i style="width:${Math.max(2, S.total ? 100 * S.done / S.total : 0)}%"></i></span>`,
+        `<button type="button" data-a="dl-stop" title="Stop downloading, and drop the ones waiting">Stop</button>`);
+      else h += plain(t, from, `<span class="s${S.error ? " bad" : ""}">${S.error ? `${S.needsYouTube ? "Waiting" : "Stopped"}: ${esc(S.error)}` : S.result ? `${S.phase === "Stopped" ? "Stopped" : "✓ Done"}: ${S.result.downloaded} downloaded, ${S.result.already} already here${S.result.failed ? `, ${S.result.failed} not found` : ""}` : ""}</span>`,
         S.needsYouTube && engine ? `<button type="button" data-a="yt-in" title="Sign in, and the sync carries on">Sign in…</button>` : "");
-      (S.queued || []).forEach((n, i) => { h += plain(n, "", `<span class="s">${i ? `#${i + 1}` : "next"} · waiting</span>`); });
+      (S.queued || []).forEach((q, i) => { const [qt, qf] = what(q); h += plain(qt, qf || "whole playlist", `<span class="s">${i ? `#${i + 1}` : "next"} · waiting</span>`); });
       (S.failed || []).slice(-8).forEach(f => { h += plain(f.title, f.artist, `<span class="s bad">Not found: ${esc(f.why)}</span>`); });
     }
     // Phrase's grid estimates (djay_server estimate_*): the song now, how many wait, what failed

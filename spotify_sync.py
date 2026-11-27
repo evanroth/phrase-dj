@@ -577,7 +577,8 @@ LIBRARY = {}   # the server's side (attach): add(path) -> uuid; make(sidebar id 
 
 def job():
     with JOB["lock"]:
-        return {**JOB["state"], "queued": [q["name"] for q in JOB["queue"]]}
+        # (each waiting sync: its playlist, and the song when it's one of them; "song": None, the whole playlist)
+        return {**JOB["state"], "queued": [{"name": q["name"], "song": q.get("song")} for q in JOB["queue"]]}
 
 
 def clear():
@@ -598,7 +599,7 @@ def _begin(item):
     """(JOB's lock held) the state of a sync starting."""
     JOB["stop"].clear()
     JOB["item"] = item
-    JOB["state"] = {"running": True, "playlist": item["name"], "id": item["pid"], "phase": "Reading the playlist", "done": 0,
+    JOB["state"] = {"running": True, "playlist": item["name"], "song": item.get("song"), "id": item["pid"], "phase": "Reading the playlist", "done": 0,
                     "total": 0, "current": None, "currentId": None, "failed": [], "error": None, "result": None}
 
 
@@ -619,12 +620,29 @@ def attach(add, make_playlist):
     saved = [q for q in datafile.read_or_empty(QUEUE_FILE, [], kind=list) if isinstance(q, dict) and q.get("pid") and q.get("uid")]
     if not saved or not config.drive_ready():
         return
+    # (each song got on its own named again, before taking the lock: it may read the playlist from Spotify)
+    queue = [{"pid": q["pid"], "uid": q["uid"], "name": q.get("name") or "Spotify playlist", "ids": set(q["ids"]) if q.get("ids") else None,
+              "song": q.get("song") or _song_label(q["pid"], q["uid"], q.get("ids"))} for q in saved]
     with JOB["lock"]:
-        JOB["queue"] = [{"pid": q["pid"], "uid": q["uid"], "name": q.get("name") or "Spotify playlist", "ids": set(q["ids"]) if q.get("ids") else None} for q in saved]
+        JOB["queue"] = queue
         first = JOB["queue"].pop(0)
         _begin(first)
     print(f"spotify: {len(saved)} sync(s) from before the restart, started again", flush=True)
     threading.Thread(target=_worker, args=(first,), daemon=True).start()
+
+
+def _song_label(pid, uid, ids):
+    """What a sync of some of a playlist's tracks gets: the song ("Artist - Title"), or how many (None: the whole
+    playlist). From the playlist's tracks as read (cached: the list was just shown)."""
+    if not ids:
+        return None
+    if len(ids) > 1:
+        return f"{len(ids)} songs"
+    try:
+        t = next((t for t in tracks(pid, uid) if t["id"] == ids[0]), None)
+    except (ValueError, OSError):
+        t = None
+    return f"{t['artist']} - {t['title']}" if t and t["artist"] else t["title"] if t else "1 song"
 
 
 def start(pid, name, ids):
@@ -638,7 +656,7 @@ def start(pid, name, ids):
         raise SpotifyError("not logged in to Spotify")
     if pid == LIKED:   # (each account's own)
         name = f"Liked Songs ({_accounts()[uid]['user']['name']})"
-    item = {"pid": pid, "uid": uid, "name": name, "ids": set(ids) if ids else None}
+    item = {"pid": pid, "uid": uid, "name": name, "ids": set(ids) if ids else None, "song": _song_label(pid, uid, ids)}
     same = lambda q: q and (q["pid"], q["uid"], q["ids"]) == (pid, uid, item["ids"])
     with JOB["lock"]:
         go = not JOB["state"].get("running") and not JOB["resume"]   # (waiting for YouTube: after that one)

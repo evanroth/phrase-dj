@@ -921,7 +921,7 @@ function spBarHtml() {
   if (s && s.linked && p) out.push(`<button type="button" class="sp-sync" title="Get every song of “${esc(p.name)}” that isn't here (from YouTube) into your library, and make or update its playlist in the Library's Spotify folder">Sync playlist</button>`);
   if (j.running) {
     const n = j.total ? ` ${Math.min(j.done + 1, j.total)} of ${j.total}` : "", q = (j.queued || []).length;
-    const t = `${j.playlist || "Spotify"}: ${j.phase || "syncing"}${n}${j.current ? `: ${j.current}` : ""}…${q ? ` (then ${q} queued)` : ""}`;
+    const t = `${j.song ? `${j.song} (from ${j.playlist})` : j.playlist || "Spotify"}: ${j.phase || "syncing"}${j.song ? "" : n}${j.current && !j.song ? `: ${j.current}` : ""}…${q ? ` (then ${q} queued)` : ""}`;
     out.push(`<span class="sp-job" title="${esc(t)}">${esc(t)}</span><button type="button" class="sp-stop" title="Stop this sync, and drop those queued">Stop</button>`);
   } else if (j.error) out.push(`<span class="sp-job sp-err" title="${esc(j.error)}">${esc(`${j.playlist ? `${j.playlist}: ` : ""}${j.error}`)}</span>`);
   else if (j.result) { const r = j.result; out.push(`<span class="sp-job">${esc(`Last sync, ${j.playlist || "Spotify"}: ${r.downloaded} got, ${r.already} already here${r.failed ? `, ${r.failed} failed` : ""}`)}</span>`); }

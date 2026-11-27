@@ -979,7 +979,7 @@ function spShow() {
   }
   const r = job.result, queued = (job.queued || []).length ? ` (then ${job.queued.length} more queued)` : "";
   $("sp-stop").hidden = !busy;
-  $("sp-note").textContent = busy ? `${job.playlist}: ${job.phase.toLowerCase()}${job.total ? ` ${Math.min(job.done + 1, job.total)} of ${job.total}` : ""}${job.current ? `: ${job.current}` : ""}…${queued}`
+  $("sp-note").textContent = busy ? `${job.song ? `${job.song} (from ${job.playlist})` : job.playlist}: ${job.phase.toLowerCase()}${job.total && !job.song ? ` ${Math.min(job.done + 1, job.total)} of ${job.total}` : ""}${job.current && !job.song ? `: ${job.current}` : ""}…${queued}`
     : job.error ? `${job.needsYouTube ? `Sync waiting: ${job.error}. Sign in to YouTube (above) and it carries on` : `Sync stopped: ${job.error}`}` : r ? `${job.phase === "Stopped" ? "Stopped" : "Synced"} “${job.playlist}”: ${r.downloaded} downloaded, ${r.already} already here${r.failed ? `, ${r.failed} not found` : ""}. In the library under Spotify ▸ ${job.playlist}.` : "";
   $("sp-failed").innerHTML = (job.failed || []).map(f => `<div>Not found: ${wesc(f.artist)} – ${wesc(f.title)} (${wesc(f.why)})</div>`).join("");
   clearTimeout(spT); if (busy || st.waiting || (SP.ytWait && !st.youtube && Date.now() - SP.ytWait < 600000)) spT = setTimeout(spLoad, 1500);
