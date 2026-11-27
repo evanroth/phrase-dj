@@ -42,7 +42,8 @@ analysis (dev.sh warns).
 
 ## Check your change
 
-There's no single test suite. Run the checks for what you touched:
+There's no single test suite. CI (`.github/workflows/ci.yml`) lints, runs the self-contained Python checks and builds
+the app on every PR; the rest need djay's library, venvs or audio, so run the checks for what you touched:
 
 - Swift: `app/build.sh` must build cleanly. `deckcheck`, `mixcheck`, `mapcheck` and `reccheck` (built beside the app;
   `swift build --show-bin-path` says where) measure the engine, the mixer, the controller mapping and the recorder.
