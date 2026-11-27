@@ -1,6 +1,5 @@
 // RECORD: the recording itself (the app's side, the button: DJDeck/SessionRecorder.swift). Checked by reccheck.
 import AVFoundation
-import Synchronization
 
 // Built not to put the app at risk however long the set or whatever goes wrong:
 //   - memory stays fixed: the audio waits in a ring of ~8 s (the mixer's recRing, or the input's own), read by a

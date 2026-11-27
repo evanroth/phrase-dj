@@ -1,0 +1,29 @@
+PHRASE DJ: LICENCE
+
+Copyright (C) 2026 Evan Roth
+
+Phrase DJ is free software under the GNU General Public License, version 3 or later (GPL).
+The full text is in the app: Phrase DJ.app ▸ Contents ▸ Resources ▸ LICENSE.txt.
+The source code is at https://github.com/evanroth/phrase-dj
+
+What you may do
+- Use Phrase DJ on any of your own Macs.
+- Play paid gigs with it, and record, publish and sell your mixes.
+- Change it and share it under the GPL. If you pass on a changed version, give it a different
+  name and icon. The name "Phrase DJ" and its logo aren't covered by the GPL (NOTICE.txt, in the
+  same folder as LICENSE.txt).
+
+A request
+Buying this installer is how Phrase DJ is paid for. Please don't share the installer file; send
+people to https://phrasedj.evan-roth.com instead. Under the GPL this is a request, not a condition.
+
+Parts made by others
+The stem and beat models and the libraries inside the app keep their own licences. They're listed
+in THIRD-PARTY-NOTICES.txt, beside the app in this disk image.
+
+No warranty
+Phrase DJ comes with no warranty, as the GPL says (sections 15 and 16). Keep backups of your music.
+
+djay Pro
+Phrase DJ works alongside djay Pro. It only reads djay Pro's library and never changes it.
+djay Pro is a product of Algoriddim. Phrase DJ is not made or endorsed by Algoriddim.

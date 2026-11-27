@@ -2676,12 +2676,18 @@ function drawOverview(k) {
     }
     OVIMG[k] = img;
   }
+  const x = I ? tt => tt / I.duration * w : null, t = I ? tShow(k) : 0;
+  // (redrawn only when what it shows changes: the playhead moves a pixel every second or so, and redrawing the canvas
+  // every frame cost WebKit more than the scrolling waveform)
+  const live = dk.live && dk.liveInfo && dk.liveInfo.done < 1 ? JSON.stringify(dk.liveRanges || []) : "";
+  const fkey = I ? `${key}|${WAVEV}|${Math.round(x(t) * dpr)}|${dk.loop ? `${dk.loop.a},${dk.loop.b}` : ""}|${[...cuesOf(k)].map(([n, c]) => `${n}:${c.time}`).join()}|${live}` : `${key}|${WAVEV}`;
+  if (cv.__fk === fkey && cv.__img === OVIMG[k] && cv.width === Math.round(w * dpr) && cv.height === Math.round(h * dpr)) { ovCues(k, cv, w, x); return; }
+  cv.__fk = fkey; cv.__img = OVIMG[k];
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const ctx = cv.getContext("2d"); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
   if (OVIMG[k]) ctx.drawImage(OVIMG[k], 0, 0);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (!I) { ovCues(k, cv, w, null); return; }
-  const x = tt => tt / I.duration * w, t = tShow(k);
   ctx.fillStyle = css("--panel"); ctx.globalAlpha = 0.45; ctx.fillRect(0, 0, x(t), h); ctx.globalAlpha = 1;   // played
   if (dk.loop) { ctx.fillStyle = css("--loop-edge"); ctx.globalAlpha = 0.5; const a = x(timeAtBeat(I, dk.loop.a)); ctx.fillRect(a, 0, Math.max(2, x(timeAtBeat(I, dk.loop.b)) - a), h); ctx.globalAlpha = 1; }
   for (const [n, c] of cuesOf(k)) { ctx.fillStyle = cueColor(n); ctx.fillRect(Math.round(x(c.time)) - 1, 0, 2, 7); }
@@ -2718,23 +2724,29 @@ function meterTick(obj, avg, clipped) {   // (the ticks come at 60 Hz: two make 
   }
   if (clipped) obj.clipAt = now;
 }
+// (redrawn only when what it shows changes: each canvas redrawn is costly for WebKit, three of them every frame took a
+// third of the page's drawing time)
 function drawVU(id, obj) {
   const cv = $(id); if (!cv) return;
-  const g = sizeCanvas(cv); if (!g) return;
-  const { ctx, w, h } = g, now = performance.now();
+  const now = performance.now();
   obj.vu *= 0.86;   // (the peak, still read by the selftests)
   const lvl = obj.bar || 0;
   if (lvl >= obj.vuHold || now - obj.vuHoldAt > 1200) { obj.vuHold = lvl; obj.vuHoldAt = now; }
-  const N = 24, seg = h / N, cols = [css("--vu-g"), css("--vu-y"), css("--vu-r")], off = css("--vu-off");
+  const N = 24, M = N - 2, H = cv.clientHeight, clip = !!(obj.clipAt && now - obj.clipAt < 500), hold = obj.vuHold > 0.02 ? Math.round(obj.vuHold * M * H / N) : -1;
+  const key = `${cv.clientWidth}x${H}|${WAVEV}|${Math.floor((lvl + 1e-6) * M)}|${hold}|${clip}`;
+  if (cv.__vk === key) return;
+  cv.__vk = key;
+  const g = sizeCanvas(cv); if (!g) return;
+  const { ctx, w, h } = g, seg = h / N, cols = [css("--vu-g"), css("--vu-y"), css("--vu-r")], off = css("--vu-off");
   // the clip light: the top segment, apart from the bar
-  ctx.fillStyle = obj.clipAt && now - obj.clipAt < 500 ? cols[2] : off; ctx.fillRect(0, 1, w, seg - 1.5);
-  const M = N - 2, top = h - (N - 1) * seg;   // (the bar: the rest, below a gap)
+  ctx.fillStyle = clip ? cols[2] : off; ctx.fillRect(0, 1, w, seg - 1.5);
+  const top = h - (N - 1) * seg;   // (the bar: the rest, below a gap)
   for (let i = 0; i < M; i++) {
     const f = (i + 1) / M, y = h - (i + 1) * seg;
     ctx.fillStyle = f <= lvl + 1e-6 ? (f > 0.9 ? cols[2] : f > 0.75 ? cols[1] : cols[0]) : off;
     ctx.fillRect(0, y + 1, w, seg - 1.5);
   }
-  if (obj.vuHold > 0.02) { const y = h - obj.vuHold * M * seg; ctx.fillStyle = obj.vuHold > 0.9 ? cols[2] : css("--ink-2"); ctx.fillRect(0, Math.max(top, y), w, 2); }
+  if (hold >= 0) { const y = h - obj.vuHold * M * seg; ctx.fillStyle = obj.vuHold > 0.9 ? cols[2] : css("--ink-2"); ctx.fillRect(0, Math.max(top, y), w, 2); }
 }
 // a tempo readout that doesn't flicker: smoothed (slowly through small wobbles, fast through a real move), and the shown
 // number only moves once the smoothed tempo is 3/4 of a step (0.075 BPM) away from it; a big change (a new song, a
