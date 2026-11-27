@@ -1282,7 +1282,7 @@ function tick(d) {
 }
 // ---- real-time stems (a song without a STEM file, separated as it plays: the app's LiveStems): how far along, for the
 // deck's line, and their lanes' waveforms as they come
-const LIVE_NAMES = { roformer: "BS-RoFormer", stemgen: "StemgenRT" };
+const LIVE_NAMES = { roformer: "BS-RoFormer", scnet: "SCNet small", stemgen: "StemgenRT" };
 // (short: the artist's line has little room; liveTitle, its tooltip, says the rest)
 function liveText(dk) {
   const l = dk.liveInfo; if (!dk.live || !l) return dk.live ? "stems: starting…" : "";

@@ -11,10 +11,10 @@ import numpy as np
 MODEL = "scnet_checkpoint_musdb18.ckpt"
 
 
-def bass(x, models_dir, device):
-    """The bass in `x` (frames × 2, 44.1 kHz). 11 s pieces, 4 overlapping each spot, faded into each other (as the
-    repo's own inference does it), one piece at a time on `device`."""
-    import torch   # (only now: separate.py caps the GPU's memory before torch is first imported)
+def load(models_dir, device):
+    """The model on `device`, and its settings (cfg["model"]["sources"]: drums, bass, other, vocals). Best's bass
+    (below) and real-time stems (live.py: SCNet) both load it so."""
+    import torch   # (only now: separate.py and live.py cap the GPU's memory before torch is first imported)
     import yaml
     from .scnet import SCNet
     class Loader(yaml.SafeLoader):   # (the config writes its optimiser's betas as a Python tuple)
@@ -24,7 +24,14 @@ def bass(x, models_dir, device):
         cfg = yaml.load(f, Loader=Loader)
     model = SCNet(**cfg["model"])
     model.load_state_dict(torch.load(os.path.join(models_dir, MODEL), map_location="cpu", weights_only=True))
-    model = model.to(device).eval()
+    return model.to(device).eval(), cfg
+
+
+def bass(x, models_dir, device):
+    """The bass in `x` (frames × 2, 44.1 kHz). 11 s pieces, 4 overlapping each spot, faded into each other (as the
+    repo's own inference does it), one piece at a time on `device`."""
+    import torch
+    model, cfg = load(models_dir, device)
     k = cfg["model"]["sources"].index("bass")
     size = cfg["audio"]["chunk_size"]
     step = size // cfg["inference"]["num_overlap"]

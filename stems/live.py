@@ -17,7 +17,12 @@ Two engines (the app's Settings ▸ Stems picks one):
   afresh 1 s before (its quality settles within ~0.5-1 s: stems/LIVE.md).
 - roformer: BS-RoFormer, the same 4-stem model as offline separation (separate.py: DRUMS_BASS_MODEL) on the GPU,
   ~5x real time on an M3 Max in 9 s pieces with 1 s of context each side; far cleaner, but a few seconds before the
-  first stems of a song (or after a jump to somewhere not yet separated), and slower Macs may not keep up.
+  first stems of a song (or after a jump to somewhere not yet separated), and slower Macs may not keep up (an M2 Pro
+  with 16 GPU cores: ~2x, and less beside the page's drawing: it fell behind, 2026-11-27).
+- scnet: SCNet small (stems/scnet: MIT; the weights Best's bass uses, 42 MB), run the same way. On that M2 Pro, in
+  4 s pieces with 1 s of context each side: 13-18x real time on the GPU (1.8-2.3x on the CPU), against BS-RoFormer's
+  2.2x; a few dB less clean (against two songs' Best stems: vocals 13-15 dB to its 18-19, drums 15-19 to 20-22, bass
+  14 to 16; BS-RoFormer's drums and bass are Best's own model, so those flatter it).
 
 Jobs: {"op": "open", "id", "shm", "frames"}, {"op": "sep", "id", "start", "end", "engine", "fadeIn", "fadeOut"},
 {"op": "close", "id"}, {"op": "load", "engine"}. Answers: {"op": "hello"}, {"op": "opened", "id"}, {"op": "loaded",
@@ -250,6 +255,8 @@ class RoFormer:
                 took.append(time.time() - t0)
         self.per_second = min(took) / (n / SR)
 
+    label = "BS-RoFormer"
+
     def separate(self, song, a, b, fade_in, fade_out):
         torch = self.torch
         lo, hi = a - FADE, b + FADE
@@ -262,7 +269,7 @@ class RoFormer:
         except RuntimeError as err:   # (out of GPU memory under the cap: the CPU from now on, slower)
             if self.device == "cpu" or "out of memory" not in str(err).lower():
                 raise
-            log(f"not enough GPU memory ({err}); BS-RoFormer on the CPU from now on")
+            log(f"not enough GPU memory ({err}); {self.label} on the CPU from now on")
             self.device = "cpu"; self.model = self.model.to("cpu")
             return self.separate(song, a, b, fade_in, fade_out)
         res = {}
@@ -274,15 +281,63 @@ class RoFormer:
         return res
 
 
-ENGINES = {"stemgen": StemgenRT, "roformer": RoFormer}
+class SCNetSmall(RoFormer):
+    """SCNet small: BS-RoFormer's way of running (pieces with 1 s of context either side, the GPU, the CPU if it runs
+    out of memory there), its own model."""
+    name = "scnet"
+    label = "SCNet small"
+
+    def __init__(self):
+        os.environ.setdefault("PYTORCH_MPS_HIGH_WATERMARK_RATIO", "0.5")
+        os.environ.setdefault("PYTORCH_MPS_LOW_WATERMARK_RATIO", "0.4")
+        import warnings
+        warnings.filterwarnings("ignore")
+        import torch
+        torch.set_num_threads(2)   # (its CPU side: two threads; the decks' audio comes first)
+        import scnet
+        self.torch = torch
+        self.device = "mps" if torch.backends.mps.is_available() else "cpu"
+        self.model, cfg = scnet.load(models_dir(), self.device)
+        self.order = cfg["model"]["sources"]                  # drums, bass, other, vocals
+        self.hop = cfg["model"]["hop_size"]
+        n = 4 * SR + (-4 * SR) % self.hop + self.hop          # (one run now: the GPU's first is slower)
+        with torch.inference_mode():
+            self.model(torch.from_numpy(np.random.default_rng(0).normal(0, .01, (1, 2, n)).astype(np.float32)).to(self.device))
+        self.last = n
+
+    def separate(self, song, a, b, fade_in, fade_out):
+        # (its GPU memory grows with a job's length: a job of another length first frees what the last one's cached, or
+        # the cache's leftovers of each size pile up to the cap, ~5.9 GB, and it falls back to the CPU)
+        n = b - a
+        if n != self.last and self.device == "mps":
+            self.torch.mps.empty_cache()
+        self.last = n
+        return super().separate(song, a, b, fade_in, fade_out)
+
+
+ENGINES = {"stemgen": StemgenRT, "roformer": RoFormer, "scnet": SCNetSmall}
+# the GPU engines: one loaded at a time (BS-RoFormer holds ~4 GB of the GPU's memory, which can't be swapped out)
+GPU_ENGINES = ("roformer", "scnet")
 
 
 def main():
     songs, engines = {}, {}
 
     def load(name):
-        """The engine, made the first time (its error kept, if it can't be)."""
+        """The engine, made the first time (its error kept, if it can't be). Another GPU engine no open song uses goes
+        first (Settings changed: only songs loaded from then on use the new one)."""
         if name not in engines:
+            if name in GPU_ENGINES:
+                used = {getattr(s, "engine", None) for s in songs.values()}
+                for k in [k for k in engines if k in GPU_ENGINES and k != name and k not in used]:
+                    del engines[k]
+                    try:
+                        import torch
+                        if torch.backends.mps.is_available():
+                            torch.mps.empty_cache()
+                    except Exception:
+                        pass
+                    log(f"{k} unloaded (its memory freed for {name})")
             t0 = time.time()
             try:
                 engines[name] = ENGINES[name]()
@@ -325,6 +380,7 @@ def main():
                 s = songs[sid]
                 a, b, name = int(m["start"]), int(m["end"]), m["engine"]
                 e = engine(name)
+                s.engine = name
                 t0 = time.time()
                 est = e.separate(s, a, b, bool(m.get("fadeIn")), bool(m.get("fadeOut")))
                 s.write(est, a, b, bool(m.get("fadeIn")), bool(m.get("fadeOut")))

@@ -304,7 +304,9 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       <div class="row">
         <span class="lab" id="l-live">Real-time stems</span>
         <div class="seg" role="radiogroup" aria-labelledby="l-live">
-          <input type="radio" name="live" id="lv-roformer" value="roformer"><label for="lv-roformer">BS-RoFormer</label>
+          <input type="radio" name="live" id="lv-auto" value="auto"><label for="lv-auto">Auto</label>
+          <input type="radio" name="live" id="lv-scnet" value="scnet"><label for="lv-scnet">SCNet (faster)</label>
+          <input type="radio" name="live" id="lv-roformer" value="roformer"><label for="lv-roformer">BS-RoFormer (better)</label>
           <input type="radio" name="live" id="lv-stemgen" value="stemgen" hidden><label for="lv-stemgen" id="lv-stemgen-l" hidden>StemgenRT</label>
           <input type="radio" name="live" id="lv-off" value="off"><label for="lv-off">Off</label>
         </div>
@@ -1318,17 +1320,19 @@ const lvUI = () => {
   if (!LV) return;
   for (const [k, e] of Object.entries(LV.engines)) { $(`lv-${k}`).disabled = !e.available; $(`lv-${k}`).hidden = false; const l = $(`lv-${k}-l`); if (l) l.hidden = false; }
   $("lv-preload").checked = LV.preload !== false; $("lv-preload").disabled = LV.engine === "off";
-  $(`lv-${LV.engine}`).checked = true;
+  const choice = LV.choice || LV.engine; $(`lv-${choice}`).checked = true;
   const e = LV.engines[LV.engine];
   const a = LV.advice || {}, m = (LV.measured || {})[LV.engine];
-  $("lv-help").textContent = (e ? e.note + " " : "Songs without stems play as they are; the stem buttons are off. ") +
+  // (Auto: what it picked on this Mac, and why; then that engine's note)
+  $("lv-help").textContent = (choice === "auto" && LV.auto ? `${LV.auto.why} ` : "") +
+    (e ? e.note + " " : "Songs without stems play as they are; the stem buttons are off. ") +
     "Until the stems reach a part of the song, it plays as it is there. Songs loaded from now on use it." +
     Object.entries(LV.engines).filter(([, x]) => !x.available).map(([, x]) => ` (${x.name}: its model isn't here.)`).join("");
   // how fast this Mac runs it (measured each time the model loads), and what that means
   $("lv-mac").hidden = !a.text;
   $("lv-mac").textContent = a.text ? (LV.engine === "stemgen" && m ? `StemgenRT runs ${m.x.toFixed(1)}× faster than the music here. BS-RoFormer: ` : "") + a.text +
     (a.suggest === "off" && LV.engine === "off" ? " (Off, as suggested.)" : "") : "";
-  $("lv-mac").classList.toggle("warn", a.verdict === "slow" && LV.engine === "roformer");
+  $("lv-mac").classList.toggle("warn", a.verdict === "slow" && (LV.engine === "roformer" || LV.engine === "scnet"));
 };
 fetch("/api/stems/live").then(r => r.json()).then(j => { LV = j; lvUI(); }).catch(() => {});
 document.querySelectorAll('input[name="live"]').forEach(r => r.onchange = () => {

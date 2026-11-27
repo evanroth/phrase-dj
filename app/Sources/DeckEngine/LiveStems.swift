@@ -12,7 +12,7 @@ import Foundation
 public final class LiveStems: @unchecked Sendable {
     public static let shift = 12, block = 1 << 12              // frames a ready flag covers (~93 ms)
     public let frames: Int, blocks: Int
-    /// stemgen (StemgenRT) or roformer (BS-RoFormer): which engine separates it (stems/live.py's names).
+    /// stemgen (StemgenRT), roformer (BS-RoFormer) or scnet (SCNet small): which engine separates it (stems/live.py's names).
     public let engine: String
     let base: UnsafeMutablePointer<Float>                      // 5 tracks of 2 * frames floats: mix, drums, bass, other, vocals
     private let bytes: Int
@@ -303,8 +303,11 @@ public final class LiveSeparator: @unchecked Sendable {
     }
     /// Blocks whose mix is decoded, with 1 s more after them (the models' context).
     private func available(_ s: LiveStems) -> Int { s.mixComplete ? s.blocks : max(0, s.decodedFrames - Int(sampleRate)) >> LiveStems.shift }
-    /// A job's length: StemgenRT ~1 s after a jump (and its 1 s run-up), ~2 s carrying on. BS-RoFormer's follows how
-    /// fast this Mac runs it (`perFrame`):
+    /// A job's length: StemgenRT ~1 s after a jump (and its 1 s run-up), ~2 s carrying on. SCNet small (with 1 s of
+    /// context either side): ~2 s after a jump, ~4 s catching up, ~3 s ahead; it's 6-8x quicker than BS-RoFormer (M2 Pro:
+    /// 4 s in ~0.3 s), so a job under way never holds a jump up long. Not longer: its GPU memory grows with a job's length
+    /// (M2 Pro: ~2 GB for 4 s with its context, ~3 GB for 6 s, ~5 GB for 11 s, over the helper's cap with the cache).
+    /// BS-RoFormer's follows how fast this Mac runs it (`perFrame`):
     /// - after a jump: what runs in ~0.7 s, from 1 s to 2 s (first stems soonest), but long enough that the next piece
     ///   can be done before these stems run out and be longer still: a slow Mac needs a longer first piece, or it never
     ///   gets ahead of the playhead
@@ -315,6 +318,7 @@ public final class LiveSeparator: @unchecked Sendable {
     /// but cost more per second of music (each runs over 1 s of context either side) and sound worse (2 s pieces are
     /// 1-4 dB further from Best than 9 s ones; stems/LIVE.md).
     private func jobBlocks(_ engine: String, cold: Bool, ahead: Double = 0) -> Int {
+        if engine == "scnet" { return cold ? 22 : ahead < 20 ? 43 : 32 }
         guard engine == "roformer" else { return cold ? 11 : 22 }
         let p = perFrame[engine]! * sampleRate   // seconds it takes a second of music
         let fits = { (s: Double) in Int((s / p - 2) * sampleRate) >> LiveStems.shift }   // blocks run in s seconds
@@ -329,14 +333,15 @@ public final class LiveSeparator: @unchecked Sendable {
     private let longBlocks = ProcessInfo.processInfo.physicalMemory >= 24 << 30 ? 97 : 54
     /// How many times faster than the music an engine separates on this Mac, in its longest pieces.
     private func xRealtime(_ engine: String) -> Double {
-        let pf = perFrame[engine, default: 1 / sampleRate], n = (engine == "roformer" ? longBlocks : 22) * LiveStems.block
+        let pf = perFrame[engine, default: 1 / sampleRate], n = (engine == "roformer" ? longBlocks : engine == "scnet" ? 43 : 22) * LiveStems.block
         return Double(n) / (ranOver(engine, frames: n, cold: false) * pf * sampleRate)
     }
     /// How long a job takes, from the ones so far: seconds per frame of audio it runs over (a moving average), and what
-    /// each costs anyway. BS-RoFormer runs over 1 s of context either side; StemgenRT runs its 1 s run-up after a jump.
-    private var perFrame: [String: Double] = ["roformer": 0.17 / sampleRate, "stemgen": 1 / (4.5 * sampleRate)]
+    /// each costs anyway. BS-RoFormer and SCNet run over 1 s of context either side; StemgenRT runs its 1 s run-up
+    /// after a jump. (SCNet's start: M2 Pro, 6 s of audio for a 4 s piece in ~0.32 s.)
+    private var perFrame: [String: Double] = ["roformer": 0.17 / sampleRate, "scnet": 0.055 / sampleRate, "stemgen": 1 / (4.5 * sampleRate)]
     private func ranOver(_ engine: String, frames: Int, cold: Bool) -> Double {
-        Double(frames) + (engine == "roformer" ? 2 * sampleRate : cold ? sampleRate : 0)
+        Double(frames) + (engine == "stemgen" ? (cold ? sampleRate : 0) : 2 * sampleRate)
     }
     private func fixed(_ engine: String) -> Double { 0.02 }
     private func estimate(_ engine: String, cold: Bool) -> Double {

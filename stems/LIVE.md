@@ -83,6 +83,31 @@ mkdir -p stems/models/stemgenrt && for k in drums bass vocals; do
 done
 ```
 
+## SCNet small, and Auto (2026-11-27, M2 Pro, 16 GPU cores, 16 GB)
+
+BS-RoFormer fell behind on an M2 Pro: ~2x real time on its own, less beside the page, so a deck's stems trailed the
+playhead and it played as the mix. SCNet small (stems/scnet, MIT code; the weights Best's bass uses, 42 MB) runs the
+same way (pieces with 1 s of context either side, the GPU, the CPU if that runs out of memory), in shorter pieces: ~2 s
+after a jump, ~4 s catching up, ~3 s ahead (its GPU memory grows with a piece's length: ~2 GB for 4 s with context, ~5 GB
+for 11 s; a piece of another length first empties the cache).
+
+| M2 Pro | SCNet small | BS-RoFormer |
+|---|---:|---:|
+| Speed (`check_live_stems.py`, "Skin") | 17.7x | 1.4x |
+| First stems after a load / a jump | 0.3 s / 0.3 s | 2.7 s / 2.1 s |
+| Model load | 1.7 s | 4-47 s (47 with the Mac swapping) |
+| `livecheck --two` (deck 1 from the load / after a jump to 60 % / to 25 %; deck 2) | 100 / 99 / 100 %; 97 % | 67 / 26 / 34 %; 59 % |
+| Against two songs' Best stems, 4 s pieces (vocals; drums; bass) | 13-15; 15-19; 14 dB | 18-19; 20-22; 16 dB |
+
+(BS-RoFormer's drums and bass are Best's own model, so its numbers there run high.) `livecheck` still flags one render
+over the 5.8 ms budget at a jump on the M2 Pro, with either engine (SCNet 6.2-6.3 ms, BS-RoFormer 6.9 ms): the lanes
+refilled there, with all four stems ready.
+
+Settings ▸ Stems ▸ Real-time stems: Auto (the default), SCNet (faster), BS-RoFormer (better), Off. Auto picks
+BS-RoFormer on a Mac with 30 or more GPU cores and 32 GB or more (an M Max or Ultra), SCNet small elsewhere
+(djay_server.py `live_auto`). The helper keeps one GPU engine loaded: loading the other unloads it unless a song still
+open uses it.
+
 ## Measured (2026-11-25, M3 Max, 36 GB; updated 2026-11-26)
 
 Quality is the median 1 s SDR against the song's offline Best stems (`tools/check_live_stems.py --library 3`), in dB.

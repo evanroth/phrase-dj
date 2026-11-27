@@ -527,16 +527,44 @@ def stem_quality():
 LIVE_FILE = os.path.join(config.STATE_DIR, "live_stems")
 LIVE_COLD_FILE = os.path.join(config.STATE_DIR, "live_stems_cold")   # there: the model loads with the first song, not at launch
 LIVE_ENGINES = {
-    "roformer": {"name": "BS-RoFormer", "note": "The same model as Best's drums and bass, nearly as clean. Stems about a "
-                 "second after a song loads or jumps somewhere new. Uses the GPU, so older Macs may fall behind."},
+    "scnet": {"name": "SCNet small", "note": "Faster: about 6 to 8 times quicker than BS-RoFormer (on an M2 Pro, 13 to 18 times "
+              "real time, keeping up with two decks at once). A little less clean: some bleed between the stems."},
+    "roformer": {"name": "BS-RoFormer", "note": "Better: the same model as Best's drums and bass, nearly as clean. It needs a "
+                 "big graphics chip (an M Max or Ultra): on others it falls behind, and the song plays as it is."},
     "stemgen": {"name": "StemgenRT", "dev": True, "note": "For comparison only: stems sooner, but far more bleed between them. Its "
                 "model is for non-commercial use (CC BY-NC-SA 4.0), so it isn't part of the app; it shows here when it's downloaded."},
 }
 
 
+# Auto (the default): BS-RoFormer where it keeps up, SCNet small elsewhere. Measured 2026-11-27: BS-RoFormer ~2x real
+# time on an M2 Pro (16 GPU cores, 16 GB), which fell behind; ~4.5x on an M3 Max (40 cores, 36 GB: Jamie's, stems/LIVE.md).
+AUTO_ROFORMER_CORES, AUTO_ROFORMER_GB = 30, 32
+
+
+def gpu_cores():
+    """The Mac's GPU cores (Apple Silicon: ioreg's gpu-core-count), or 0 if it can't be read."""
+    try:
+        out = subprocess.run(["ioreg", "-rc", "AGXAccelerator", "-d1"], capture_output=True, text=True, timeout=5).stdout
+        m = re.search(r'"gpu-core-count" = (\d+)', out)
+        return int(m.group(1)) if m else 0
+    except (OSError, subprocess.SubprocessError):
+        return 0
+
+
+def live_auto():
+    """What Auto picks on this Mac, and why (for Settings)."""
+    cores, gb = gpu_cores(), round(MAC_GB)
+    big = cores >= AUTO_ROFORMER_CORES and gb >= AUTO_ROFORMER_GB
+    mac = f"{cores} graphics cores and {gb} GB" if cores else f"{gb} GB"
+    return {"engine": "roformer" if big else "scnet",
+            "why": f"This Mac has {mac}: Auto uses {'BS-RoFormer' if big else 'SCNet small'} "
+                   f"(BS-RoFormer on Macs with {AUTO_ROFORMER_CORES} or more graphics cores and {AUTO_ROFORMER_GB} GB or more)."}
+
+
 def live_engines():
     """Each engine and whether its model is here."""
     have = {"roformer": os.path.exists(os.path.join(config.STEM_MODELS, "model_bs_roformer_ep_17_sdr_9.6568.ckpt")),
+            "scnet": os.path.exists(os.path.join(config.STEM_MODELS, "scnet_checkpoint_musdb18.ckpt")),
             "stemgen": all(os.path.exists(os.path.join(config.STEM_MODELS, "stemgenrt", f"{k}.onnx")) for k in ("drums", "bass", "vocals"))}
     out = {k: {**v, "available": have[k] and os.path.exists(STEMS_PY)} for k, v in LIVE_ENGINES.items()}
     return {k: v for k, v in out.items() if v["available"] or not v.get("dev")}   # (a dev-only engine: only once it's here)
@@ -589,11 +617,14 @@ def set_live_measured(m=None, advised=None):
 
 
 def live_advice(measured=None):
-    """What to do about real-time stems on this Mac, from BS-RoFormer's measured speed: fast (two decks at once need 2x
-    and room to catch up after a jump), ok (one deck) or slow (it can't keep up: turn it off and save stems instead).
-    pending: not yet shown, and worth a dialog (activity.js shows it once; Settings and the onboarding always say it)."""
+    """What to do about real-time stems on this Mac, from the measured speed of the engine songs play with (SCNet small or
+    BS-RoFormer; StemgenRT's: BS-RoFormer's): fast (two decks at once need 2x and room to catch up after a jump), ok (one
+    deck) or slow (it can't keep up: turn it off and save stems instead). pending: not yet shown, and worth a dialog
+    (activity.js shows it once; Settings and the onboarding always say it)."""
     d = live_measured() if measured is None else measured
-    m = d.get("roformer")
+    on = live_engine()
+    on = on if on in ("roformer", "scnet") else "roformer"
+    m = d.get(on)
     if not m:
         return {}
     x = m["x"]
@@ -606,22 +637,32 @@ def live_advice(measured=None):
                   f"for the songs you play most avoids that. {save}",
             "slow": f"This Mac separates only {speed} as fast as the music plays, so real-time stems can't keep up: songs would mostly "
                     f"play whole, and the work heats the Mac. Better here: turn real-time stems off and save stems ahead of time. {save}"}[verdict]
-    return {"verdict": verdict, "x": x, "device": m.get("device"), "suggest": "off" if verdict == "slow" else "roformer", "text": text,
-            "pending": verdict != "fast" and d.get("advised") != verdict and live_engine() == "roformer"}
+    return {"verdict": verdict, "x": x, "device": m.get("device"), "suggest": "off" if verdict == "slow" else on, "text": text,
+            "pending": verdict != "fast" and d.get("advised") != verdict and live_engine() == on}
 
 
 def live_settings():
-    return {"engine": live_engine(), "engines": live_engines(), "preload": live_preload(), "measured": live_measured(), "advice": live_advice()}
+    """choice: what Settings shows chosen (auto, an engine, or off); engine: what songs play with (Auto worked out);
+    measured / advice: how fast this Mac runs them (live_advice)."""
+    return {"choice": live_choice(), "engine": live_engine(), "auto": live_auto(), "engines": live_engines(), "preload": live_preload(),
+            "measured": live_measured(), "advice": live_advice()}
 
 
-def live_engine():
-    """The engine songs without stems play with: the one chosen (BS-RoFormer unless another), if it's here; "off"."""
+def live_choice():
     try:
         e = open(LIVE_FILE).read().strip()
     except OSError:
-        e = "roformer"
+        e = ""
+    return e if e == "off" or e == "auto" or e in LIVE_ENGINES else "auto"
+
+
+def live_engine():
+    """The engine songs without stems play with: the one chosen (Auto: live_auto's), if it's here; else another; "off"."""
+    e = live_choice()
     if e == "off":
         return e
+    if e == "auto":
+        e = live_auto()["engine"]
     avail = live_engines()
     if avail.get(e, {}).get("available"):
         return e
@@ -629,8 +670,8 @@ def live_engine():
 
 
 def set_live_engine(e):
-    if e != "off" and e not in LIVE_ENGINES:
-        raise ValueError("engine must be roformer, stemgen or off")
+    if e not in ("off", "auto") and e not in LIVE_ENGINES:
+        raise ValueError("engine must be auto, scnet, roformer, stemgen or off")
     os.makedirs(config.STATE_DIR, exist_ok=True)
     with open(LIVE_FILE, "w") as f:
         f.write(e)

@@ -144,7 +144,7 @@ def run_engine(w, engine, mix, ref, sid, wav_dir, label):
     t0 = time.time()
     w.ask("loaded", op="load", engine=engine)
     res["load_s"] = round(time.time() - t0, 2)
-    piece = 22 if engine == "stemgen" else 97   # blocks a job (~2 s, ~9 s) while catching up, as the app asks (LiveStems.swift jobBlocks)
+    piece = {"stemgen": 22, "scnet": 43}.get(engine, 97)   # blocks a job (~2 s, ~4 s, ~9 s) while catching up, as the app asks (LiveStems.swift jobBlocks)
     first = 22   # the first job after a load or jump: ~2 s
 
     song = Song(mix)
@@ -200,7 +200,7 @@ def run_engine(w, engine, mix, ref, sid, wav_dir, label):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--song"); ap.add_argument("--ref"); ap.add_argument("--library", type=int, default=0)
-    ap.add_argument("--engine", default="both", choices=("stemgen", "roformer", "both"))
+    ap.add_argument("--engine", default="both", choices=("stemgen", "roformer", "scnet", "both"))
     ap.add_argument("--wav"); ap.add_argument("--json")
     a = ap.parse_args()
     songs = []
