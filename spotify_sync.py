@@ -24,6 +24,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import config
@@ -296,13 +297,30 @@ def key(pid, uid=None):
 
 
 CACHE, CACHE_FOR = {}, 600   # {(user id, "playlists" or a playlist id): (when read, what)}: the library tab asks often
+CACHE_LOCKS = {}   # one read of a key at a time: a second request waits for the first's answer, not a second read
+PAGE_READERS = 6   # pages read at once (Liked Songs, 50 a page one after another, took ~25 s for 2,300 songs)
 
 
 def _cached(k, fresh, read):
-    hit = CACHE.get(k)
-    if fresh or not hit or time.time() - hit[0] > CACHE_FOR:
-        hit = CACHE[k] = (time.time(), read())
-    return hit[1]
+    with CACHE_LOCKS.setdefault(k, threading.Lock()):
+        hit = CACHE.get(k)
+        if fresh or not hit or time.time() - hit[0] > CACHE_FOR:
+            hit = CACHE[k] = (time.time(), read())
+        return hit[1]
+
+
+def _pages(first, uid):
+    """A paged list's pages, in order, from its first: the rest read at once, by offset (each is a round trip to Spotify)."""
+    nxt, total, limit = first.get("next"), first.get("total") or 0, first.get("limit") or 0
+    if not nxt or not limit:
+        return [first]
+    u = urllib.parse.urlsplit(nxt)
+    q = urllib.parse.parse_qs(u.query)
+    urls = [urllib.parse.urlunsplit(u._replace(query=urllib.parse.urlencode({**q, "offset": [str(o)]}, doseq=True)))
+            for o in range(int(q.get("offset", [limit])[0]), total, limit)]
+    _token(uid)   # (refreshed once, here: not by each reader)
+    with ThreadPoolExecutor(PAGE_READERS) as ex:
+        return [first, *ex.map(lambda url: get(url, uid), urls)]
 
 
 def playlists(fresh=False):
@@ -316,16 +334,22 @@ def playlists(fresh=False):
     return [{**p, "synced": key(p["id"], uid) in synced} for p in out]
 
 
-def _read_playlists(uid):
+def _liked_count(uid):
     try:
-        liked = get("me/tracks", uid, limit=1).get("total")
+        return get("me/tracks", uid, limit=1).get("total")
     except SpotifyError as e:
         if e.status not in (401, 403):   # (logged in before Liked Songs were asked for: shown, and opening it says so)
             raise
-        liked = None
-    out = [{"id": LIKED, "name": "Liked Songs", "owner": None, "mine": True, "count": liked}]
-    page = get("me/playlists", uid, limit=50)
-    while True:
+        return None
+
+
+def _read_playlists(uid):
+    _token(uid)
+    with ThreadPoolExecutor(1) as ex:   # (the Liked Songs count while the playlists are read)
+        liked = ex.submit(_liked_count, uid)
+        pages = _pages(get("me/playlists", uid, limit=50), uid)
+        out = [{"id": LIKED, "name": "Liked Songs", "owner": None, "mine": True, "count": liked.result()}]
+    for page in pages:
         for p in page.get("items") or []:
             if not p:
                 continue
@@ -333,9 +357,7 @@ def _read_playlists(uid):
             owner = p.get("owner") or {}
             out.append({"id": p["id"], "name": clean(p.get("name")) or "Untitled", "owner": owner.get("display_name") or owner.get("id"),
                         "mine": owner.get("id") == uid, "count": n})
-        if not page.get("next"):
-            return out
-        page = get(page["next"], uid)
+    return out
 
 
 def _track(t):
@@ -379,14 +401,12 @@ def _read_tracks(pid, uid):
             raise
         return _embed_tracks(pid)
     out = []
-    while True:
+    for page in _pages(page, uid):
         for e in page.get("items") or []:
             t = (e or {}).get("item") or (e or {}).get("track")
             if t and t.get("type", "track") == "track" and t.get("id") and not t.get("is_local"):
                 out.append(_track(t))
-        if not page.get("next"):
-            return out
-        page = get(page["next"], uid)
+    return out
 
 
 def _embed_tracks(pid):
