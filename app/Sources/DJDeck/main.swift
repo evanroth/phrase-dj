@@ -117,9 +117,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
         }
         // --quit-after <seconds> (testing): quits then, as Phrase DJ ▸ Quit does (the outputs fade, no question asked); and
-        // if it hasn't gone 5 s later (a quit can wait on a recording, or be held up), it exits
+        // if it hasn't gone 5 s later (a quit can wait on a recording, or be held up), it exits. (A timer, not a main-queue
+        // block: terminating inside one held the main queue, so the quit's own fade-then-reply block never ran)
         if let i = args.firstIndex(of: "--quit-after"), i + 1 < args.count, let s = Double(args[i + 1]) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + s) { djLog("quit: --quit-after %.0f s", s); AppDelegate.quitAsked = true; NSApp.terminate(nil) }
+            let t = Timer(timeInterval: s, repeats: false) { _ in MainActor.assumeIsolated { djLog("quit: --quit-after %.0f s", s); AppDelegate.quitAsked = true; NSApp.terminate(nil) } }
+            RunLoop.main.add(t, forMode: .common)
             DispatchQueue.global().asyncAfter(deadline: .now() + s + 5) { djLog("quit: --quit-after: still here 5 s on, exiting"); exit(0) }
         }
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
