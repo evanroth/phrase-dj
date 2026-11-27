@@ -74,6 +74,10 @@ Mel-Band RoFormer vocal model (vocals_mel_band_roformer) by Kimberley Jensen,
 BS-RoFormer (model_bs_roformer_ep_17_sdr_9.6568), from Music Source Separation Training release v1.0.12,
   https://github.com/ZFTurbo/Music-Source-Separation-Training. Copyright (c) 2024 Roman Solovyev (ZFTurbo).
   MIT License. licenses/bs-roformer-msst.txt
+SCNet small (scnet_checkpoint_musdb18), from Music Source Separation Training release v.1.0.6,
+  https://github.com/ZFTurbo/Music-Source-Separation-Training (MIT License, licenses/bs-roformer-msst.txt); the SCNet
+  model by starrytong, https://github.com/starrytong/SCNet. Copyright (c) 2024 starrytong. MIT License.
+  licenses/scnet.txt
 Beat This! (final0), https://github.com/CPJKU/beat_this. Copyright (c) 2024 Institute of Computational
   Perception, JKU Linz, Austria. MIT License. licenses/beat-this.txt
 beatgrid, https://github.com/tha23rd/beatgrid. Copyright (c) 2026 beatgrid contributors. MIT License or Apache

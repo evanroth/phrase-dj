@@ -56,6 +56,9 @@ There's no single test suite. Run the checks for what you touched:
 - Beat grids: `gridbench/eval_grid.py` scores a grid estimator against djay's grids on your library, and
   `gridbench/grid_report.py` draws the results. `research/beat-grids-2026-11` is the last full run: what was tested,
   how, the numbers, and how to run it again.
+- Stems, live and saved: `stembench/run_bench.py` measures every engine (quality on real studio stems and on our music,
+  waits, clicks, speed) into `work/stem-bench/`, and `stembench/stem_report.py` draws `stembench/report.html`. Hours on
+  the GPU: keep the Mac otherwise idle, or the timings mean little.
 - Page logic: `node tools/check_lights.js` and `node tools/autodj_drawcheck.js`.
 - Sound: `tools/audio_report.py` (stems venv) draws WAVs (waveform, spectrogram, level) as a PNG and finds clicks.
 - UI changes: run the app and look. For an agent, without a person: `DJDeck --silent --always-draw --quit-after 30
