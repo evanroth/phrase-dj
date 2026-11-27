@@ -49,6 +49,9 @@ There's no single test suite. Run the checks for what you touched:
   recorder and real-time stems (a real deck in real time, no window). Each file's header says how to run it.
 - Python: `tools/check_*.py`. Each says at the top what it checks and whether it needs `phrasing/.venv`.
   `tools/check_live_stems.py` checks the real-time separator alone (`stems/LIVE.md`).
+- Stems, live and saved: `stembench/run_bench.py` measures every engine (quality on real studio stems and on our music,
+  waits, clicks, speed) into `work/stem-bench/`, and `stembench/stem_report.py` draws `stembench/report.html`. Hours on
+  the GPU: keep the Mac otherwise idle, or the timings mean little.
 - Page logic: `node tools/check_lights.js` and `node tools/autodj_drawcheck.js`.
 - Sound: `tools/audio_report.py` (stems venv) draws WAVs (waveform, spectrogram, level) as a PNG and finds clicks.
 - UI changes: run the app and look. For an agent, without a person: `DJDeck --silent --always-draw --quit-after 30
