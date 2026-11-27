@@ -3375,6 +3375,14 @@ if (q.get("mute") === "1") DECKS.forEach(k => { D[k].fader = 0; applyVol(k); con
 if (q.get("a")) loadDeck(0, q.get("a"), { t: q.get("t") != null ? +q.get("t") : null, play: q.get("play") === "1" });
 if (q.get("b")) loadDeck(1, q.get("b"), { t: q.get("tb") != null ? +q.get("tb") : null, play: q.get("playb") === "1" });
 for (const k of DECKS.slice(2)) if (q.get(URLK[k])) loadDeck(k, q.get(URLK[k]));
+// a new copy's first start: its demo songs on decks 1 and 2, ready to play (demo_songs.py; asked once, never again)
+if (!q.get("a") && !q.get("b") && !q.get("selftest")) fetch("/api/demo/load").then(r => r.json()).then(j => {
+  if (!(j.load || []).length) return;
+  j.load.slice(0, 2).forEach((u, k) => { if (!D[k].uuid) loadDeck(k, u); });
+  post({ cmd: "log", msg: `twodeck: demo songs loaded on decks 1 and 2` });
+  let n = 0; const pick = () => { if (SIDE.by.has(j.playlist)) pickSide(j.playlist); else if (j.playlist && ++n < 20) setTimeout(pick, 250); };
+  pick();   // (their playlist in the library, once the sidebar's there)
+}).catch(() => {});
 requestAnimationFrame(frame);
 if (q.get("lib") === "1") libOpen(true, false);   // (opened from the address: for testing)
 else { let o = false; try { o = localStorage.getItem("djay.ddLibOpen") === "1"; } catch (_) {} if (o) libOpen(true, false); }   // (as it was when the app quit)

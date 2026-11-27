@@ -426,6 +426,7 @@ import serato_lib  # noqa: E402  (Serato DJ's library: imported in place, throug
 import rekordbox_lib  # noqa: E402  (rekordbox's own library on this Mac: the same)
 import djay_midi_import  # noqa: E402  (djay's controller mappings, for any MIDI controller: Settings ▸ Controller mapping)
 import phrase_cues  # noqa: E402  (your hot cues, kept in Phrase DJ)
+import demo_songs  # noqa: E402  (the two songs a new copy comes with)
 import djay_cues  # noqa: E402  (the one writer to djay's library: hot cues, on request)
 try:   # (Spotify: log in, list playlists, sync them to files through YouTube. In the source only: the installer leaves
        # it out (tools/package.sh), and then the pages don't offer it: window.FEATURES, skeleton())
@@ -3535,6 +3536,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps(out))
             if u.path == "/api/dev/stamp":   # (--reload: how many times the pages have changed; a development app watches it)
                 return self.send(200, json.dumps({"pages": DEV["pages"], "since": DEV["since"]})) if "--reload" in sys.argv else self.send(404, json.dumps({"error": "not --reload"}))
+            if u.path == "/api/demo/load":   # the demo songs TWO DECK loads on its decks, the first time only (demo_songs.py)
+                return self.send(200, json.dumps(demo_songs.load_once()))
             if u.path == "/api/status":
                 LIB.refresh()
                 return self.send(200, json.dumps({"tracks": len(LIB.tracks), "bundle": config.BUNDLE, "uid": os.getuid()}))   # (bundle: the packaged app's server; uid: whose it is, as ports are shared by every account on the Mac)
@@ -4011,6 +4014,10 @@ def main():
           f"{'packaged: ' + config.BUNDLE if config.BUNDLE else 'from source'}, cwd {os.getcwd()}",
           file=sys.stderr, flush=True)
     LIB.refresh()
+    try:   # (a new copy's first start: its demo songs, before any page asks for the library)
+        demo_songs.seed(LIB, log=lambda m: print(m, file=sys.stderr, flush=True))
+    except Exception as e:
+        print(f"demo songs: not added: {e!r}", file=sys.stderr, flush=True)
     url = f"http://127.0.0.1:{args.port}/"
     try:
         srv = Server(("127.0.0.1", args.port), Handler)

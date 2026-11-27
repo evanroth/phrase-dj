@@ -96,6 +96,13 @@ step "Stem models"
 mkdir -p "$RES/models"
 for m in $MODELS; do cp stems/models/$m "$RES/models/"; done
 
+step "Demo songs"
+# the two songs a new copy starts with (demo_songs.py), made by tools/make_demo.py: demo/songs.json and its files
+[[ -f demo/songs.json && -d demo/files ]] || { echo "no demo songs: run python3 tools/make_demo.py first" >&2; exit 1; }
+mkdir -p "$RES/demo"
+cp demo/songs.json "$RES/demo/"
+cp -R demo/files "$RES/demo/"
+
 step "ffmpeg"
 # our own LGPL build (tools/build_ffmpeg.sh: FFmpeg + LAME, no GPL parts, no video encoders), built once and cached.
 # Its source (ffmpeg-lgpl-source.zip) goes next to the DMG, to be offered wherever the DMG is.

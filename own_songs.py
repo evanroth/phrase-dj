@@ -13,6 +13,7 @@ import unicodedata
 
 import config
 import datafile
+import phrase_grids
 
 FILE = os.path.join(os.path.dirname(config.SETTINGS_FILE), "own-songs.json")
 AUDIO = (".mp3", ".m4a", ".aac", ".mp4", ".flac", ".wav", ".aif", ".aiff")
@@ -96,8 +97,10 @@ def record(collection, uuid):
     if not s:
         return None
     if collection == "mediaItems":
+        est = phrase_grids.load(uuid) or {}   # (a grid and key from a DJ app, or the demo songs': its key, as djay's would be)
         return {"uuid": uuid, "title": s["title"], "duration": s["duration"], "addedDate": None,
-                "titleID": {"uuid": uuid, "title": s["title"], "artist": s["artist"], "duration": s["duration"]}}
+                "titleID": {"uuid": uuid, "title": s["title"], "artist": s["artist"], "duration": s["duration"]},
+                **({"musicalKeySignatureIndex": est["key"]} if est.get("trusted") and est.get("key") is not None else {})}
     if collection == "localMediaItemLocations":
         return {"uuid": uuid, "sourceURIs": [s["path"]]}   # (a plain path: url_path takes it as it is)
     return None

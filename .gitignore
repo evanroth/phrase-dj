@@ -21,3 +21,6 @@ app/build/
 # the icon set make_icon.swift draws (iconutil packs it into app/AppIcon.icns)
 app/AppIcon.iconset/
 dist/
+
+# the demo songs' audio and records (tools/make_demo.py; tools/package.sh puts them in the app)
+demo/files/
