@@ -15,6 +15,7 @@ These files in this repository aren't Phrase DJ's own work, or are licensed sepa
 - `djson/`: the DJSON format. Code MIT, spec CC BY 4.0 (`djson/LICENSE.md`).
 - `vendor/three/`: three.js r160 and addons, MIT (`vendor/three/LICENSE`).
 - `app/Sources/CStretch/vendor/`: Signalsmith Stretch and Signalsmith Linear, MIT (their `LICENSE.txt`).
+- `stems/scnet/`: SCNet by starrytong, as in ZFTurbo's Music-Source-Separation-Training, MIT (`stems/scnet/LICENSE`).
 - `fonts/`: Archivo and IBM Plex Mono, SIL Open Font License 1.1 (`fonts/OFL-*.txt`).
 - `onelib_template.json`, `controllers/rane_one_mk2.json`: layouts and values as djay Pro writes them (file formats
   and hardware facts).

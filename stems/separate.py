@@ -4,14 +4,15 @@
 Run with the native ARM venv (the terminal runs under Rosetta):
   arch -arm64 stems/.venv/bin/python stems/separate.py <uuid> [--src FILE] [--dest DIR]
 
-1. Vocals: Mel-Band RoFormer (Kimberley Jensen's vocal model), then twice more on what's left (mix - vocals so far),
+1. Vocals: Mel-Band RoFormer (Kimberley Jensen's vocal model), then once more on what's left (mix - vocals so far),
    adding the vocals it finds there (quiet backing vocals, ad-libs, reverb tails), which would otherwise stay in OTHER
-   (about a minute each). Plus the vocals the drums/bass model finds in step 3. Measured: stems/QUALITY.md (Fast, 1 pass,
-   and High, 2, were the other choices until real-time stems took over playing songs without a STEM file: stems/LIVE.md)
+   (about a minute each). Plus the vocals the drums/bass model finds in step 3. Measured: stems/QUALITY.md (a third
+   pass, Best until 2026-11-26, changed nothing measurable on MUSDB18's 50 test songs: stembench/report.html)
 2. Instrumental = mix - vocals.
 3. Drums + bass: BS-RoFormer (ZFTurbo's 4-stem model; pipeline 3, 2026-11-24, replacing Demucs htdemucs, whose
    weights and diffq are non-commercial: NOTES/licence-audit-2026-11-23.md) on the instrumental; the vocals it finds
-   there join the vocal stem.
+   there join the vocal stem. Its bass is averaged with SCNet small's (stems/scnet; pipeline 4, 2026-11-26): closer to
+   the real bass on 42 of MUSDB18's 50 test songs, ~0.1× the song's length more.
 4. Other = instrumental - drums - bass - those vocals, so the four stems sum to the original.
 
 Memory: the Mac's GPU (MPS) shares its memory with everything else, and a model that takes too much of it can freeze
@@ -45,17 +46,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "phrasing"))
 
 import config  # noqa: E402
 import paths  # noqa: E402
+import scnet  # noqa: E402
 import stemfile  # noqa: E402
 
 VOCAL_MODEL = "vocals_mel_band_roformer.ckpt"
 VOCAL_MODEL_BIG = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"   # BS-RoFormer ViperX 1297: tested, not used (stems/QUALITY.md)
-QUALITIES = {"best": ["pass", "pass"]}   # what comes after the first Mel-Band RoFormer run
+QUALITIES = {"best": ["pass"]}   # what comes after the first Mel-Band RoFormer run
 # drums + bass (+ the vocals the first step missed): ZFTurbo's Music-Source-Separation-Training, release v1.0.12,
 # with its config_bs_roformer_384_8_2_485100.yaml saved under the model's name (audio-separator looks for it there)
 DRUMS_BASS_MODEL = "model_bs_roformer_ep_17_sdr_9.6568.ckpt"
 SR = 44100
 MODELS = config.STEM_MODELS   # (the app's own, packaged; stems/models in the project)
-PIPELINE = 3   # 3: BS-RoFormer for drums + bass, inputs never scaled down; 2: Demucs, its vocals to the vocal stem
+PIPELINE = 4   # 4: bass averaged with SCNet's; 3: BS-RoFormer for drums + bass, inputs never scaled down; 2: Demucs
 # before torch is imported (audio_separator imports it in run_model): an MPS allocation over the cap raises an
 # out-of-memory error instead of taking the Mac's memory (the low mark must be under the high one)
 os.environ.setdefault("PYTORCH_MPS_HIGH_WATERMARK_RATIO", "0.5")
@@ -120,6 +122,26 @@ def run_model(model, wav, outdir, names, **kw):
         torch.mps.empty_cache()
         torch.backends.mps.is_available = lambda: False   # audio-separator then picks the CPU
         return _run_model(model, wav, outdir, names, **kw)
+
+
+def scnet_bass(x):
+    """SCNet's bass in `x` (stems/scnet) on the GPU; if it runs out of memory under the cap, on the CPU (slower)."""
+    import torch
+    dev = "mps" if torch.backends.mps.is_available() else "cpu"
+    try:
+        return scnet.bass(x, MODELS, dev)
+    except RuntimeError as e:
+        if dev == "cpu" or "out of memory" not in str(e):
+            raise
+        print("Not enough GPU memory for SCNet; running it on the CPU (slower)", file=sys.stderr, flush=True)
+        torch.mps.empty_cache()
+        return scnet.bass(x, MODELS, "cpu")
+
+
+def better_bass(bass, inst):
+    """BS-RoFormer's bass averaged with SCNet's, both on the instrumental (stembench/best_variant.py turns it off to
+    compare)."""
+    return (bass + fit(scnet_bass(inst), len(bass))) / 2
 
 
 def read(path):
@@ -244,6 +266,10 @@ def main():
         drums = fit(read(out["d_drums"]), n)
         bass = fit(read(out["d_bass"]), n)
         timings["drums_bass"] = round(time.time() - t0, 1)
+        progress(84, "Separating the bass again (SCNet)")
+        t0 = time.time()
+        bass = better_bass(bass, inst)
+        timings["bass"] = round(time.time() - t0, 1)
         # the drums/bass model finds vocals too, in what the vocal model left: they go to the vocal stem, not into OTHER
         # (OTHER is the remainder, so before pipeline 2 they ended up there: on "Lucifer", with Demucs, this took the
         # voice left in OTHER from -21 to -52 dB; stems/QUALITY.md). The four stems still add up to the original.
@@ -280,7 +306,7 @@ def main():
         meta = {
             "uuid": a.uuid, "file": dest, "source": src, "sourceMtime": st.st_mtime, "sourceSize": st.st_size,
             "models": {"vocals": [VOCAL_MODEL] + ([VOCAL_MODEL_BIG] if "big" in QUALITIES[a.quality] else []),
-                       "vocalSteps": ["first"] + QUALITIES[a.quality], "drumsBass": DRUMS_BASS_MODEL}, "quality": a.quality,
+                       "vocalSteps": ["first"] + QUALITIES[a.quality], "drumsBass": DRUMS_BASS_MODEL, "bass": scnet.MODEL}, "quality": a.quality,
             "pipeline": PIPELINE,
             "format": "NI STEM (.stem.mp4), AAC 256 kbps", "tracks": ["mix", *paths.STEM_ORDER],
             "bytes": os.path.getsize(dest) if dest and os.path.exists(dest) else 0,
