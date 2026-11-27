@@ -84,6 +84,11 @@ step "Server code (HEAD)"
 mkdir -p "$RES/server"
 git archive HEAD | tar -x -C "$RES/server"
 rm -rf "$RES/server/"{app,NOTES,packaging,dist,VERSION} "$RES/server/tools/package.sh"
+# Spotify sync stays in the source only (decided 2026-11-27, to look at again before launch): a paid app that downloads
+# from YouTube runs into YouTube's terms, German law on tools that get around copy protection, and the shop's payment
+# rules. Without spotify_sync.py the server and pages leave it out (djay_server.py: window.FEATURES); no yt-dlp either
+# (packaging/requirements.txt)
+rm -f "$RES/server/spotify_sync.py"
 # compiled once here (the bundle is read-only and signed: nothing is written into it at run time)
 arch -arm64 $PY -m compileall -q -j 0 --invalidation-mode unchecked-hash "$RES/python/lib" "$RES/server" >/dev/null || true
 

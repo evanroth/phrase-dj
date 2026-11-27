@@ -140,8 +140,6 @@ ISC: librosa, resampy
 MIT-CMU: Pillow, with the libraries listed in its LICENSE
 PSF-2.0: typing_extensions, audioop-lts, standard-aifc, standard-chunk, standard-sunau
 zlib: sqlcipher3 (sqlcipher3-wheels 0.5.7, Copyright (c) 2004-2007 Gerhard Häring)
-Unlicense (public domain): yt-dlp 2026.11.23 (Spotify sync finds and downloads each track's audio on YouTube)
-Unlicense, MIT and ISC: yt-dlp-ejs 0.8.0 (yt-dlp's solver for YouTube's player challenges)
 
 * no licence file in the package; the text is in licenses/.
 

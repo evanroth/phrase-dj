@@ -21,12 +21,14 @@ const saveLib = () => { try { localStorage.setItem("djay.ddLib", JSON.stringify(
 // Phrase DJ's: everything below) and the streaming services (Spotify; Tidal or SoundCloud would be one more entry). A
 // source other than Library draws the sidebar, the header and the list itself: side() #side, list(quiet) reads what it
 // shows, render() #lname, its tools and #lt, show() when its tab is picked. renderSide, loadList and renderLib go to it
-// while its tab is up
-const SOURCES = [{ id: "library", name: "Library" }, { id: "spotify", name: "Spotify", side: spSide, list: spList, render: spRender, show: spShow }];
+// while its tab is up. Spotify only where the server has it (window.FEATURES, its skeleton(): the installer leaves it out)
+const SP_HERE = !(window.FEATURES && window.FEATURES.spotify === false);
+const SOURCES = [{ id: "library", name: "Library" }, ...(SP_HERE ? [{ id: "spotify", name: "Spotify", side: spSide, list: spList, render: spRender, show: spShow }] : [])];
 const SRC = { tab: "library", on: null, q: {} };   // (on: the source shown, null for Library; q: each tab's search)
 try { const t = localStorage.getItem("djay.libSource"); if (SOURCES.some(s => s.id === t)) { SRC.tab = t; SRC.on = SOURCES.find(s => s.id === t && s.side) || null; } } catch (_) {}
 const TABS = document.createElement("div");   // (the bar of tabs: put above the library's header, .lh, in the page)
 TABS.className = "stabs"; TABS.setAttribute("role", "tablist"); TABS.setAttribute("aria-label", "Sources");
+TABS.hidden = SOURCES.length < 2;   // (Library alone: no tabs)
 $("lname").closest(".lh").before(TABS);
 function renderTabs() {
   TABS.innerHTML = SOURCES.map(s => `<button type="button" role="tab" class="stab" data-src="${s.id}" aria-selected="${s.id === SRC.tab}" tabindex="${s.id === SRC.tab ? 0 : -1}">${esc(s.name)}</button>`).join("");
@@ -1030,7 +1032,7 @@ function spRender() {
   if (window.LibMarks) LibMarks.mark();
   h.rendered();
 }
-spState();   // (a sync left running: followed, so the Library tab gets its songs when it ends)
+if (SP_HERE) spState();   // (a sync left running: followed, so the Library tab gets its songs when it ends)
 return { LIB, SIDE, HIDE, DRAG, saveHide, loadList, loadPlaylists, renderLib, renderSide, sideChange, saveLib, pickSide, toggleOpen, deleteItem, hasSongs, dragSongs,
          clearSongDrag: () => { SONG_DRAG = null; }, songDrag: () => SONG_DRAG, source: () => SRC.tab, pickSource };
 } };

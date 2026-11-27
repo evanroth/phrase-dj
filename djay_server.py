@@ -427,7 +427,13 @@ import rekordbox_lib  # noqa: E402  (rekordbox's own library on this Mac: the sa
 import djay_midi_import  # noqa: E402  (djay's controller mappings, for any MIDI controller: Settings ▸ Controller mapping)
 import phrase_cues  # noqa: E402  (your hot cues, kept in Phrase DJ)
 import djay_cues  # noqa: E402  (the one writer to djay's library: hot cues, on request)
-import spotify_sync  # noqa: E402  (Spotify: log in, list playlists, sync them to files through YouTube)
+try:   # (Spotify: log in, list playlists, sync them to files through YouTube. In the source only: the installer leaves
+       # it out (tools/package.sh), and then the pages don't offer it: window.FEATURES, skeleton())
+    import spotify_sync  # noqa: E402
+except ModuleNotFoundError as e:
+    if e.name != "spotify_sync":
+        raise
+    spotify_sync = None
 
 QUEUE_FILE = os.path.join(config.STATE_DIR, "stem_queue.json")
 SHUTTING_DOWN = False  # survives server restarts
@@ -2235,7 +2241,7 @@ def activity():
         by_id = LIB.by_id
     named = lambda u: {k: (by_id.get(u) or {}).get(k) for k in ("title", "artist")}
     est.update(song=named(est["current"]) if est["current"] else None, failedItems=[{"uuid": u, **named(u), "error": e} for u, e in failed])
-    return {"stems": stems_queue(), "grids": est, "spotify": spotify_sync.job(), "liveAdvice": live_advice()}
+    return {"stems": stems_queue(), "grids": est, "spotify": spotify_sync.job() if spotify_sync else None, "liveAdvice": live_advice()}
 
 
 def stems_queue():
@@ -3061,7 +3067,9 @@ if (window.parent !== window) {
 def skeleton(body):
     return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">"
-            "<style>body{margin:0;font-size:14px}[hidden]{display:none!important}</style></head><body>"
+            "<style>body{margin:0;font-size:14px}[hidden]{display:none!important}</style>"
+            # (what this copy has, for the pages: Spotify isn't in the installer)
+            "<script>window.FEATURES = " + json.dumps({"spotify": bool(spotify_sync)}) + "</script></head><body>"
             + config.with_drive(body) + "</body></html>")
 
 
@@ -3478,6 +3486,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.peaks(u.path.split("/")[3])
         if u.path.startswith("/api/phrasing/"):  # runs in its own process; no lock needed
             return self.send(*phrasing(u.path.split("/")[3]))
+        if u.path.startswith("/api/spotify") and not spotify_sync:
+            return self.send(404, json.dumps({"error": "Spotify isn't part of this copy of Phrase DJ"}))
         if u.path == "/api/spotify":   # Settings ▸ Library ▸ Spotify: the login, and the sync running (or last done)
             return self.send(200, json.dumps(spotify_sync.status()))
         if u.path in ("/api/spotify/playlists", "/api/spotify/tracks"):   # the account's playlists; ?id=: one's tracks (?fresh=1: read again)
@@ -3729,6 +3739,8 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OSError, subprocess.SubprocessError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
         if path.startswith("/api/spotify/"):   # login, logout {user?}, switch {user}, client {clientId, redirectUri?}, sync {id, name, tracks?}, stop
+            if not spotify_sync:
+                return self.send(404, json.dumps({"error": "Spotify isn't part of this copy of Phrase DJ"}))
             try:
                 body = self.json_body()
                 act = path.rpartition("/")[2]
@@ -4006,7 +4018,8 @@ def main():
         server_log.write_pid(args.port)
         resumed = restore_queue()
         threading.Thread(target=warm_autodj, daemon=True).start()
-        spotify_sync.attach(spotify_add, spotify_playlist)   # (Spotify syncs: how they reach the library; any a restart cut short go on)
+        if spotify_sync:
+            spotify_sync.attach(spotify_add, spotify_playlist)   # (Spotify syncs: how they reach the library; any a restart cut short go on)
         threading.Thread(target=lambda: (time.sleep(20), estimate_auto()), daemon=True).start()   # (grids for songs without one: once the server's settled)
         threading.Thread(target=stems_worker, daemon=True).start()
         threading.Thread(target=yield_watch, daemon=True).start()

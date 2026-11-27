@@ -620,7 +620,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="ctl lib-paths"><div id="rb-list"></div><div id="rb-pick" hidden></div><div><span id="rb-note" class="unit" role="status"></span></div></div>
         <div class="help">If you use rekordbox (6 or 7) on this Mac, import its library: its playlists and folders, in a folder named rekordbox, and its songs where they are (nothing is copied), with rekordbox's beat grid, key, BPM, hot cues A–H and saved loops (memory cues aren't brought over), and your History. Songs you already have keep their grid and cues and just join the playlists. Changed something in rekordbox? <b>Import again</b>: the playlists are made again, and new grids and cues come across for songs whose grid or cues you haven't changed here. <b>Read only:</b> nothing in rekordbox's library or in your song files is changed; rekordbox can stay open.</div>
       </div>
-      <div class="row">
+      <div class="row" id="sp-row">
         <span class="lab">Spotify</span>
         <div class="ctl lib-paths"><div id="sp-acct"></div><div id="sp-browse" hidden><input type="search" id="sp-q" size="30" aria-label="Filter"> <label id="sp-mine-l"><input type="checkbox" id="sp-mine"> Only mine</label></div><div id="sp-list" hidden></div><div id="sp-tracks" hidden></div><div><button type="button" id="sp-stop" hidden>Stop</button> <span id="sp-note" class="unit" role="status"></span></div><div id="sp-failed" class="unit"></div></div>
         <div class="help"><b>Experimental.</b> This needs two accounts: <b>Spotify</b>, to read your playlists, and <b>YouTube</b>, where the audio comes from (YouTube often asks you to sign in before it lets Phrase DJ download; a spare Google account is best, as YouTube can flag accounts that download). The rips are imperfect: now and then you get another version, a live take or a worse-sounding upload, so check what you get.<br><br>Log in to Spotify to see your Liked Songs and playlists, then <b>Sync</b> one, or open it and get single tracks; syncs wait their turn. Spotify's audio can't be downloaded, so each track is found on YouTube (the upload whose length matches best, the artist's own audio first), saved in your data folder (<span class="path">Spotify</span>) tagged with Spotify's title and artist, and added as if you'd dragged it in. A synced playlist becomes one of yours, in a folder named Spotify; sync it again for its new tracks. <b>Add account…</b> logs in another Spotify account (on Spotify's page, “Not you?” changes who's logged in there); switch between them by name. Phrase DJ has no Spotify app of its own yet: make one at developer.spotify.com, add the redirect URI <span class="path">http://127.0.0.1:8888/callback</span>, and paste its client ID here.</div>
@@ -995,7 +995,8 @@ function spShow() {
 }
 $("sp-q").oninput = $("sp-mine").onchange = spShow;
 $("sp-stop").onclick = async () => { try { SP.st.job = await spPost("stop"); } catch (_) {} spShow(); };
-spLoad();
+// (Spotify only where the server has it: the installer leaves it out, window.FEATURES)
+if (window.FEATURES && window.FEATURES.spotify === false) $("sp-row").hidden = true; else spLoad();
 olLoad();
 $("watch-add").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-watch", prompt: "Watch this folder" });
 function libShow() {

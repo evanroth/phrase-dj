@@ -73,7 +73,7 @@ sets, which you can export and share. The layouts are plain `"key": "action"` li
   `stems/LIVE.md`). Best stems are separated offline and saved, for good (`stems/separate.py`).
 - `controllers/`: MIDI mappings. The Traktor Kontrol S3 is read over HID (`app/Sources/DJDeck/KontrolS3.swift`).
 - `spotify_sync.py`: Spotify login and playlist sync (Settings ▸ Library ▸ Spotify). Each track is found on YouTube and
-  downloaded with yt-dlp into the data folder's `Spotify/`.
+  downloaded with yt-dlp into the data folder's `Spotify/`. Source builds only: the installer leaves it out.
 - `djson/`: DJSON, an open format for DJ metadata (its own licence, `djson/LICENSE.md`).
 
 ## Running it from the source

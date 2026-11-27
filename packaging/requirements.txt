@@ -76,5 +76,4 @@ beatgrid @ https://github.com/tha23rd/beatgrid/archive/ae25ffbdab6539fcdfafe74ed
 tqdm==4.70.1
 typing_extensions==4.16.0
 urllib3==2.8.0
-yt-dlp==2026.11.23   # Spotify sync (spotify_sync.py), used when there's no yt-dlp on PATH: Unlicense
-yt-dlp-ejs==0.8.0    # yt-dlp's YouTube challenge solver (needs Deno): without it YouTube offers no audio. Unlicense, MIT, ISC
+# (no yt-dlp or yt-dlp-ejs: Spotify sync isn't in the installer, only the source: tools/package.sh, stems/requirements.txt)
