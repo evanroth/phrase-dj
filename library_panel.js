@@ -547,6 +547,30 @@ addEventListener("phrase:songs", e => {
 const showsChange = id => { if (LIB.pl === id) return true; const h = hideIds(); for (let n = SIDE.by.get(id); n; n = SIDE.by.get(n.parent)) if (h.includes(n.id)) return true; return false; };
 if (window.LibMarks) LibMarks.fileOf = u => ((LIB.items || []).find(i => i.uuid === u) || {}).file || null;
 if (window.LibMarks) LibMarks.onPlaylists(id => loadPlaylists().then(() => { if (showsChange(id)) loadList(true); }));
+// ---- songs being analysed (Analyse in a song's menu, or a song djay hasn't analysed loaded on a deck): a bar where
+// the BPM is, filling by the time it should take; "waiting" for the ones behind it. The list again when the queue is
+// done: the new tempos and keys (marked ~)
+const AN = { q: new Map(), frac: 0, timer: 0 };   // q: uuid -> "running" | "waiting"
+function anCells(u) {
+  const st = AN.q.get(u); if (!st) return "";
+  return st === "running"
+    ? `<td class="n anc"><span class="lanbar" role="progressbar" aria-label="Analysing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(AN.frac * 100)}"><b style="width:${Math.round(AN.frac * 100)}%"></b></span></td><td class="n anc"><span class="lanw">analysing</span></td>`
+    : `<td class="n anc"><span class="lanw">waiting</span></td><td class="n anc"></td>`;
+}
+function anPoll() {
+  clearTimeout(AN.timer);
+  api("/api/estimate?queue=1").then(s => {
+    const q = new Map((s.queue || []).map((u, i) => [u, i === 0 && s.current === u ? "running" : "waiting"]));
+    AN.frac = s.current && s.expected ? Math.min(0.95, (s.elapsed || 0) / s.expected) : 0;
+    const had = AN.q.size, same = q.size === AN.q.size && [...q].every(([u, v]) => AN.q.get(u) === v);
+    AN.q = q;
+    if (!same) { if (had && !q.size) loadList(true); else renderLib(); }   // (done: the list again, with the new tempos)
+    else document.querySelectorAll("#lt .lanbar").forEach(b => { b.firstElementChild.style.width = `${Math.round(AN.frac * 100)}%`; b.setAttribute("aria-valuenow", String(Math.round(AN.frac * 100))); });
+    if (q.size) AN.timer = setTimeout(anPoll, 400);
+  }).catch(() => { AN.timer = setTimeout(anPoll, 3000); });
+}
+addEventListener("phrasedj:analysing", () => setTimeout(anPoll, 150));
+setTimeout(anPoll, 1000);   // (analysing already: from another page, or before this one opened)
 function loadList(quiet) {
   if (SRC.on) return SRC.on.list(quiet);
   const id = LIB.pl; if (!id) return;
@@ -682,7 +706,7 @@ function renderLib() {
     shown.length ? shown.map((it, si) => (divAt.get(si) || []).map(divRow).join("") + (sdiv(it.uuid) ? sdivRow(it) : (() => {
       const k = keyOf(it.key), d = refBpm && it.bpm ? (it.bpm / refBpm - 1) * 100 : null, cur = h.isCurrent(it.uuid);
       return `<tr class="row${cur ? " cur" : ""}" draggable="true" data-u="${esc(it.uuid)}"><td class="lmc">${LM ? LM.cell(it.uuid, it) : ""}</td><td class="n num">${it.n ?? ""}</td><td title="${esc(it.check ? `${it.title}: ${it.check.why}` : it.title)}">${artCell(it.uuid)}${it.check ? `<span class="tag">${esc(it.check.label)}</span> ` : ""}${mineCell(it, "title", it.title || "–")}</td><td title="${esc(mineTip(it, "artist", it.artist))}">${mineCell(it, "artist", it.artist || "")}</td>
-        <td class="n"${it.estimated ? ' title="Phrase DJ\'s own grid, worked out from the audio"' : ""}>${bpmCell(it)}${d != null ? ` <span class="tag">${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%</span>` : ""}</td><td class="n"${mine(it, "key") ? ' title="Yours: set by hand in PHRASE EDITOR (Phrase DJ only)"' : it.keyEstimated ? ' title="Phrase\'s estimate: djay hasn\'t analysed this song"' : ""}>${k ? `${it.keyEstimated ? "~" : ""}${mine(it, "key") ? `<span class="mine">${esc(k.name)}</span>` : esc(k.name)} <span class="tag">${k.camelot}</span>` : "–"}</td>
+        ${anCells(it.uuid) || `<td class="n"${it.estimated ? ' title="Phrase DJ\'s own grid, worked out from the audio"' : ""}>${bpmCell(it)}${d != null ? ` <span class="tag">${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%</span>` : ""}</td><td class="n"${mine(it, "key") ? ' title="Yours: set by hand in PHRASE EDITOR (Phrase DJ only)"' : it.keyEstimated ? ' title="Phrase\'s estimate: djay hasn\'t analysed this song"' : ""}>${k ? `${it.keyEstimated ? "~" : ""}${mine(it, "key") ? `<span class="mine">${esc(k.name)}</span>` : esc(k.name)} <span class="tag">${k.camelot}</span>` : "–"}</td>`}
         <td class="stars${mine(it, "rating") ? " mine" : ""}"${mine(it, "rating") ? ` title="${esc(mineTip(it, "rating"))}"` : ""}>${starsCell(it)}</td>
         <td class="datac">${dataIcons(it)}</td>
         ${h.lastCell(it)}</tr>`;

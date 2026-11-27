@@ -218,6 +218,7 @@
     const finder = uuids.length === 1 && eng ? ["Show in Finder", file ? () => { closeMenu(); eng.postMessage({ cmd: "app.reveal", path: file }); } : null] : null;
     menuEl = panel([[`Add ${uuids.length > 1 ? `${uuids.length} Songs ` : ""}to Playlist`, open, true],
       [`Separate Stems${uuids.length > 1 ? ` of ${uuids.length} Songs` : ""}`, () => { closeMenu(); M.separateStems(uuids); }],
+      [`Analyse${uuids.length > 1 ? ` ${uuids.length} Songs` : ""}`, () => { closeMenu(); M.analyse(uuids); }],
       ...(finder ? [finder] : []), ...(extra.length ? ["-", ...extra.map(it => it === "-" || !it[1] ? it : [it[0], () => { closeMenu(); it[1](); }])] : [])], x, y);
     addEventListener("pointerdown", away, true); addEventListener("keydown", menuKey, true);
     const first = menuEl.querySelector("button"); if (first) first.focus();
@@ -229,6 +230,22 @@
     addEventListener("pointerdown", away, true); addEventListener("keydown", menuKey, true);
     const first = menuEl.querySelector("button"); if (first) first.focus();
   };
+  // ---- Analyse (a song's menu): the songs djay hasn't analysed get Phrase's beat grid and key, worked out from the
+  // audio (the estimate PHRASE EDITOR's button makes; djay's takes over if djay analyses the song later), one at a time
+  // in the background, waiting while music plays. Songs with djay's analysis keep it. The page hears
+  // "phrasedj:analysing" (a library shows a bar, then the new tempos and keys, marked ~)
+  M.analyse = (uuids, say = M.toast) => fetch("/api/analyse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uuids }) })
+    .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.status); return j; }))
+    .then(r => {
+      const n = x => `${x} song${x === 1 ? "" : "s"}`, one = uuids.length === 1, also = [];
+      if (r.hasGrid) also.push(one ? "djay has analysed this song already" : `${n(r.hasGrid)} already analysed by djay`);
+      if (r.estimated) also.push(one ? "Phrase has analysed this song already" : `${n(r.estimated)} analysed by Phrase before`);
+      if (r.noFile) also.push(one ? "its file isn't on this Mac (is its drive connected?)" : `${n(r.noFile)} with no file on this Mac`);
+      const lead = r.queued ? `Analysing ${one ? "this song" : n(r.queued)} (a few seconds each)` : "Nothing to analyse";
+      say([lead + (also.length ? `: ${also.join(", ")}` : ""), r.queued && r.paused ? "It starts once nothing has played for 3 minutes" : ""].filter(Boolean).join(". "));
+      if (r.queued) dispatchEvent(new Event("phrasedj:analysing"));   // (a library shows them analysing: library_panel.js)
+    })
+    .catch(e => say(`Couldn't analyse: ${e.message}`));
   // ---- Separate Stems (a song's menu, a waveform's): the songs go into the stem queue (the chip at the top shows it);
   // one that has stems, is already waiting, or whose file needs a place chosen for its stems is said, not queued.
   // `say`: the page's own toast, if it has one

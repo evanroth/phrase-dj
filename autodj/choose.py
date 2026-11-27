@@ -3,7 +3,8 @@
 choose_next: among the playlist's tracks with stems ready that haven't played this round, within the BPM
 range of the current track, rank by key compatibility (Camelot), how well the phrases line up in the planned
 transition, BPM closeness, then fewest plays. When everything has played, a new round starts: songs come back entering somewhere
-they haven't entered at before (history in META-DATA/autodj-history.json).
+they haven't entered at before (history in META-DATA/autodj-history.json). A new set (no play for SET_GAP) is a new round
+too, and no song comes back within SONG_GAP while another fits.
 """
 import datetime
 import random
@@ -97,24 +98,52 @@ def blocked_artists(h, params, now_at=None):
     return out
 
 
+def heard_ago(rec, now_at=None, now=None):
+    """Seconds since a song was last heard (None: never, or not known): by the wall clock, or (an export) by its own
+    seconds."""
+    if not rec:
+        return None
+    if now_at is not None:
+        return None if rec.get("at") is None else now_at - rec["at"]
+    try:
+        return ((now or datetime.datetime.now()) - datetime.datetime.fromisoformat(rec["last"])).total_seconds()
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
 def recent_artists(h, now_at=None, gap=ARTIST_GAP):
     """The artist keys of songs played within `gap` seconds: by the wall clock, or (an export) by its own seconds."""
     out = set()
     now = datetime.datetime.now()
     for rec in h["played"].values():
-        if not rec.get("artists"):
-            continue
-        if now_at is not None:
-            if rec.get("at") is None or now_at - rec["at"] >= gap:
-                continue
-        else:
-            try:
-                if (now - datetime.datetime.fromisoformat(rec["last"])).total_seconds() >= gap:
-                    continue
-            except (KeyError, ValueError):
-                continue
-        out |= set(rec["artists"])
+        ago = heard_ago(rec, now_at, now) if rec.get("artists") else None
+        if ago is not None and ago < gap:
+            out |= set(rec["artists"])
     return out
+
+
+# ---- rounds and repeats. A set is plays with no gap of more than SET_GAP (play_history.GAP): the next set starts a new
+# round, so every song is new again (quit for the night, or a long break; a quick relaunch mid-set keeps the round, so
+# the songs from earlier in the set don't all come back). And no song comes back within SONG_GAP while any other fits:
+# not as itself, nor as another copy of it, and whether or not it has an artist (the artist gap never sees a song
+# without one: one came back after 4 minutes)
+SET_GAP = 2 * 3600
+SONG_GAP = 60 * 60
+
+
+def new_set_round(h, now=None):
+    """A new round when the last play (or the last new round) is more than SET_GAP ago. Returns True when it started
+    one (the history is then to be saved)."""
+    now = now or datetime.datetime.now()
+    marks = [r["last"] for r in h["played"].values() if r.get("last")] + ([h["roundAt"]] if h.get("roundAt") else [])
+    try:
+        if not marks or (now - datetime.datetime.fromisoformat(max(marks))).total_seconds() < SET_GAP:
+            return False
+    except ValueError:
+        return False
+    h["round"] = h.get("round", 1) + 1
+    h["roundAt"] = now.isoformat(timespec="seconds")
+    return True
 
 
 def used_entries(track, h):
@@ -145,53 +174,71 @@ def copy_of(a, b):
 def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=frozenset()):
     """current: planner.Track; candidates: {uuid: planner.Track} (stems ready); recent: artist keys heard within
     ARTIST_GAP. Returns (track, plan) or None. In order, the first that fits:
-      a song not played this round, by an artist not heard recently (the tempo range widened ×1.5, ×2 before giving up)
-      not played this round, any artist but the one playing now
-      played before (the one heard longest ago), by an artist not heard recently
-      anything, the tempo range widened further (×3, ×4, ×6)
+      a song not played this round nor within SONG_GAP, by an artist not heard recently (the tempo range widened ×1.5,
+      ×2), then any artist but the one playing now; then the same with the tempo range widened further (×3, ×4, up to 20%):
+      a bigger tempo change rather than a repeat
+      played before, the one heard longest ago (a copy's plays count; the tempo range up to ×6): not within
+      SONG_GAP, then any
       last resort: the closest tempo, with a clean swap on the next line (planner.fallback): the set never stops
-    A new round starts only once every song has played. The key is never a requirement (only a preference in the
-    ranking), so the tempo is what gets relaxed. A slight, random pull toward faster songs grows as the songs near the
-    current tempo run out, so a long set drifts up rather than stalling."""
+    A new round starts once every song has played (or with a new set: new_set_round). The key is never a requirement
+    (only a preference in the ranking), so the tempo is what gets relaxed. A slight, random pull toward faster songs
+    grows as the songs near the current tempo run out, so a long set drifts up rather than stalling."""
+    artists_recent = recent
     p = {**planner.DEFAULTS, **(params or {})}
     rnd = h.get("round", 1)
     import mashup   # (here, not at the top: mashup imports this module)
     # never the playing song again, in any version (its acapella, a remix named the same: mashup.same_song)
     others = {u: t for u, t in candidates.items() if u != current.uuid and not mashup.same_song(t, current)}
-    # (a copy of a song played this round counts as played: the library holds some songs twice or more, under another
-    # artist spelling or none ("God Lives Through" ×2, "Rap Ambush" by DOOM / MF DOOM): same name, same artist or tempo)
-    done = {}
-    for u, t in candidates.items():
-        if (h["played"].get(u) or {}).get("lastRound", 0) >= rnd:
-            done.setdefault(mashup.song_name(t), []).append(t)
-    fresh = {u: t for u, t in others.items() if (h["played"].get(u) or {}).get("lastRound", 0) < rnd
-             and not any(copy_of(t, d) for d in done.get(mashup.song_name(t), ()))}
-    if not fresh:  # everything has played this round: start a new one
+    # (a copy of a song counts as that song: the library holds some songs twice or more, under another artist
+    # spelling or none ("God Lives Through" ×2, "Rap Ambush" by DOOM / MF DOOM, "You're Just What I Need" ×2): same
+    # name, same artist or tempo)
+    by_name = {}
+    for t in candidates.values():
+        by_name.setdefault(mashup.song_name(t), []).append(t)
+    copies = lambda t: [c for c in by_name.get(mashup.song_name(t), ()) if c is t or copy_of(t, c)]
+    done = lambda t: any((h["played"].get(c.uuid) or {}).get("lastRound", 0) >= rnd for c in copies(t))
+    # how long ago the song (or a copy of it) was last heard; never: None
+    now_at, now = (p.get("setNow") if p.get("session") else None), datetime.datetime.now()
+    def ago(t):
+        a = [x for x in (heard_ago(h["played"].get(c.uuid), now_at, now) for c in copies(t)) if x is not None]
+        return min(a) if a else None
+    recent = {u for u, t in others.items() if (lambda a: a is not None and a < SONG_GAP)(ago(t))}
+    unplayed = {u: t for u, t in others.items() if not done(t)}
+    if not unplayed:  # everything has played this round: start a new one
         h["round"] = rnd + 1
-        fresh = dict(others)
+        unplayed = dict(others)
+    fresh = {u: t for u, t in unplayed.items() if u not in recent}   # (not heard within SONG_GAP either)
+    rested = {u: t for u, t in others.items() if u not in recent}
     near = sum(planner.tempo_mul(t.bpm, current.bpm, p["bpmRange"]) is not None for t in fresh.values())
     p["bpmDrift"] = (0.005 + 0.025 * max(0.0, 1 - near / 12)) * random.random()
     off = p.get("artistGap") is not None and float(p["artistGap"]) == 0   # (the setting at 0: artists don't count)
     now_keys = set() if off else artist_keys(current.artist)
     ok = lambda keys: (lambda t: not same_artist(artist_keys(t.artist), keys))
-    for pool, keep, widen in ((fresh, ok(set(recent) | now_keys), (1, 1.5, 2)), (fresh, ok(now_keys), (1, 1.5, 2)),
-                              (others, ok(set(recent) | now_keys), (1,)), (others, lambda t: True, (1, 1.5, 2, 3, 4, 6))):
+    rest, near_t, far_t, any_t = ok(set(artists_recent) | now_keys), (1, 1.5, 2), (3, 4), (1, 1.5, 2, 3, 4, 6)
+    # in order: a new song (an artist not heard lately, then any but the one playing), close in tempo, then further
+    # (a bigger tempo change rather than a repeat); then a song heard before, the one heard longest ago: one not heard
+    # within SONG_GAP, then any
+    for pool, keep, widen in ((fresh, rest, near_t), (fresh, ok(now_keys), near_t), (fresh, rest, far_t), (fresh, ok(now_keys), far_t),
+                              (rested, rest, any_t), (rested, ok(now_keys), any_t), (others, lambda t: True, any_t)):
         cands = {u: t for u, t in pool.items() if keep(t)}
+        if not cands:
+            continue
+        heard = pool is not fresh
         for w in widen:
             ranked = _rank(current, cands, h, {**p, "bpmRange": p["bpmRange"] * w}, key_of)
-            if pool is others:   # a song played before: the one heard longest ago, so two songs don't take turns
-                ranked = [((((h["played"].get(t.uuid) or {}).get("last") or ""),) + k, t, pl) for k, t, pl in ranked]
+            if heard:   # a song played before: the one heard longest ago (or never), so two songs don't take turns
+                ranked = [((-(ago(t) if ago(t) is not None else float("inf")),) + k, t, pl) for k, t, pl in ranked]
             if ranked:
                 ranked.sort(key=lambda x: x[0])
                 # about as good: no more silent bars, a key match at most half a step worse, the phrases nearly as
                 # well lined up (a song heard before: only the one heard longest ago)
-                k = (lambda a, b: a == b) if pool is others else \
+                k = (lambda a, b: a == b) if heard else \
                     (lambda a, b: b[0] == a[0] and b[1] <= a[1] + 0.5 and b[2][0] <= a[2][0] + 2)
                 pick = varied(ranked, k)
                 return pick[1], pick[2]
     # nothing fits musically (no phrase line left from here, or every song too far in tempo): the closest tempo,
     # unplayed first, with a clean swap
-    pool = fresh or others
+    pool = fresh or rested or others
     if not pool:
         return None
     def dist(t):

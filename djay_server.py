@@ -596,10 +596,21 @@ def queue_paused():
     return os.path.exists(PAUSE_FILE)
 
 
-def set_queue_paused(on):
+def paused_for_music():
+    try:
+        with open(PAUSE_FILE) as f:
+            return f.read().strip() == "music"
+    except OSError:
+        return False
+
+
+def set_queue_paused(on, why=""):
+    """why: "music" (the app, while music plays: StemPause.swift), else you (the stems queue's button). Only the music
+    holds the analysis queue (a few seconds a song): your pause is for the stems."""
     os.makedirs(config.STATE_DIR, exist_ok=True)
     if on:
-        open(PAUSE_FILE, "w").close()
+        with open(PAUSE_FILE, "w") as f:
+            f.write(why)
     elif os.path.exists(PAUSE_FILE):
         os.remove(PAUSE_FILE)
 
@@ -627,9 +638,8 @@ def move_to_front(uuid):
 
 # ---- Phrase's estimated grids, for a song with no djay grid (or any song, when Settings ▸ Library prefers Phrase DJ's
 # own grids), one at a time, made the way Settings says (config.grids): on their own unless Settings turns that off
-# (estimate_auto), at once for a song loaded on a deck (estimate_now), else when you ask. It waits for stem jobs and for
-# the queue's pause (paused by you, or by the app while music plays), but a song being loaded doesn't wait; it can be
-# stopped ----
+# (estimate_auto), at once for a song loaded on a deck (estimate_now), else when you ask. It waits while music plays (the app's
+# pause, not one you make in the stems queue), but a song being loaded doesn't; it can be stopped ----
 EST = {"waiting": [], "current": None, "done": 0, "total": 0, "failed": {}, "finished": set(), "proc": None, "held": None, "stopping": False, "urgent": set()}
 EST_COND = threading.Condition()
 
@@ -1262,6 +1272,36 @@ def estimate_request(uuids, urgent=False):
     return estimate_status()
 
 
+def analyse_request(uuids, urgent=False):
+    """Analyse in a library's menu, or a song loaded on a deck: the songs with no djay grid and no estimate yet go into
+    the estimate queue (their beat grid and key, from the audio); the rest are counted. urgent (a deck waiting for it):
+    first in the queue, and not held while music plays (one song, about 15 s: the deck can't play it without)."""
+    if not config.drive_ready():
+        raise ValueError(f"{config.drive_label()} isn't connected, so an analysis can't be saved right now")
+    with LOCK:
+        by_id = {t["uuid"]: t for t in LIB.tracks}
+    made = phrase_grids.summaries()
+    out = {"queued": 0, "hasGrid": 0, "estimated": 0, "noFile": 0, "gone": 0}
+    need = []
+    for u in dict.fromkeys(u for u in uuids if isinstance(u, str)):
+        t = by_id.get(u)
+        if not t:
+            out["gone"] += 1
+        elif not _no_djay_grid(u):
+            out["hasGrid"] += 1
+        elif u in made:
+            out["estimated"] += 1
+        elif not _est_file(t):
+            out["noFile"] += 1
+        else:
+            need.append(u)
+    if need:
+        estimate_request(need, urgent=urgent)
+        out["queued"] = len(need)
+    return {**out, "paused": paused_for_music(), **estimate_status(need[0] if len(need) == 1 else None)}
+
+
+
 def estimate_now(uuid, wait=120):
     """A song loaded on a deck with no grid at all: estimated ahead of the rest, waited for. True once it has a grid."""
     if not config.grids().get("auto", True):
@@ -1309,11 +1349,22 @@ def estimate_clear():
     return estimate_status()
 
 
-def estimate_status(uuid=None):
+# how long one estimate takes (measured 2026-11-26 on an M-series Mac: 2-3 s for a 4-5 minute song, plus ~5 s to start
+# the model when it isn't running yet): for the progress bars, which fill by the time it should take
+EST_START, EST_PER_SECOND = 5.0, 0.012
+
+
+def estimate_status(uuid=None, queue=False):
+    """The queue: counts; `uuid`: that song's state, and (running) how far along it should be; `queue`: the songs in it,
+    the one running first (a library shows them)."""
     with EST_COND:
         cur = EST["current"]
         out = {"running": bool(cur or EST["waiting"]), "current": cur, "waiting": len(EST["waiting"]), "done": EST["done"], "total": EST["total"],
                "failed": len(EST["failed"]), "held": EST["held"]}
+        if cur and EST.get("startedAt"):
+            out["elapsed"], out["expected"] = round(time.time() - EST["startedAt"], 2), EST.get("expected")
+        if queue:
+            out["queue"] = ([cur] if cur else []) + list(EST["waiting"])
         if uuid:
             out["song"] = "running" if uuid == cur else "waiting" if uuid in EST["waiting"] else "failed" if uuid in EST["failed"] \
                 else "done" if uuid in EST["finished"] else None
@@ -1322,10 +1373,13 @@ def estimate_status(uuid=None):
 
 
 def _est_held():
-    if queue_paused():
-        return "Waiting: paused while music plays, or by you, in the stems queue"
-    if any(j.get("state") == "running" for j in JOBS.values()):
-        return "Waiting for a stem job to finish"
+    """Why the analysis queue waits, or None. Only for music playing (the app's pause), and never for a song a deck is
+    waiting for. Not for a stem job running (one is, nearly always, through a library's re-separation; the beat model
+    is small next to the separator), nor for the stems queue paused by you."""
+    with EST_COND:
+        urgent = bool(EST["waiting"]) and EST["waiting"][0] in EST["urgent"]
+    if paused_for_music() and not urgent:
+        return "Waiting: music is playing (it starts once nothing has played for 3 minutes)"
     return None
 
 
@@ -1373,6 +1427,11 @@ def estimate_worker():
                 continue
             uuid = EST["current"] = EST["waiting"].pop(0)
             EST["urgent"].discard(uuid)
+            warm = bool(p and p.poll() is None)
+        with LOCK:
+            dur = next((t.get("duration") for t in LIB.tracks if t["uuid"] == uuid), None) or 300
+        with EST_COND:
+            EST["startedAt"], EST["expected"] = time.time(), round((0 if warm else EST_START) + 1 + EST_PER_SECOND * dur, 1)
         err = None
         try:
             if not p or p.poll() is not None:
@@ -1388,7 +1447,7 @@ def estimate_worker():
         except Exception as e:  # noqa: BLE001 - one song's failure doesn't stop the rest
             err = str(e) or type(e).__name__
         with EST_COND:
-            EST["current"] = None
+            EST["current"], EST["startedAt"] = None, None
             EST["done"] += 1
             if EST["stopping"]:   # (you stopped it: not a failure)
                 EST["stopping"] = False
@@ -1438,7 +1497,7 @@ def run_job(uuid, job):
     job.update(state="running", pct=1, msg="Starting", startedAt=time.time())
     save_queue()
     tail = []
-    job["quality"] = job.get("quality") or stem_quality()
+    job["quality"] = job.get("quality") if job.get("quality") in QUALITIES else stem_quality()   # (Fast / High, queued before: Best)
     p = subprocess.Popen([*config.STEMS_RUN, os.path.join(HERE, "stems", "separate.py"), uuid,
                           "--src", job["src"], "--dest", job["dest"], "--quality", job["quality"]],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
@@ -3070,10 +3129,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps(djson_found(m.group(1))))
             except (ValueError, KeyError, TypeError, OSError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
+        m = re.fullmatch(r"/api/track/nogrid/([0-9a-f]{32})", u.path)
+        if m:   # Load without analysis: the song as a deck shows it with no beat grid (it plays; nothing counts beats)
+            with LOCK:
+                t = next((t for t in LIB.tracks if t["uuid"] == m.group(1)), None)
+            if not t:
+                return self.send(404, json.dumps({"error": "that song isn't in your library"}))
+            return self.send(200, json.dumps({"uuid": t["uuid"], "title": t.get("title"), "artist": t.get("artist"), "bpm": None, "beats": [],
+                                              "firstDownBeatIndex": 0, "beatsPerBar": 4, "bars": 0, "duration": t.get("duration") or 0,
+                                              "sections": [], "lines": [], "vocalPhrases": [], "phrases": [], "colors": {}, "keyIndex": None,
+                                              "cues": phrase_cues.get(t["uuid"]) or [], "noGrid": True,
+                                              "gridNote": "No beat grid yet: SYNC, loops and beat jumps are off"}))
         m = re.fullmatch(r"/api/autodj/track/([0-9a-f]{32})", u.path)
         if m:
             out = autodj({"cmd": "track", "uuid": m.group(1)})
-            if out.get("error") == "that track can't be analysed" and estimate_now(m.group(1)):   # (no grid yet: Phrase DJ's own, now)
+            # (no grid yet: Phrase DJ's own, now, waited for; ?now=0: not (TWO DECK shows the analysis, with Load without analysis)
+            if out.get("error") == "that track can't be analysed" and parse_qs(u.query).get("now") != ["0"] and estimate_now(m.group(1)):
                 out = autodj({"cmd": "track", "uuid": m.group(1)})
             if "error" not in out:   # (Phrase's estimate is labelled on the deck; its key isn't keyIndex, so nothing matches on it)
                 with LOCK:
@@ -3103,7 +3174,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(live_settings()))
         if u.path == "/api/estimate":   # ?uuid=: how that song is doing; ?candidates=1: how many songs could have one
             q = parse_qs(u.query)
-            out = estimate_status((q.get("uuid") or [None])[0])
+            out = estimate_status((q.get("uuid") or [None])[0], bool(q.get("queue")))
             if q.get("candidates"):
                 out.update(candidates=len(estimate_candidates()), estimated=sum(1 for e in phrase_grids.summaries().values() if not e.get("trusted")))
             return self.send(200, json.dumps(out))
@@ -3380,6 +3451,12 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(d, name), "wb") as f:
                 f.write(self.rfile.read(n))
             return self.send(200, json.dumps({"ok": True, "name": name}))
+        if path == "/api/analyse":   # {uuids: [...], urgent}: Analyse (a library's menu), or a song loaded on a deck
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                return self.send(200, json.dumps(analyse_request(list(body.get("uuids") or []), bool(body.get("urgent")))))
+            except ValueError as e:
+                return self.send(400, json.dumps({"error": str(e)}))
         if path in ("/api/estimate", "/api/estimate/stop", "/api/estimate/clear"):   # {uuids: [...]} or {all: true}: only songs with no djay grid
             try:
                 n = int(self.headers.get("Content-Length", 0))
@@ -3498,8 +3575,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps(upgrade_stems(body)))
             except (ValueError, KeyError, TypeError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        if path in ("/api/stems/queue/pause", "/api/stems/queue/resume"):
-            set_queue_paused(path.endswith("pause"))
+        if path in ("/api/stems/queue/pause", "/api/stems/queue/resume"):   # ?why=music: the app, while music plays
+            set_queue_paused(path.endswith("pause"), (parse_qs(urlparse(self.path).query).get("why") or [""])[0])
             return self.send(200, json.dumps(stems_queue()))
         if re.fullmatch(r"/api/stems/[0-9a-f]{32}/front", path):   # separate this waiting track next
             move_to_front(path.split("/")[3])

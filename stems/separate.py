@@ -194,10 +194,13 @@ def main():
     ap.add_argument("uuid")
     ap.add_argument("--src", help="audio file (default: chosen from djay's known locations)")
     ap.add_argument("--dest", help="the .stem.mp4 to write (default: mirrored under MUSIC-LIBRARY-STEMS)")
-    ap.add_argument("--quality", default="best", choices=list(QUALITIES), help="vocal separation (best only, now)")
+    # (fast and high: jobs queued before 2026-11-26 (a re-render saved as High) run as Best, not fail)
+    ap.add_argument("--quality", default="best", choices=[*QUALITIES, "fast", "high"], help="vocal separation (best only, now)")
     ap.add_argument("--analysis-only", action="store_true",
                     help="keep only the small analysis files (for testing phrasing); write no FLACs")
     a = ap.parse_args()
+    if a.quality not in QUALITIES:
+        a.quality = "best"
 
     src = a.src
     if not src:

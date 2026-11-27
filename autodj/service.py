@@ -315,6 +315,8 @@ def handle(q):
                 choose.record_play(h, e["uuid"], int(e.get("entry") or 0), int(e.get("exit") or 0), artist_of(e["uuid"]), e.get("at"))
         else:
             h = choose.load_history()
+            if choose.new_set_round(h):   # (a new set: every song is new again)
+                choose.save_history(h)
         cur = cands.get(q.get("current")) or (get(q["current"])[0] if q.get("current") else None)
         # songs already on a deck (the page's "loaded", playing or not) are never picked: one song on two decks
         loaded = set(params.get("loaded") or []) - {q.get("current")}
@@ -324,7 +326,10 @@ def handle(q):
                 return {"error": "every ready song in this playlist is already on a deck"}
             rng = params.get("bpmRange", planner.DEFAULTS["bpmRange"])
             rnd = h.get("round", 1)
-            fresh = [x for x in cands.values() if (h["played"].get(x.uuid) or {}).get("lastRound", 0) < rnd] or list(cands.values())
+            # (not played this round, nor within the last hour: reopening AUTO-MODE mid-set mustn't bring one back)
+            unplayed = [x for x in cands.values() if (h["played"].get(x.uuid) or {}).get("lastRound", 0) < rnd]
+            rested = lambda x: (lambda a: a is None or a >= choose.SONG_GAP)(choose.heard_ago(h["played"].get(x.uuid), params.get("setNow") if sess else None))
+            fresh = [x for x in unplayed if rested(x)] or unplayed or [x for x in cands.values() if rested(x)] or list(cands.values())
             # (params.open: the song the set starts with, chosen for an export; else one of the five that most others
             # fit after, least played, at random: sets don't all open the same)
             if params.get("open") in cands:

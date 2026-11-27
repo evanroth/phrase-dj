@@ -132,6 +132,16 @@ body:not(.static) .wv canvas { cursor: grab; }
 .tt .a .note { color: var(--play); }
 .tt .a .note:empty { display: none; }
 .tt .a .note:not(:empty)::before { content: " · "; color: var(--muted); }
+/* analysing a song djay hasn't (its beat grid and key): a bar filling by the time it should take, and a way to play it now */
+.tt .anz { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; min-width: 0; height: 18px; }
+.tt .anz[hidden] { display: none; }
+.tt .anz .anl { font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.tt .anz .anbar { flex: 1; min-width: 60px; max-width: 220px; height: 6px; border-radius: 3px; background: var(--grid); border: 1px solid var(--line); overflow: hidden; }
+.tt .anz .anbar b { display: block; height: 100%; width: 0; background: var(--seq); transition: width .35s linear; }
+.tt .anz .anbar.wait b { width: 100% !important; background: repeating-linear-gradient(-45deg, var(--line) 0 4px, transparent 4px 8px); transition: none; }
+.tt .anz .anskip { font-size: 11.5px; padding: 1px 8px; flex: none; }
+.dhead.analysing .reads { display: none; }   /* (its BPM, key and time are none yet: the analysing line has the room) */
+@media (prefers-reduced-motion: reduce) { .tt .anz .anbar b { transition: none; } }
 .reads { display: flex; gap: 14px; flex: none; text-align: right; }
 .rd { display: flex; flex-direction: column; }
 .rd .l { font: 500 10px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
@@ -805,7 +815,11 @@ if (!NATIVE) {
   if (window.Activity) Activity.mount($("ss-slot"));
   return;
 }
-const post = m => window.webkit.messageHandlers.engine.postMessage(m);
+const post = m => {
+  // (a deck whose song has no beat grid: its beats are none, and a beat jump, a loop or an in-phase jump would go to 0:00)
+  if (m && (m.cmd === "dd.beatJump" || m.cmd === "dd.jumpInPhase" || (m.cmd === "dd.loop" && !m.off) || (m.cmd === "dd.sync" && m.on)) && noGrid(m.deck)) return;
+  window.webkit.messageHandlers.engine.postMessage(m);
+};
 // script errors go to the app's log (log show --predicate 'process == "DJDeck"')
 addEventListener("error", e => post({ cmd: "log", msg: `twodeck: ${e.message} @${e.lineno}` }));
 addEventListener("unhandledrejection", e => post({ cmd: "log", msg: `twodeck: ${(e.reason && e.reason.stack) || e.reason}` }));
@@ -1189,7 +1203,7 @@ const followers = () => DECKS.filter(j => j !== LEAD && D[j].sync);
 const bestMul = (k, o = leadOf(k)) => { if (o < 0 || !bpmOf(k) || !bpmOf(o)) return 1; const r = bpmOf(o) * pitchRate(o) / bpmOf(k);
   return [0.5, 1, 2].reduce((a, m) => Math.abs(Math.log(m * r)) < Math.abs(Math.log(a * r)) ? m : a, 1); };
 const mulOf = k => D[k].sync ? D[k].mul || 1 : 1;
-const matchRate = k => { const o = leadOf(k); return o >= 0 && bpmOf(k) ? mulOf(k) * bpmOf(o) * pitchRate(o) / bpmOf(k) : pitchRate(k); };
+const matchRate = k => { const o = leadOf(k); return o >= 0 && bpmOf(k) && bpmOf(o) ? mulOf(k) * bpmOf(o) * pitchRate(o) / bpmOf(k) : pitchRate(k); };
 const drawRate = k => D[k].sync && leadOf(k) >= 0 ? matchRate(k) : pitchRate(k);
 
 window.__adjEvent = (name, d) => {
@@ -1303,6 +1317,70 @@ function livePeaks(d) {
 }
 
 // ---- loading a song onto a deck
+// a song djay hasn't analysed: Phrase works out its beat grid and key from the audio (the estimate PHRASE EDITOR's
+// button makes; djay's grid takes over if djay analyses the song later), first in the queue and even while music
+// plays, then the deck loads it. The deck shows "Analysing", a bar filling by the time it should take, and Load without
+// analysis: the song now, with no beat grid (it plays; SYNC, loops and beat jumps are off), while the analysis carries
+// on, and the deck takes the grid when it's stopped (gridWhenDone). A newer load on the deck drops it (the analysis
+// still finishes and is kept)
+async function analyseForDeck(k, uuid, opts, tok) {
+  const dk = D[k], live = () => tok === dk.loadTok && dk.an === an;
+  const it = (LIB.items || []).find(i => i.uuid === uuid) || {};
+  const an = dk.an = { uuid, title: it.title || "", frac: 0, wait: "", skip: () => { dk.an = null; loadDeck(k, uuid, { ...opts, nogrid: true }); } };
+  dk.loading = true; dk.note = ""; renderHead(k);
+  dispatchEvent(new Event("phrasedj:analysing"));   // (the library shows it analysing)
+  const fail = t => { if (live()) { dk.an = null; dk.loading = false; dk.note = t; toast(t); renderHead(k); } };
+  let r;
+  try { r = await api("/api/analyse", { uuids: [uuid], urgent: true }, 15000); }
+  catch (e) { fail(`Couldn't analyse this song: ${e.message}`); return; }
+  if (!r.queued && !r.estimated) { fail(r.noFile ? "Couldn't analyse this song: its file isn't on this Mac (is its drive connected?)" : "Couldn't analyse this song"); return; }
+  const done = await analysisDone(uuid, s => {   // (each answer: the bar)
+    if (!live()) return false;
+    an.wait = s.song === "waiting" ? (s.held || "Waiting for the songs before it").replace(/^Waiting: /, "") : "";
+    if (s.song === "running" && s.expected) an.frac = Math.min(0.95, (s.elapsed || 0) / s.expected);
+    renderHead(k); return true;
+  }, r.queued);
+  if (!live()) return;
+  if (done !== true) { fail(`Couldn't analyse this song: ${done}`); return; }
+  an.frac = 1; renderHead(k); dk.an = null;
+  loadDeck(k, uuid, { ...opts, analysed: true });
+}
+// waits for a song's analysis: true when it's done, else why it failed. each(status) after every answer (false: stop
+// waiting, and null comes back)
+async function analysisDone(uuid, each = () => true, queued = true) {
+  for (let i = 0; queued && i < 2400; i++) {   // (ten minutes at 4 a second: the server gives up on one song by then)
+    let s; try { s = await api(`/api/estimate?uuid=${uuid}`, null, 10000); } catch (_) { await new Promise(res => setTimeout(res, 1000)); continue; }
+    if (s.song === "failed") return s.error || "the analysis failed";
+    if (s.song === "done" || s.song == null) return true;   // (none: no longer in the queue's list, so finished)
+    if (each(s) === false) return null;
+    await new Promise(res => setTimeout(res, 250));
+  }
+  return true;
+}
+// a song loaded without its analysis: when the analysis is done the deck takes the beat grid, now if it's stopped,
+// else when it's next stopped (the song again, where it was: hot cues are kept with the song)
+async function gridWhenDone(k, uuid) {
+  const dk = D[k], still = () => dk.uuid === uuid && dk.info && dk.info.noGrid;
+  const done = await analysisDone(uuid, () => still());
+  if (done !== true || !still()) return;
+  dk.gridReady = uuid;
+  if (dk.playing) { dk.note = "Its beat grid is ready: the deck takes it when you stop it"; renderHead(k); }
+  else regrid(k);
+}
+function regrid(k) {
+  const dk = D[k], u = dk.gridReady; dk.gridReady = null;
+  if (!u || dk.uuid !== u || !dk.info || !dk.info.noGrid || dk.playing) return;
+  post({ cmd: "dd.eject", deck: k });   // (the engine keeps a song that's there already, and its grid with it)
+  loadDeck(k, u, { t: dk.t, analysed: true });
+}
+// a song with no beat grid yet (loaded without its analysis): it plays, but nothing that counts beats does (SYNC,
+// loops, rolls, beat jumps, the beat lock): `what` is said (once a second at most), and true comes back
+let NOGRID_SAID = 0;
+function noGrid(k, what) {
+  const I = D[k] && D[k].info; if (!I || !I.noGrid) return false;
+  if (what && performance.now() - NOGRID_SAID > 1000) { NOGRID_SAID = performance.now(); toast(`${what}: this song has no beat grid yet (its analysis is still running)`); }
+  return true;
+}
 async function loadDeck(k, uuid, opts = {}) {
   const dk = D[k];
   // a playing deck: refused with "Deck must be stopped to load a song" on (Settings), else stopped at once and loaded
@@ -1314,10 +1392,11 @@ async function loadDeck(k, uuid, opts = {}) {
     pause(k, { instant: true });
   }
   const tok = dk.loadTok = (dk.loadTok || 0) + 1;   // a newer load on this deck takes over (an older one stops where it is)
+  dk.an = null; dk.gridReady = null;
   // sync carries on: this deck syncs again once its new song is in; decks synced to it (the master) stay synced. A
   // synced deck playing while a song goes onto the master takes the crown at the tempo it plays (its speed doesn't
   // change under you), and this deck is synced to it. (Was: that deck's sync went off.)
-  let resync = dk.sync;
+  let resync = dk.sync;   // (not for a song with no grid yet: below, once it's in)
   if (dk.sync) { dk.sync = false; post({ cmd: "dd.sync", deck: k, on: false }); }
   if (k === LEAD) {
     const f = followers().find(j => D[j].playing && D[j].info);
@@ -1338,15 +1417,16 @@ async function loadDeck(k, uuid, opts = {}) {
   }
   dk.coming = it ? { title: it.title, artist: it.artist } : null;
   dk.loading = true; dk.note = "Loading…"; renderHead(k);
-  const slow = setTimeout(() => { if (tok === dk.loadTok && dk.loading) { dk.note = "Loading… (a song with no beat grid yet gets one now: about 15 s)"; renderHead(k); } }, 2500);
   let info;
   // (a limit: a server that never answered left the deck "Loading…" for good. The server gives up on its helper at 120 s
-  // and says why; this is a little after that)
-  try { info = await api(`/api/autodj/track/${uuid}`, null, 130000); }
-  catch (e) { clearTimeout(slow); if (tok === dk.loadTok) { dk.loading = false; dk.coming = null; const noGrid = e.message === "that track can't be analysed";   // (no usable beat grid, and none could be estimated)
+  // and says why; this is a little after that. now=0: a song with no grid isn't waited for there; the deck shows its
+  // analysis, with Load without analysis)
+  try { info = await api(opts.nogrid ? `/api/track/nogrid/${uuid}` : `/api/autodj/track/${uuid}?now=0`, null, 130000); }
+  catch (e) { if (tok === dk.loadTok) { dk.loading = false; dk.coming = null; const noGrid = e.message === "that track can't be analysed";   // (no usable beat grid: djay hasn't analysed it)
+      if (noGrid && !opts.analysed) { analyseForDeck(k, uuid, opts, tok); return; }   // (Phrase works one out, then loads it)
       dk.note = noGrid ? "No beat grid for this song, and Phrase DJ couldn't work one out: try its PHRASE EDITOR page" : `Can't load that song: ${e.message}`; if (noGrid) toast(dk.note); renderHead(k); } return; }
-  clearTimeout(slow);
   if (tok !== dk.loadTok) return;
+  if (info.noGrid) { resync = false; if (k === LEAD) { for (const j of followers()) setSync(j, false); LEAD = -1; } }
   Object.assign(dk, { uuid, info, peaks: null, stems: null, hasStems: false, level: null, t: 0, cue: 0, hot: new Map(), loop: null, pending: null, key: 0, note: "Loading…", preview: null,
                       box: null, boxIn: false, secIdx: -1, win: null, zw: null, hover: null, coming: null });
   OVKEY[k] = "";
@@ -1391,6 +1471,7 @@ async function loadDeck(k, uuid, opts = {}) {
   if (dk.ksync) { if (info.keyIndex == null || !D[dk.kref].info) { dk.ksync = false; dk.key = 0; } else keySync(k); }   // key sync carries on with the new song
   keyChanged(k);                                                     // decks key-synced to this one take the new song's key
   if (k === LEAD) for (const j of followers()) setSync(j, true);     // decks synced to this one: matched to the new song
+  if (info.noGrid) gridWhenDone(k, uuid);
   renderHead(k); renderStems(k); renderPads(k); renderTransport(k); renderKey(k); renderLib();
   const u = new URLSearchParams(location.search); u.set(URLK[k], uuid); u.delete("t"); u.delete("play");
   history.replaceState(null, "", `?${u}`);
@@ -1512,12 +1593,13 @@ function play(k, opt = {}) {
     post({ cmd: "dd.state", why: `deck ${k + 1} PLAY didn't start · page: ${dk.uuid} sync ${dk.sync} pitch ${dk.pitch.toFixed(2)} t ${dk.t.toFixed(3)} · last report ${Math.round(performance.now() - D[k].at)} ms ago` });
   }, 700 + start * 1000); dk.playing = true; dk.at = performance.now(); renderTransport(k);
 }
-function pause(k, opt = {}) { LAST_DECK = k; D[k].coast = null; post({ cmd: "dd.pause", deck: k, stop: opt.instant ? 0 : vinyl().stop }); D[k].playing = false; D[k].pausedAt = performance.now(); renderTransport(k); }
+function pause(k, opt = {}) { LAST_DECK = k; D[k].coast = null; post({ cmd: "dd.pause", deck: k, stop: opt.instant ? 0 : vinyl().stop }); D[k].playing = false; D[k].pausedAt = performance.now(); renderTransport(k);
+  if (D[k].gridReady && !opt.instant) setTimeout(() => regrid(k), (opt.instant ? 0 : vinyl().stop * 1000) + 150); }   // (its beat grid, once stopped)
 // where a click on a scrolling waveform lands: with Beat lock, the nearest line of its grid (every n beats; bars and
 // phrases from the first downbeat), as the static waveform's; without, the time itself
 const clickAt = (k, t) => LOCK.on && D[k].info ? snapStatic(k, t) : t;
 // the nearest beat (beat lock) or the time itself
-const snap = (k, t) => LOCK.on && D[k].info ? timeAtBeat(D[k].info, Math.round(beatIndexAt(D[k].info, t))) : t;
+const snap = (k, t) => LOCK.on && D[k].info && !D[k].info.noGrid ? timeAtBeat(D[k].info, Math.round(beatIndexAt(D[k].info, t))) : t;
 // the next grid line (beat lock's size: beats, or bars and phrases counted from the first downbeat), as a time
 function nextLine(k) {
   const I = D[k].info, b = beatNow(k) + 0.1, n = LOCK.n;
@@ -1545,7 +1627,7 @@ function seekTo(k, t) {
 const CUE_NOW = 0.25;
 function cueJump(k, t, n) {
   const dk = D[k], I = dk.info;
-  if (!LOCK.on || !I || busy(k) || notYet(k, t)) { seekTo(k, t); return; }
+  if (!LOCK.on || !I || I.noGrid || busy(k) || notYet(k, t)) { seekTo(k, t); return; }
   const g = LOCK.n, base = g >= I.beatsPerBar ? I.firstDownBeatIndex : 0;
   const x = beatIndexAt(I, tShow(k)) - base, off = x - Math.round(x / g) * g;   // (what's heard, against the nearest line)
   if (Math.abs(off) > CUE_NOW) { seekTo(k, t); return; }
@@ -1559,11 +1641,12 @@ function cueJump(k, t, n) {
 // first one synced to (two decks: the other one); pressing SYNC on the master hands the crown to another deck (a playing,
 // free one first) and the master follows it, with every synced deck
 function pickLead(k) {
-  const c = DECKS.filter(j => j !== k && D[j].info);
+  const c = DECKS.filter(j => j !== k && D[j].info && !D[j].info.noGrid);   // (a song with no beat grid can't lead)
   return c.find(j => D[j].playing && !D[j].sync) ?? c.find(j => !D[j].sync) ?? c.find(j => D[j].playing) ?? c[0] ?? -1;
 }
 function setSync(k, on) {
   const dk = D[k];
+  if (on && noGrid(k, "SYNC is off")) return;
   if (on) {
     let o = leadOf(k);
     if (o < 0) {
@@ -1605,7 +1688,7 @@ function setPitch(k, pct) {
 }
 // LOOP: from the current beat (on the beat with beat lock) for loopN beats
 function setLoop(k, on) {
-  const dk = D[k]; if (!dk.info || (on && busy(k))) return;
+  const dk = D[k]; if (!dk.info || (on && busy(k)) || (on && noGrid(k, "Loops are off"))) return;
   if (!on) { dk.loop = null; post({ cmd: "dd.loop", deck: k, off: true }); renderLoop(k); return; }
   // where the deck is, or where it's about to be (a jump waiting for its beat): the loop goes there, so the jump
   // lands in it instead of past it (a loop the playhead is beyond never comes round)
@@ -1707,6 +1790,7 @@ function winOf(k) {
 }
 // where a click on the static waveform lands: the beat lock grid (every n beats from the first downbeat), else a beat
 function snapStatic(k, t) {
+  if (noGrid(k)) return t;
   const I = D[k].info, b = beatIndexAt(I, t), n = LOCK.on ? LOCK.n : 1, base = n >= I.beatsPerBar ? I.firstDownBeatIndex : 0;
   return timeAtBeat(I, Math.max(0, Math.min(I.beats.length - 1, base + Math.round((b - base) / n) * n)));
 }
@@ -1757,6 +1841,7 @@ function keepCues(k, edit) {
 const clearCue = (k, n) => { if (cuesOf(k).has(n)) keepCues(k, m => m.delete(n)); };
 // a saved loop (a hot cue with an end, as djay keeps them): looping there, the loop's length as its own
 function loopCue(k, c) {
+  if (noGrid(k, "Saved loops are off")) return;
   const dk = D[k], a = beatIndexAt(dk.info, c.time), b = beatIndexAt(dk.info, c.endTime);
   dk.loopN = Math.max(1 / 32, Math.round((b - a) * 32) / 32);
   dk.loop = { a, b: a + dk.loopN };
@@ -1957,7 +2042,8 @@ function buildDeck(k) {
   const el = $(`deck${k}`);
   el.innerHTML = `
     <div class="dhead"><span class="dnum">${k + 1}</span><img class="dart" alt="" aria-hidden="true" hidden>
-      <div class="tt"><div class="t">Drop a song here</div><div class="a"><span class="an"></span><span class="note"></span></div></div>
+      <div class="tt"><div class="t">Drop a song here</div><div class="a"><span class="an"></span><span class="note"></span></div>
+        <div class="anz" hidden><span class="anl">Analysing</span><span class="anbar" role="progressbar" aria-label="Analysing the song" aria-valuemin="0" aria-valuemax="100"><b></b></span><button type="button" class="anskip" title="Play it now, with no beat grid (SYNC, loops and beat jumps off); its analysis carries on, and the deck takes its beat grid when it's stopped">Load without analysis</button></div></div>
       <div class="reads">
         <div class="rd" title="Tempo now (the song's own × its speed), and how far from the song's own tempo"><span class="l">BPM</span><span class="v bpm"><span class="bn">–</span><small class="bpc"></small></span></div>
         <div class="rd"><span class="l">Key</span><span class="v keyv">–</span></div>
@@ -2245,11 +2331,19 @@ function dropTarget(el, k) {
 // ---- rendering the controls
 function renderHead(k) {
   const el = $(`deck${k}`), dk = D[k], I = dk.info;
-  el.querySelector(".tt .t").textContent = I ? I.title : dk.loading ? (dk.coming && dk.coming.title) || "Loading…" : FOUR ? "" : "Drop a song here";   // (FOUR DECK: its waveform says it; the library covers the decks)
-  el.querySelector(".tt .an").textContent = I ? I.artist || "" : dk.loading && dk.coming ? dk.coming.artist || "" : "";
+  const an = dk.an;   // (analysing: the song's title, and the bar on the artist's line)
+  el.querySelector(".tt .t").textContent = I ? I.title : an ? an.title || "Loading…" : dk.loading ? (dk.coming && dk.coming.title) || "Loading…" : FOUR ? "" : "Drop a song here";   // (FOUR DECK: its waveform says it; the library covers the decks)
+  el.querySelector(".tt .an").textContent = I ? I.artist || "" : !an && dk.loading && dk.coming ? dk.coming.artist || "" : "";
   const note = [dk.note, liveText(dk)].filter(Boolean).join(" · ");
   el.querySelector(".tt .note").textContent = note;   // on the artist's line, so the deck never grows
   el.querySelector(".tt .a").title = [dk.note, liveTitle(dk)].filter(Boolean).join(" · ");   // (the whole of it)
+  const az = el.querySelector(".tt .anz"); el.querySelector(".tt .a").hidden = !!an; az.hidden = !an; el.querySelector(".dhead").classList.toggle("analysing", !!an);
+  if (an) {
+    az.querySelector(".anl").textContent = an.wait ? "Waiting to analyse" : "Analysing";
+    const bar = az.querySelector(".anbar"); bar.classList.toggle("wait", !!an.wait); bar.title = an.wait || "";
+    bar.setAttribute("aria-valuenow", String(Math.round(an.frac * 100))); bar.querySelector("b").style.width = `${Math.round(an.frac * 100)}%`;
+    az.querySelector(".anskip").onclick = () => { if (dk.an === an) an.skip(); };
+  }
   const art = el.querySelector(".dart"), au = I && dk.uuid ? dk.uuid : "";   // the album art, when the song has some
   if (art && art.dataset.u !== au) {
     art.dataset.u = au; art.hidden = true;
@@ -2774,10 +2868,10 @@ function readouts(k) {
   const set = (sel, v, html) => { const e = el.querySelector(sel); if (e.dataset.v !== v) { e.dataset.v = v; if (html) e.innerHTML = v; else e.textContent = v; } };
   const mul = dk.sync && leadOf(k) >= 0 ? mulOf(k) : 1;
   // (synced: the master's tempo (× half / double), as heard. Its own BPM × its speed isn't, on a grid that drifts:
-  // the engine speeds it beat by beat to land on the master's beats, so a live song synced to 117 read 113.5)
+  // the engine speeds it beat by beat to land on the master's beats, so a live song synced to 117 read 113.5; no grid: –)
   const lead = dk.sync ? leadOf(k) : -1, LI = lead >= 0 && D[lead].info;
-  const heard = !I ? 0 : LI ? LI.bpm * (D[lead].playing ? D[lead].shownRate : drawRate(lead)) * mul : I.bpm * r;
-  set(".bpm", I ? `<span class="bn">${steadyBpm(dk, heard, dk.uuid).toFixed(1)}</span><small class="bpc">${pitchText(pitchShown(k))}</small>` : `<span class="bn">–</span><small class="bpc"></small>`, true);   // (no song: the same width)
+  const heard = !(I && I.bpm) ? 0 : LI ? LI.bpm * (D[lead].playing ? D[lead].shownRate : drawRate(lead)) * mul : I.bpm * r;
+  set(".bpm", heard ? `<span class="bn">${steadyBpm(dk, heard, dk.uuid).toFixed(1)}</span><small class="bpc">${pitchText(pitchShown(k))}</small>` : `<span class="bn">–</span><small class="bpc"></small>`, true);   // (no song: the same width)
   set(".rd:first-child .l", I ? `BPM${mul !== 1 ? `<span class="mul" title="Synced at ${mul === 2 ? "double" : "half"} time: ${mul === 2 ? "two of its beats to one" : "one of its beats to two"} of deck ${LEAD + 1}'s">${mul === 2 ? "×2" : "½"}</span>` : ""}` : "BPM", true);   // (synced at double / half time: the badge beside the label, where it fits)
   const kc = el.querySelector(".kcrown"), kmaster = !!(I && DECKS.some(j => j !== k && D[j].ksync && D[j].kref === k));
   if (kc.hasAttribute("hidden") === kmaster) kc.toggleAttribute("hidden", !kmaster);
@@ -2809,7 +2903,7 @@ function frame(now) {
 // ---- library: a playlist (or every song with stems), sortable; songs without stems load as one mix
 // the library (library_panel.js, shared with PHRASE EDITOR): what's particular to the decks
 const PANEL = LibPanel.create({ api, toast, keyOf, esc, post,
-  refBpm: () => { const ref = LEAD >= 0 && D[LEAD].playing ? LEAD : DECKS.find(j => D[j].playing) ?? -1; return ref >= 0 && D[ref].info ? D[ref].info.bpm * drawRate(ref) : null; },
+  refBpm: () => { const ref = LEAD >= 0 && D[LEAD].playing ? LEAD : DECKS.find(j => D[j].playing) ?? -1; return ref >= 0 && D[ref].info && D[ref].info.bpm ? D[ref].info.bpm * drawRate(ref) : null; },
   isCurrent: u => D.some(d => d.uuid === u),
   lastHead: '<th><span style="display:block;padding:6px 8px;text-align:right">Load</span></th>',
   lastCell: () => `<td class="ld">${DECKS.map(j => `<button type="button" data-d="${j}" aria-label="Load on deck ${j + 1}">${j + 1}</button>`).join(" ")}</td>`,
@@ -3111,7 +3205,7 @@ function midiAction(d) {
         if (d.shift) { if (down) clearCue(k, n); }
         else if (down) hotCue(k, n); else hotCueUp(k, n);
       } else if (PM[k] === 1) {   // roll: a loop of 1/16 … 8 beats while held, then on as if it hadn't
-        if (down && dk.info && !ROLL[k]) {
+        if (down && dk.info && !ROLL[k] && !noGrid(k, "Rolls are off")) {
           // (a stopped deck: the roll plays while held, from where it stands, then it's stopped there again)
           const stopped = !dk.playing;
           ROLL[k] = { was: dk.loop ? { ...dk.loop } : null, n: dk.loopN, t0: tNow(k), at: performance.now(), pad: n, stopped };
@@ -3120,7 +3214,7 @@ function midiAction(d) {
         } else if (down && ROLL[k]) {   // another roll pad while one is held: that length (let go of it to end the roll)
           ROLL[k].pad = n; dk.loopN = ROLL_BEATS[n - 1]; setLoop(k, true);
         } else if (!down && ROLL[k]) rollUp(k);
-      } else if (PM[k] === 2) { if (down && dk.info) post({ cmd: "dd.beatJump", deck: k, beats: JUMP_BEATS[n - 1] }); }
+      } else if (PM[k] === 2) { if (down && dk.info && !noGrid(k, "Beat jumps are off")) post({ cmd: "dd.beatJump", deck: k, beats: JUMP_BEATS[n - 1] }); }
       else if (PM[k] === 3) { if (down) stemPress(k, n); }   // stems: 1-4 on / off, 5-8 alone
       else if (PM[k] === 4) { if (down) { dk.loopN = LOOP_BEATS[n - 1]; setLoop(k, true); } }
       break;
@@ -3149,7 +3243,7 @@ function midiAction(d) {
     }
     case "jogBend": BEND[k] = v ? 1 + v : null; post({ cmd: "dd.pitch", deck: k, rate: pitchRate(k) * (BEND[k] || 1) }); break;   // (the wheel turned by its edge)
     case "seekBy": if (dk.info) seekTo(k, Math.max(0, Math.min(dk.info.duration - 0.05, tNow(k) + v))); break;   // (shift + the wheel: a search)
-    case "beatJump": if (dk.info && v) post({ cmd: "dd.beatJump", deck: k, beats: v }); break;
+    case "beatJump": if (dk.info && v && !noGrid(k, "Beat jumps are off")) post({ cmd: "dd.beatJump", deck: k, beats: v }); break;
     // (controller mapping: what the deck's own buttons do, for a control to be bound to)
     case "keyDown": key(k, dk.key - 1); break;
     case "keyUp": key(k, dk.key + 1); break;

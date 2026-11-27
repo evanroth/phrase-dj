@@ -67,7 +67,8 @@ final class StemPause {
     }
 
     private func post(pause: Bool, _ then: @escaping @MainActor (Bool) -> Void) {
-        var req = URLRequest(url: URL(string: "\(server)/api/stems/queue/\(pause ? "pause" : "resume")")!); req.httpMethod = "POST"; req.timeoutInterval = 5
+        // (why=music: the server holds its quick analysis queue for this pause only, not for one you made)
+        var req = URLRequest(url: URL(string: "\(server)/api/stems/queue/\(pause ? "pause?why=music" : "resume")")!); req.httpMethod = "POST"; req.timeoutInterval = 5
         URLSession.shared.dataTask(with: req) { _, r, _ in
             let ok = (r as? HTTPURLResponse)?.statusCode == 200
             DispatchQueue.main.async { MainActor.assumeIsolated { then(ok) } }
