@@ -68,3 +68,23 @@ Also fixed: audio-separator scaled any input peaking over 1.0 down to 1.0, with 
 rest (of the voice, drums and bass) stayed in OTHER (Beamer Whethan's decoded mix peaks at 1.27: 0.79×). Its
 spec_utils.normalize is now a no-op (separate.py, _patch_audio_separator). User listened to all three songs:
 "BS-RoFormer sounds fine".
+
+## Two vocal passes, and SCNet's bass too (pipeline 4, 2026-11-26)
+
+Measured on real studio stems for once: MUSDB18's 50 test songs (7 s of each; `stembench/`, M3 Max). Median SDR
+against the real stems, dB (higher: closer):
+
+| Best | Vocals | Bass | Other | Time |
+|---|---:|---:|---:|---:|
+| three passes, BS-RoFormer's bass (before) | 10.7 | 7.1 | 6.3 | 1.0× the song |
+| one pass, bass averaged with SCNet small's | 10.9 | 8.0 | 6.5 | 0.7× |
+| **two passes, bass averaged with SCNet small's (now)** | **10.9** | **8.0** | **6.5** | **0.9×** |
+
+- The passes: on these songs a second and third find almost nothing (vocals within 0.3 dB). Two stay, as the second
+  pass more than halved the voice left on "Big Brother" (above); the third added 0.2 dB there.
+- The bass: SCNet small (starrytong, MIT; ZFTurbo's release v.1.0.6, trained on MUSDB18's training songs only) on the
+  same instrumental, averaged with BS-RoFormer's: closer on 42 of 50 songs. SCNet small alone: 7.9 dB (32 of 50);
+  SCNet large alone 8.2 dB, but only 26 of 50 closer, and it peaks at 9 GB of the GPU (over the 5.9 GB a 16 GB Mac
+  allows it; small: 4.3 GB).
+- The horns and organ heard as vocals on instrumentals (Miles Davis, the Meters: −18 and −14 dB under the song) are the
+  same with one, two or three passes.

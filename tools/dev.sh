@@ -43,6 +43,13 @@ for src in "$MAIN/stems/models" "$MAIN"/dist/*.app/Contents/Resources/models(N) 
   for f in $src/*(N); do [[ -e stems/models/${f:t} ]] || { ln -s $f stems/models/${f:t}; say "linked stems/models/${f:t}"; }; done
 done
 
+# SCNet's bass model (Best, since 2026-11-26: stems/scnet), downloaded if no copy above had it
+if [[ ! -e stems/models/scnet_checkpoint_musdb18.ckpt ]]; then
+  r=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v.1.0.6
+  curl -fsSL -o stems/models/scnet_checkpoint_musdb18.ckpt $r/scnet_checkpoint_musdb18.ckpt &&
+    curl -fsSL -o stems/models/scnet_checkpoint_musdb18.yaml $r/config_musdb18_scnet.yaml && say "downloaded SCNet's bass model"
+fi
+
 # djay's analysis lives in another app's folder: without access to it (System Settings ▸ Privacy & Security ▸ Full Disk
 # Access for this terminal), songs say "djay hasn't analysed this song yet"
 META=$(phrasing/.venv/bin/python -c 'import config; print(config.SETTINGS["djay"].get("metadata") or config.DJAY_METADATA)' 2>/dev/null || true)
