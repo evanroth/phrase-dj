@@ -18,4 +18,5 @@ sqlcipher3-wheels==0.5.7
 # are above
 #   arch -arm64 stems/.venv/bin/python -m pip install --no-deps pyrekordbox==0.5.0 SQLAlchemy==2.1.9 construct==2.10.70 psutil==7.2.2 bidict==0.24.1 python-dateutil==2.9.0.post0
 # Spotify sync (spotify_sync.py) downloads with this when there's no yt-dlp on PATH (Homebrew's is kept more up to date)
-yt-dlp==2026.10.26
+yt-dlp==2026.11.23
+yt-dlp-ejs==0.8.0   # (its YouTube challenge solver, run with Deno: without it YouTube offers no audio)

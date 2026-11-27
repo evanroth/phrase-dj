@@ -3,7 +3,6 @@
 // differs (below) and uses what create() returns. It needs these in the page: #side #lt #lname #q #smenu #hpick #toast.
 //   refBpm():        the tempo the list's % column compares with, or null
 //   isCurrent(uuid): is this song the one(s) loaded?
-//   stemCell(item):  what the Stems column says
 //   lastHead, lastCell(item): a column of the page's own, at the end ("": none)
 //   wireRow(tr):     what a row does when used (the song's id is tr.dataset.u)
 //   rendered():      after each draw
@@ -676,13 +675,13 @@ function renderLib() {
   const bars = (LM ? LM.bar() : "") + hideBar(), slot = $("lbar");
   if (slot) slot.innerHTML = `<span class="lsep s1"></span>${bars}<span class="lsep s2"></span><span class="lsep s3"></span>`;
   lt.innerHTML = (slot ? "" : bars) + `<table><thead><tr>${LM ? LM.head() : "<th></th>"}${COLS.map(([by, l]) => `<th${so.by === by ? ` aria-sort="${so.dir > 0 ? "ascending" : "descending"}"` : ""}><button type="button" data-by="${by}">${l}${so.by === by ? (so.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}
-    <th><span style="display:block;padding:6px 8px">Stems</span></th>${h.lastHead}</tr></thead><tbody>${
+    <th><span style="display:block;padding:6px 8px">Data</span></th>${h.lastHead}</tr></thead><tbody>${
     shown.length ? shown.map((it, si) => (divAt.get(si) || []).map(divRow).join("") + (sdiv(it.uuid) ? sdivRow(it) : (() => {
       const k = keyOf(it.key), d = refBpm && it.bpm ? (it.bpm / refBpm - 1) * 100 : null, cur = h.isCurrent(it.uuid);
       return `<tr class="row${cur ? " cur" : ""}" draggable="true" data-u="${esc(it.uuid)}"><td class="lmc">${LM ? LM.cell(it.uuid, it) : ""}</td><td class="n num">${it.n ?? ""}</td><td title="${esc(it.check ? `${it.title}: ${it.check.why}` : it.title)}">${artCell(it.uuid)}${it.check ? `<span class="tag">${esc(it.check.label)}</span> ` : ""}${mineCell(it, "title", it.title || "–")}</td><td title="${esc(mineTip(it, "artist", it.artist))}">${mineCell(it, "artist", it.artist || "")}</td>
-        <td class="n"${it.estimated ? ' title="Phrase DJ\'s own grid, worked out from the audio"' : ""}>${it.bpm ? `${it.estimated ? "~" : ""}${(+it.bpm).toFixed(1)}` : "–"}${d != null ? ` <span class="tag">${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%</span>` : ""}</td><td class="n"${mine(it, "key") ? ' title="Yours: set by hand in PHRASE EDITOR (Phrase DJ only)"' : it.keyEstimated ? ' title="Phrase\'s estimate: djay hasn\'t analysed this song"' : ""}>${k ? `${it.keyEstimated ? "~" : ""}${mine(it, "key") ? `<span class="mine">${esc(k.name)}</span>` : esc(k.name)} <span class="tag">${k.camelot}</span>` : "–"}</td>
+        <td class="n"${it.estimated ? ' title="Phrase DJ\'s own grid, worked out from the audio"' : ""}>${bpmCell(it)}${d != null ? ` <span class="tag">${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%</span>` : ""}</td><td class="n"${mine(it, "key") ? ' title="Yours: set by hand in PHRASE EDITOR (Phrase DJ only)"' : it.keyEstimated ? ' title="Phrase\'s estimate: djay hasn\'t analysed this song"' : ""}>${k ? `${it.keyEstimated ? "~" : ""}${mine(it, "key") ? `<span class="mine">${esc(k.name)}</span>` : esc(k.name)} <span class="tag">${k.camelot}</span>` : "–"}</td>
         <td class="stars${mine(it, "rating") ? " mine" : ""}"${mine(it, "rating") ? ` title="${esc(mineTip(it, "rating"))}"` : ""}>${starsCell(it)}</td>
-        <td>${h.stemCell(it)}</td>
+        <td class="datac">${dataIcons(it)}</td>
         ${h.lastCell(it)}</tr>`;
     })())).join("") + (divAt.get(shown.length) || []).map(divRow).join("") : `<tr><td colspan="9" class="empty">${f ? "No match" : HIDE.ids.size && items.length ? "Every song here is in the playlists you're hiding" : "This playlist is empty"}</td></tr>`}</tbody></table>`;
   wireHideBar();
@@ -727,6 +726,17 @@ const spOn = () => !!SRC.on && SRC.on.id === "spotify";
 const spJob = () => (SP.st && SP.st.job) || {};
 const spPicked = () => SP.pl ? (SP.lists || []).find(p => p.id === SP.pl) || { id: SP.pl, name: SP.name || "Playlist" } : null;
 const mss = s => { s = Math.round(s || 0); return s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : ""; };
+// how sure a song's data is, as two small icons: its stems (a saved STEM file, being made, or none: real-time only) and
+// djay Pro's analysis (its BPM, grid and key; without it, Phrase DJ's own estimate). Faint: not there
+const STEMS_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1.5" width="10" height="1.6" rx=".8"/><rect x="1" y="4.1" width="10" height="1.6" rx=".8"/><rect x="1" y="6.7" width="10" height="1.6" rx=".8"/><rect x="1" y="9.3" width="10" height="1.6" rx=".8"/></svg>';
+function dataIcons(it) {
+  const s = it.stem, st = s === "done" ? ["on", "Stems saved (a STEM file)"] : s === "running" ? ["run", `Stems being made${it.pct != null ? ` (${Math.round(it.pct)}%)` : ""}`]
+    : s === "queued" ? ["run", "Stems queued"] : s === "error" ? ["bad", "Stems failed: see the activity menu"] : ["off", "No saved stems: real-time stems while it plays"];
+  const dj = it.djay ? ["on", "djay Pro has analysed it: its BPM, beat grid and key"]
+    : ["off", !it.bpm ? "Not analysed yet" : it.estimated ? "Not analysed by djay Pro: Phrase DJ's own estimate" : "Not analysed by djay Pro: its grid came from another DJ app or the file"];
+  return `<span class="di"><span class="di-s ${st[0]}" title="${st[1]}" aria-label="${st[1]}">${STEMS_ICON}</span><span class="di-d ${dj[0]}" title="${dj[1]}" aria-label="${dj[1]}">dj</span></span>`;
+}
+const bpmCell = it => it.bpm ? `${it.estimated ? "~" : ""}${(+it.bpm).toFixed(1)}` : "–";
 const HEART = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 4.6a3 3 0 0 1 6 1.6C14 10 8 13.5 8 13.5z" stroke-linejoin="round"/></svg>';
 // the login and the sync: read now, then again while something's happening (a login in the browser: every 1.5 s; a
 // sync: every 2 s; not logged in with the tab up: every 4 s, for a set up or login done in Settings)
@@ -945,8 +955,10 @@ function spRender() {
   else {
     const f = LIB.filter.trim().toLowerCase(), last = h.lastHead ? "<td></td>" : "", th = l => `<th><span class="th">${l}</span></th>`;
     const shown = ts.map((t, i) => [t, i]).filter(([t]) => !f || `${t.title} ${t.artist} ${t.album}`.toLowerCase().includes(f));
-    const cells = (t, i) => `<td class="n num">${i + 1}</td><td title="${esc(t.title)}">${esc(t.title || "–")}</td><td title="${esc(t.artist)}">${esc(t.artist || "")}</td><td title="${esc(t.album)}">${esc(t.album || "")}</td><td class="n num">${mss(t.duration)}</td>`;
-    body = `<table class="sp-t"><thead><tr><th><span class="th vh">Here</span></th>${["#", "Title", "Artist", "Album", "Time"].map(th).join("")}${h.lastHead}</tr></thead><tbody>${
+    // (BPM and Data: for the songs here, what the library knows of them)
+    const cells = (t, i) => `<td class="n num">${i + 1}</td><td title="${esc(t.title)}">${esc(t.title || "–")}</td><td title="${esc(t.artist)}">${esc(t.artist || "")}</td><td title="${esc(t.album)}">${esc(t.album || "")}</td><td class="n num">${mss(t.duration)}</td>` +
+      `<td class="n num"${t.estimated ? ' title="Phrase DJ\'s own grid, worked out from the audio"' : ""}>${t.uuid ? bpmCell(t) : ""}</td><td class="datac">${t.uuid ? dataIcons(t) : ""}</td>`;
+    body = `<table class="sp-t"><thead><tr><th><span class="th vh">Here</span></th>${["#", "Title", "Artist", "Album", "Time", "BPM", "Data"].map(th).join("")}${h.lastHead}</tr></thead><tbody>${
       shown.length ? shown.map(([t, i]) => t.uuid
         ? `<tr class="row sp-have${h.isCurrent(t.uuid) ? " cur" : ""}" draggable="true" data-u="${esc(t.uuid)}" data-sp="${esc(t.id)}"><td class="sp-st">${spSt(t)}</td>${cells(t, i)}${h.lastCell(t)}</tr>`
         : `<tr class="sp-off" data-sp="${esc(t.id)}" title="Not in your library: Get it, or double-click"><td class="sp-st">${spSt(t)}</td>${cells(t, i)}${last}</tr>`).join("")

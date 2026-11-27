@@ -1314,16 +1314,6 @@ async function loadDeck(k, uuid, opts = {}) {
     pause(k, { instant: true });
   }
   const tok = dk.loadTok = (dk.loadTok || 0) + 1;   // a newer load on this deck takes over (an older one stops where it is)
-  dk.loading = true; dk.note = "Loading…"; renderHead(k);
-  const slow = setTimeout(() => { if (tok === dk.loadTok && dk.loading) { dk.note = "Loading… (a song with no beat grid yet gets one now: about 15 s)"; renderHead(k); } }, 2500);
-  let info;
-  // (a limit: a server that never answered left the deck "Loading…" for good. The server gives up on its helper at 120 s
-  // and says why; this is a little after that)
-  try { info = await api(`/api/autodj/track/${uuid}`, null, 130000); }
-  catch (e) { clearTimeout(slow); if (tok === dk.loadTok) { dk.loading = false; const noGrid = e.message === "that track can't be analysed";   // (no usable beat grid, and none could be estimated)
-      dk.note = noGrid ? "No beat grid for this song, and Phrase DJ couldn't work one out: try its PHRASE EDITOR page" : `Can't load that song: ${e.message}`; if (noGrid) toast(dk.note); renderHead(k); } return; }
-  clearTimeout(slow);
-  if (tok !== dk.loadTok) return;
   // sync carries on: this deck syncs again once its new song is in; decks synced to it (the master) stay synced. A
   // synced deck playing while a song goes onto the master takes the crown at the tempo it plays (its speed doesn't
   // change under you), and this deck is synced to it. (Was: that deck's sync went off.)
@@ -1338,8 +1328,27 @@ async function loadDeck(k, uuid, opts = {}) {
       post({ cmd: "log", msg: `twodeck: deck ${k + 1} (the sync master) loading while deck ${f + 1} plays synced: deck ${f + 1} is the master now, deck ${k + 1} synced to it` });
     }
   }
+  // the old song goes at once (the new one may take a while: a song with no beat grid yet gets one first), and the deck
+  // says what's coming; a song carried over from another mode (already in the engine) stays as it is
+  const it = (LIB.items || []).find(i => i.uuid === uuid);
+  if (dk.info && dk.uuid !== uuid) {
+    Object.assign(dk, { uuid, info: null, peaks: null, stems: null, hasStems: false, level: null, t: 0, cue: 0, hot: new Map(), loop: null, pending: null, key: 0, preview: null,
+                        box: null, boxIn: false, secIdx: -1, win: null, zw: null, hover: null });
+    OVKEY[k] = ""; renderPads(k); renderLoop(k); renderKey(k); renderStems(k); renderTransport(k);
+  }
+  dk.coming = it ? { title: it.title, artist: it.artist } : null;
+  dk.loading = true; dk.note = "Loading…"; renderHead(k);
+  const slow = setTimeout(() => { if (tok === dk.loadTok && dk.loading) { dk.note = "Loading… (a song with no beat grid yet gets one now: about 15 s)"; renderHead(k); } }, 2500);
+  let info;
+  // (a limit: a server that never answered left the deck "Loading…" for good. The server gives up on its helper at 120 s
+  // and says why; this is a little after that)
+  try { info = await api(`/api/autodj/track/${uuid}`, null, 130000); }
+  catch (e) { clearTimeout(slow); if (tok === dk.loadTok) { dk.loading = false; dk.coming = null; const noGrid = e.message === "that track can't be analysed";   // (no usable beat grid, and none could be estimated)
+      dk.note = noGrid ? "No beat grid for this song, and Phrase DJ couldn't work one out: try its PHRASE EDITOR page" : `Can't load that song: ${e.message}`; if (noGrid) toast(dk.note); renderHead(k); } return; }
+  clearTimeout(slow);
+  if (tok !== dk.loadTok) return;
   Object.assign(dk, { uuid, info, peaks: null, stems: null, hasStems: false, level: null, t: 0, cue: 0, hot: new Map(), loop: null, pending: null, key: 0, note: "Loading…", preview: null,
-                      box: null, boxIn: false, secIdx: -1, win: null, zw: null, hover: null });
+                      box: null, boxIn: false, secIdx: -1, win: null, zw: null, hover: null, coming: null });
   OVKEY[k] = "";
   renderHead(k); renderPads(k); renderLoop(k); renderKey(k);
   api(`/api/peaks/${uuid}`).then(p => { if (dk.uuid === uuid && p.max) { dk.peaks = { rate: p.rate, max: b64(p.max), rms: p.rms ? b64(p.rms) : null }; OVKEY[k] = ""; } }).catch(() => {});
@@ -2236,8 +2245,8 @@ function dropTarget(el, k) {
 // ---- rendering the controls
 function renderHead(k) {
   const el = $(`deck${k}`), dk = D[k], I = dk.info;
-  el.querySelector(".tt .t").textContent = I ? I.title : dk.loading ? "Loading…" : FOUR ? "" : "Drop a song here";   // (FOUR DECK: its waveform says it; the library covers the decks)
-  el.querySelector(".tt .an").textContent = I ? I.artist || "" : "";
+  el.querySelector(".tt .t").textContent = I ? I.title : dk.loading ? (dk.coming && dk.coming.title) || "Loading…" : FOUR ? "" : "Drop a song here";   // (FOUR DECK: its waveform says it; the library covers the decks)
+  el.querySelector(".tt .an").textContent = I ? I.artist || "" : dk.loading && dk.coming ? dk.coming.artist || "" : "";
   const note = [dk.note, liveText(dk)].filter(Boolean).join(" · ");
   el.querySelector(".tt .note").textContent = note;   // on the artist's line, so the deck never grows
   el.querySelector(".tt .a").title = [dk.note, liveTitle(dk)].filter(Boolean).join(" · ");   // (the whole of it)
@@ -2802,7 +2811,6 @@ function frame(now) {
 const PANEL = LibPanel.create({ api, toast, keyOf, esc, post,
   refBpm: () => { const ref = LEAD >= 0 && D[LEAD].playing ? LEAD : DECKS.find(j => D[j].playing) ?? -1; return ref >= 0 && D[ref].info ? D[ref].info.bpm * drawRate(ref) : null; },
   isCurrent: u => D.some(d => d.uuid === u),
-  stemCell: it => `<span class="tag">${it.stem === "done" ? "stems" : "mix only"}</span>`,
   lastHead: '<th><span style="display:block;padding:6px 8px;text-align:right">Load</span></th>',
   lastCell: () => `<td class="ld">${DECKS.map(j => `<button type="button" data-d="${j}" aria-label="Load on deck ${j + 1}">${j + 1}</button>`).join(" ")}</td>`,
   wireRow: tr => {

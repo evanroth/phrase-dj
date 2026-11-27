@@ -3122,10 +3122,8 @@ function initStems() {
 
 /* ---------- stem library (tracks with a saved STEM file; served by djay_server.py) ---------- */
 // the library (library_panel.js, shared with TWO DECK and FOUR DECK): what's particular to this page
-const libStem = it => it.stem === "done" ? "✓ STEM file" : it.stem === "running" ? `Separating${it.pct ? ` ${Math.round(it.pct)}%` : ""}`
-  : it.stem === "queued" ? "Waiting" : it.stem === "error" ? "Failed" : "–";
 const PANEL = LibPanel.create({ esc, keyOf, refBpm: () => null, isCurrent: u => u === D.uuid,
-  stemCell: it => `<span class="tag">${libStem(it)}</span>`, lastHead: "", lastCell: () => "",
+  lastHead: "", lastCell: () => "",
   wireRow: tr => {   // a click opens the song here (⌘ and shift select, as in the decks' list)
     tr.tabIndex = 0;
     // (from Grids to check, the song opens in Grid mode, ready to check)

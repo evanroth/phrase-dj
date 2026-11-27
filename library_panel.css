@@ -101,9 +101,10 @@ body.libopen .lib { min-height: 0; }
 .sp-bar button { flex: none; font: 500 12px var(--body); padding: 3px 9px; }
 .sp-bar .sp-job { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .lt th .th { display: block; padding: 6px 8px; }
-.lt .sp-t th:nth-child(6) .th { text-align: right; }   /* (Time: its numbers line up right) */
+.lt .sp-t th:nth-child(6) .th, .lt .sp-t th:nth-child(7) .th { text-align: right; }   /* (Time, BPM: their numbers line up right) */
 .side .sp-list { margin-top: 6px; }
-.lt td.sp-st { width: 1%; max-width: none; text-align: center; }
+.lt td.sp-st, .lt td.datac { width: 1%; max-width: none; text-align: center; }   /* (as narrow as what's in them: the titles get the room) */
+.lt td.datac { white-space: nowrap; text-align: left; }
 .lt .sp-ok { color: var(--on, #1a9e5c); font-weight: 700; }
 .lt .sp-get { padding: 1px 8px; font: 600 11px var(--mono); }
 .lt .sp-get.sp-bad { color: var(--bad, #c0392b); }
@@ -149,6 +150,15 @@ body.libopen .lib { min-height: 0; }
 .lt tr.row:hover td { background: var(--select); }
 .lt tr.cur td:first-child { font-weight: 700; }
 .tag { font: 500 10.5px var(--mono); color: var(--muted); }
+/* a song's data (dataIcons): its stems, and djay Pro's analysis; faint when it isn't there */
+.di { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.di > span { display: inline-flex; align-items: center; line-height: 1; }
+.di-s svg { width: 12px; height: 12px; fill: currentColor; }
+.di-d { font: 700 9.5px var(--mono); letter-spacing: 0.02em; padding: 1px 3px; border-radius: 3px; border: 1px solid currentColor; }
+.di .on { color: var(--on, #1a9e5c); }
+.di .run { color: var(--seq, #2a78d6); }
+.di .bad { color: var(--bad, #c0392b); }
+.di .off { color: var(--muted); opacity: 0.4; }
 .empty { padding: 12px; color: var(--muted); }
 .native-only { padding: 40px; color: var(--ink-2); }
 .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 60; pointer-events: none; }

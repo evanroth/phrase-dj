@@ -120,6 +120,7 @@ class Library:
                 "uuid": key, "title": title, "artist": artist,
                 "bpm": grid_edits.edited_bpm(bpm0, grids.get(key) or {}),
                 "bpm0": bpm0, "estimated": bool(est) and not est.get("trusted"),   # (trusted: imported from a DJ app)
+                "djay": bool(analyzed.get(key, (None, None))[0]),   # (djay has analysed it: its BPM, grid and key)
                 "key": djay_key if djay_key is not None else (est or {}).get("key"),
                 "keyEstimated": djay_key is None and (est or {}).get("key") is not None and not (est or {}).get("trusted"),
                 "rating": ratings.get(key), "plays": plays.get(key) or 0,
@@ -1246,6 +1247,12 @@ def estimate_request(uuids, urgent=False):
         for u in new:
             EST["failed"].pop(u, None)
             EST["finished"].discard(u)
+        if urgent:   # (one already waiting in the background, on a deck now: first, and not held while music plays)
+            moved = [u for u in added if u in EST["waiting"]]
+            for u in moved:
+                EST["waiting"].remove(u)
+            EST["waiting"][:0] = moved
+            EST["urgent"].update(moved)
         # one song (asked for from its page) goes first; a whole library goes to the back
         EST["waiting"][:0 if len(new) == 1 or urgent else len(EST["waiting"])] = new
         if urgent:
@@ -1899,7 +1906,7 @@ def playlist_detail(pid, without=()):
         j = JOBS.get(u) or {}
         items.append({"uuid": u, "n": nums[i] if i < len(nums) else i + 1, "title": t.get("title"), "artist": t.get("artist"), "bpm": t.get("bpm"),
                       "key": t.get("key"), "estimated": t.get("estimated"), "keyEstimated": t.get("keyEstimated"), "own": t.get("own"), "rating": t.get("rating"), "plays": t.get("plays"), "duration": t.get("duration"),
-                      "stem": st.get(u), "pct": j.get("pct") if st.get(u) == "running" else None, "edited": u in ed,
+                      "stem": st.get(u), "pct": j.get("pct") if st.get(u) == "running" else None, "edited": u in ed, "djay": t.get("djay"),
                       **({"mine": t["mine"], "djayInfo": t.get("djayInfo")} if t.get("mine") else {}),
                       "file": next((f for f in t.get("paths") or [] if os.path.isfile(f)), None), **({"check": checks[u]} if u in checks else {})})
     divs, style = sidebar.dividers(p["id"])
@@ -3192,8 +3199,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, json.dumps({"playlists": spotify_sync.playlists(fresh)}))
                 ts = spotify_sync.with_have(spotify_sync.tracks((q.get("id") or [""])[0], fresh=fresh))
                 with LOCK:   # (a song taken out of the library since: not loadable from here)
-                    have = {t["uuid"] for t in LIB.tracks}
-                return self.send(200, json.dumps({"tracks": [{**t, "uuid": t["uuid"] if t["uuid"] in have else None} for t in ts]}))
+                    by_id = {t["uuid"]: t for t in LIB.tracks}
+                st = stem_states() if config.drive_ready() else {}
+                # (the songs here: their tempo, and how sure it is (djay's analysis or Phrase DJ's estimate), and stems)
+                here = lambda t, L: {**t, "bpm": L.get("bpm"), "estimated": L.get("estimated"), "djay": L.get("djay"), "stem": st.get(t["uuid"])}
+                return self.send(200, json.dumps({"tracks": [here(t, by_id[t["uuid"]]) if t["uuid"] in by_id else {**t, "uuid": None} for t in ts]}))
             except (ValueError, OSError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
         with LOCK:

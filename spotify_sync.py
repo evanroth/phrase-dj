@@ -556,6 +556,8 @@ def download(t, stop):
                 raise ValueError("stopped")
             msg = (err or out or "").strip().splitlines()
             why = (msg[-1] if msg else "yt-dlp failed")[:200]
+            if "Requested format is not available" in why:   # (yt-dlp couldn't solve YouTube's player: only pictures offered)
+                why = "YouTube offered no audio: yt-dlp may be out of date (brew upgrade yt-dlp)"
             if "not a bot" in why:   # (every other upload, and track, hits the same wall)
                 raise NeedsYouTube("YouTube signed Phrase DJ out: sign in again" if os.path.exists(YT_COOKIES)
                                    else "YouTube wants you to sign in before it lets Phrase DJ download")
