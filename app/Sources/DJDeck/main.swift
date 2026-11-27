@@ -113,7 +113,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         window.title = Diag.devMode ? "Phrase DJ (dev)" : "Phrase DJ"
         window.isReleasedWhenClosed = false   // (closing it quits; if that's cancelled, it opens again)
         window.contentView = web
-        window.center(); window.setFrameAutosaveName("DJDeckMain")
+        // --window <w>x<h> (testing): the window at that size (a small screen's), not kept as the window's place
+        if let i = CommandLine.arguments.firstIndex(of: "--window"), i + 1 < CommandLine.arguments.count {
+            let wh = CommandLine.arguments[i + 1].split(separator: "x").compactMap { Double($0) }
+            if wh.count == 2 { window.setContentSize(NSSize(width: wh[0], height: wh[1])) }
+            window.center()
+        } else { window.center(); window.setFrameAutosaveName("DJDeckMain") }
         window.makeKeyAndOrderFront(nil)
         setUpVideo()
         setUpCast()

@@ -29,6 +29,12 @@ body.four:not(.libopen) .console { flex: 1 1 0; min-height: 0; }
 body.four:not(.libopen) .dcol > .deck { flex: 1 1 0; }   /* (the two decks share the column's height, level with the mixer) */
 body.four .sys-center .libt { height: 32px; }
 body.libopen .lib { min-height: 0; }
+/* TWO DECK in a window too short to show two songs under the decks: the library is one bar, "Expand library", centered
+   (the whole bar opens it); the list and its tools come back when there's room, or with the library open */
+body.libmini .lib { min-height: 44px; }
+body.libmini .lbody, body.libmini .stabs, body.libmini .lh > :not(.libt) { display: none; }
+body.libmini .lh { flex: 1 1 auto; justify-content: center; border-bottom: 0; cursor: pointer; }
+body.libmini .lh .libt { padding: 6px 18px; font-size: 12.5px; }
 .lh .libt { flex: none; padding: 4px 9px; font: 600 11.5px var(--mono); }
 .lh .hint { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* TWO / FOUR DECK: the list's tools in the header, in groups: Hide played · Clear ✓ | Hide songs in… (what's hidden,

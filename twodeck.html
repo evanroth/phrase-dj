@@ -951,11 +951,37 @@ $("o-v").onclick = () => setVert(true);
 function libOpen(on, keep = true) {
   document.body.classList.toggle("libopen", on);
   if (keep) try { localStorage.setItem("djay.ddLibOpen", on ? "1" : "0"); } catch (_) {}   // (opened again as it was)
-  $("libt").setAttribute("aria-pressed", String(on)); $("libt").textContent = on ? "Close ⏎" : FOUR ? "Library ⏎" : "Open ⏎";
+  $("libt").setAttribute("aria-pressed", String(on));
   if (!on) DECKS.forEach(k => { OVKEY[k] = ""; });   // the overviews draw again at their size
   layoutUI();   // (vertical waveforms: across while the library's open)
+  libFit();
 }
-$("libt").onclick = () => libOpen(!document.body.classList.contains("libopen"));
+const libLabel = () => { const b = document.body.classList; $("libt").textContent = b.contains("libopen") ? "Close ⏎" : FOUR ? "Library ⏎" : b.contains("libmini") ? "Expand library (Return ⏎)" : "Open ⏎"; };
+// A window too short for the library to show two songs under the decks (a small screen): the library is only its
+// "Expand library" button (body.libmini). Back to the list at 2.5 songs' room, so a window edge near the line doesn't flicker
+const LIBFIT = { top: 0, lh: 45, th: 27, row: 30 };   // (the source tabs', the header's, the column titles' and a row's heights, measured while shown)
+function libFit() {
+  const b = document.body, lib = document.querySelector(".lib");
+  let mini = false;
+  if (!FOUR && !lib.hidden && !b.classList.contains("libopen")) {
+    if (!b.classList.contains("libmini")) {
+      const lh = lib.querySelector(".lh"), th = lib.querySelector("#lt thead"), row = lib.querySelector("#lt tr.row");
+      if (lh && lh.offsetHeight) { LIBFIT.lh = lh.offsetHeight; LIBFIT.top = lh.getBoundingClientRect().top - lib.getBoundingClientRect().top; }
+      if (th && th.offsetHeight) LIBFIT.th = th.offsetHeight;
+      if (row && row.offsetHeight) LIBFIT.row = row.offsetHeight;
+    }
+    const wrap = document.querySelector(".wrap"), bottom = wrap.getBoundingClientRect().bottom - parseFloat(getComputedStyle(wrap).paddingBottom);
+    const rows = (bottom - lib.getBoundingClientRect().top - LIBFIT.top - 2 - LIBFIT.lh - LIBFIT.th) / LIBFIT.row;
+    mini = rows < (b.classList.contains("libmini") ? 2.5 : 2);
+  }
+  if (mini !== b.classList.contains("libmini")) { b.classList.toggle("libmini", mini); djLogFit(mini); }
+  libLabel();
+}
+const djLogFit = on => post({ cmd: "log", msg: `library: ${on ? "too short for two songs: only Expand library" : "the list shown again"} (window ${innerWidth}×${innerHeight})` });
+$("libt").onclick = e => { e.stopPropagation(); libOpen(!document.body.classList.contains("libopen")); };
+document.querySelector(".lib .lh").addEventListener("click", () => { if (document.body.classList.contains("libmini")) libOpen(true); });
+addEventListener("resize", libFit);
+if (window.ResizeObserver) new ResizeObserver(() => libFit()).observe(document.querySelector(".console"));
 // (a button with the focus doesn't also take the Space bar as a click)
 addEventListener("keyup", e => { if (e.key === " " && !(e.target.closest && e.target.closest("textarea, select, input:not([type=range]):not([type=checkbox]):not([type=radio])"))) e.preventDefault(); }, true);
 addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("libopen")) libOpen(false); });
