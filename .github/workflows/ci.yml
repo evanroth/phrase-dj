@@ -1,0 +1,63 @@
+# Fast checks on every push and PR: lint, the self-contained Python and JS checks, and the Swift build.
+# The checks that need djay's library, venvs, models or audio hardware stay local (AGENTS.md ▸ Check your change).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read   # (paths-filter lists a PR's changed files)
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Lint Python (syntax errors and undefined names)
+        run: pipx run ruff==0.8.6 check --select E9,F63,F7,F82 --output-format github .
+      - name: Lint JavaScript (syntax)
+        run: git ls-files '*.js' | xargs -n1 node --check
+      - name: Python checks
+        run: |
+          python tools/check_estimates.py
+          python tools/check_own_songs.py
+          python tools/check_djson.py
+          python tools/check_grid_edits.py
+
+  swift:
+    # (macOS minutes cost more: only when the app or this file changes)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: changed
+        with:
+          filters: |
+            app:
+              - 'app/**'
+              - '.github/workflows/ci.yml'
+      - name: Use the newest Xcode
+        if: steps.changed.outputs.app == 'true'
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && swift --version
+      - uses: actions/cache@v4
+        if: steps.changed.outputs.app == 'true'
+        with:
+          path: app/.build
+          key: swift-${{ runner.os }}-${{ hashFiles('app/Package.resolved', 'app/Package.swift') }}
+          restore-keys: swift-${{ runner.os }}-
+      - name: Build
+        if: steps.changed.outputs.app == 'true'
+        working-directory: app
+        run: swift build --arch arm64
