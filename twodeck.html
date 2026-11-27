@@ -2671,7 +2671,11 @@ function readouts(k) {
   const t = tNow(k), r = dk.playing ? dk.shownRate : drawRate(k);
   const set = (sel, v, html) => { const e = el.querySelector(sel); if (e.dataset.v !== v) { e.dataset.v = v; if (html) e.innerHTML = v; else e.textContent = v; } };
   const mul = dk.sync && leadOf(k) >= 0 ? mulOf(k) : 1;
-  set(".bpm", I ? `<span class="bn">${steadyBpm(dk, I.bpm * r, dk.uuid).toFixed(1)}</span><small class="bpc">${pitchText(pitchShown(k))}</small>` : `<span class="bn">–</span><small class="bpc"></small>`, true);   // (no song: the same width)
+  // (synced: the master's tempo (× half / double), as heard. Its own BPM × its speed isn't, on a grid that drifts:
+  // the engine speeds it beat by beat to land on the master's beats, so a live song synced to 117 read 113.5)
+  const lead = dk.sync ? leadOf(k) : -1, LI = lead >= 0 && D[lead].info;
+  const heard = !I ? 0 : LI ? LI.bpm * (D[lead].playing ? D[lead].shownRate : drawRate(lead)) * mul : I.bpm * r;
+  set(".bpm", I ? `<span class="bn">${steadyBpm(dk, heard, dk.uuid).toFixed(1)}</span><small class="bpc">${pitchText(pitchShown(k))}</small>` : `<span class="bn">–</span><small class="bpc"></small>`, true);   // (no song: the same width)
   set(".rd:first-child .l", I ? `BPM${mul !== 1 ? `<span class="mul" title="Synced at ${mul === 2 ? "double" : "half"} time: ${mul === 2 ? "two of its beats to one" : "one of its beats to two"} of deck ${LEAD + 1}'s">${mul === 2 ? "×2" : "½"}</span>` : ""}` : "BPM", true);   // (synced at double / half time: the badge beside the label, where it fits)
   const kc = el.querySelector(".kcrown"), kmaster = !!(I && DECKS.some(j => j !== k && D[j].ksync && D[j].kref === k));
   if (kc.hasAttribute("hidden") === kmaster) kc.toggleAttribute("hidden", !kmaster);
@@ -3173,7 +3177,8 @@ if (q.get("selftest") === "vinyl") setTimeout(() => {
   LAST_DECK = k; post({ cmd: "dd.play", deck: k, start: 1.0 }); D[k].playing = true;
   setTimeout(() => { log(`vinyl start (1 s): ${speeds(0, 2000)}`); LAST_DECK = k; post({ cmd: "dd.pause", deck: k, stop: 1.0 }); D[k].playing = false; }, 2000);
   setTimeout(() => { log(`vinyl stop (1 s): ${speeds(2000, 3600)}`); window.__adjEvent = o;
-    const sp = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    // (the key's place, as a keyboard sends it: the layouts go by code, not by the character)
+    const sp = () => { for (const t of ["keydown", "keyup"]) document.dispatchEvent(new KeyboardEvent(t, { key: " ", code: "Space", bubbles: true })); };
     sp(); setTimeout(() => { log(`Space: deck 2 playing ${D[k].playing}, deck 1 playing ${D[0].playing}`); sp(); setTimeout(() => log(`Space again: deck 2 playing ${D[k].playing}`), 600); }, 600); }, 3600);
 }, 5000);
 // ?selftest=echo&a=…&t=40&play=1[&stems=4]: deck 1's drums and instrumental off (vocals alone), then vocals off with their
@@ -3201,18 +3206,21 @@ if (q.get("selftest") === "filter") setTimeout(() => {
     if (i === steps.length - 1) { window.__adjEvent = o; post({ cmd: "log", msg: `selftest filter: deck level by knob position · ${res.join(" · ")}` }); }
   }, i * 900));
 }, 6000);
-// ?selftest=fx&a=…&play=1: deck 1's effect 1 set to each effect in turn (fully wet), its level logged; then echo and
-// reverb with the stems cut (their tails should ring on); nothing is saved (the engine is set straight)
+// ?selftest=fx&a=…&play=1: deck 1's effect 1 set to each effect in turn (fully wet), its level and the main output's
+// logged (echo is after the fader, so only the main hears its tail); then echo and reverb with the stems cut (their
+// tails should ring on); nothing is saved (the engine is set straight)
 if (q.get("selftest") === "fx") setTimeout(() => {
   const k = 0, res = [], o = window.__adjEvent; let cur = [];
-  window.__adjEvent = (name, d) => { if (name === "tick") cur.push((d.dvu || [])[k]); return o(name, d); };
+  window.__adjEvent = (name, d) => { if (name === "tick") cur.push([(d.dvu || [])[k], (d.vu || [])[2]]); return o(name, d); };
   const lvl = () => { const v = cur.slice(-Math.ceil(cur.length / 3));   // (the last half second: a cut's tail)
-     return v.some(x => !Number.isFinite(x)) ? "NaN!" : Math.max(0, ...v).toFixed(3); };
+     const top = j => v.some(x => !Number.isFinite(x[j])) ? "NaN!" : Math.max(0, ...v.map(x => x[j])).toFixed(3);
+     return `${top(0)} (main ${top(1)})`; };
   const fx = (type, p1 = 0.5, p2 = 0.5, mix = 1) => post({ cmd: "dd.fx", deck: k, slot: 0, type, p1, p2, mix });
   const stems = v => GROUPS.forEach(g => post({ cmd: "dd.stem", deck: k, group: g, v }));
   const steps = [...FX.keys()].map(t => [FX[t].name, () => fx(t)])
     .concat([["extremes p=0", () => FX.forEach((_, t) => t && fx(t, 0, 0))], ["extremes p=1", () => fx(9, 1, 1)],
-             ["echo, stems cut", () => { fx(1, 0.6, 0.8); setTimeout(() => stems(0), 600); }], ["reverb, stems cut", () => { stems(1); fx(2, 0.8, 0.3); setTimeout(() => stems(0), 600); }],
+             // (echo at half: full wet the moment it's chosen has nothing to repeat: it only echoes what it heard while on)
+             ["echo, stems cut", () => { fx(1, 0.6, 0.8, 0.5); setTimeout(() => stems(0), 600); }], ["reverb, stems cut", () => { stems(1); fx(2, 0.8, 0.3); setTimeout(() => stems(0), 600); }],
              ["end", () => { stems(1); fx(0); }]]);
   steps.forEach(([n, f], i) => setTimeout(() => {
     if (i) res.push(`${steps[i - 1][0]}: ${lvl()}`);
