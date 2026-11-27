@@ -317,7 +317,7 @@ def handle(q):
                 choose.record_play(h, e["uuid"], int(e.get("entry") or 0), int(e.get("exit") or 0), artist_of(e["uuid"]), e.get("at"))
         else:
             h = choose.load_history()
-            if choose.new_set_round(h):   # (a new set: every song is new again)
+            if choose.new_launch_round(h, params.get("launch")) or choose.new_set_round(h):   # (the app opened again, or a new set: every song is new again)
                 choose.save_history(h)
         cur = cands.get(q.get("current")) or (get(q["current"])[0] if q.get("current") else None)
         # songs already on a deck (the page's "loaded", playing or not) are never picked: one song on two decks

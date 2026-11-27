@@ -3,8 +3,8 @@
 choose_next: among the playlist's tracks with stems ready that haven't played this round, within the BPM
 range of the current track, rank by key compatibility (Camelot), how well the phrases line up in the planned
 transition, BPM closeness, then fewest plays. When everything has played, a new round starts: songs come back entering somewhere
-they haven't entered at before (history in META-DATA/autodj-history.json). A new set (no play for SET_GAP) is a new round
-too, and no song comes back within SONG_GAP while another fits.
+they haven't entered at before (history in META-DATA/autodj-history.json). Each launch of the app is a new round too, and
+so is a new set (no play for SET_GAP); no song comes back within SONG_GAP while another fits.
 """
 import datetime
 import random
@@ -122,9 +122,9 @@ def recent_artists(h, now_at=None, gap=ARTIST_GAP):
     return out
 
 
-# ---- rounds and repeats. A set is plays with no gap of more than SET_GAP (play_history.GAP): the next set starts a new
-# round, so every song is new again (quit for the night, or a long break; a quick relaunch mid-set keeps the round, so
-# the songs from earlier in the set don't all come back). And no song comes back within SONG_GAP while any other fits:
+# ---- rounds and repeats. Each time the app is opened starts a new round, so every song is new again (the user's
+# choice, 2026-11-27: new_launch_round); so does a new set without a relaunch: plays with no gap of more than SET_GAP
+# (play_history.GAP). Either way, no song comes back within SONG_GAP while any other fits:
 # not as itself, nor as another copy of it, and whether or not it has an artist (the artist gap never sees a song
 # without one: one came back after 4 minutes)
 SET_GAP = 2 * 3600
@@ -143,6 +143,17 @@ def new_set_round(h, now=None):
         return False
     h["round"] = h.get("round", 1) + 1
     h["roundAt"] = now.isoformat(timespec="seconds")
+    return True
+
+
+def new_launch_round(h, launch):
+    """A new round when the app was opened since the last pick (launch: the page's window.__LAUNCH, one per launch).
+    Returns True when it started one (the history is then to be saved)."""
+    if not launch or h.get("launch") == launch:
+        return False
+    h["launch"] = launch
+    h["round"] = h.get("round", 1) + 1
+    h["roundAt"] = datetime.datetime.now().isoformat(timespec="seconds")
     return True
 
 

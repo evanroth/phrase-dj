@@ -478,7 +478,7 @@ const SET_ORDER = [];   // the songs the set has brought in, in order (the scrat
 const recordPlay = (uuid, entry, exit) => { SET_ORDER.push(uuid);  if (X.on || NOHIST) X.plays.push({ uuid, entry, exit, at: (X.frames + X.chunk) / SR }); else api("/api/autodj/played", { uuid, entry, exit }).catch(() => {}); };
 // (loaded: every song on a deck, playing or not: the helper never picks one of them, so one song is never on both decks)
 // (a song forced into the waiting deck, which holds it already, isn't "loaded"; songs skipped with Next are)
-const nextParams = extra => ({ ...PARAMS, loaded: [...D.map(d => d.uuid).filter(Boolean), ...S.bad, ...S.skipped].filter(u => u !== extra.force), ...extra, ...(X.on || NOHIST ? { session: X.id, plays: X.plays.splice(0), setNow: (X.frames + X.chunk) / SR } : {}) });   // (an export: its own clock, for the artist gap)
+const nextParams = extra => ({ ...PARAMS, launch: window.__LAUNCH || null, loaded: [...D.map(d => d.uuid).filter(Boolean), ...S.bad, ...S.skipped].filter(u => u !== extra.force), ...extra, ...(X.on || NOHIST ? { session: X.id, plays: X.plays.splice(0), setNow: (X.frames + X.chunk) / SR } : {}) });   // (an export: its own clock, for the artist gap)
 
 // ---- the conductor
 // nothing was playing when AUTO-MODE opened: the first song is chosen and loaded, and waits for you to press play
@@ -1685,7 +1685,11 @@ window.__settingsChanged = keys => {
   if (keys.includes("djay.autoGainOn")) { try { AUTOGAIN = localStorage.getItem("djay.autoGainOn") !== "0"; } catch (_) {} D.forEach((_, k) => renderGain(k)); }
   if (keys.includes("djay.autodj")) {
     try { SAVED = JSON.parse(localStorage.getItem("djay.autodj") || "{}") || {}; } catch (_) {}
-    Object.assign(PARAMS, buildParams()); note("The new AUTO-MODE settings apply from the next transition");
+    // (a song's way out is planned as soon as it has come in, with the settings then: a change reaches the song after
+    // it, unless Next, Extend / Shorten, a hot cue or a loop plans it again)
+    Object.assign(PARAMS, buildParams());
+    note(S.plan || S.preparing ? "The new AUTO-MODE settings apply from the song after this one (this song's way out is already planned)"
+      : "The new AUTO-MODE settings apply from the next transition");
   }
   if (keys.includes("djay.stems") && window.__settingsToast) window.__settingsToast("The stem count changes the next time AUTO-MODE starts");
 };

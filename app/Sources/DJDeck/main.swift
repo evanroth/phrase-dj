@@ -93,6 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "engine")
         cfg.userContentController.addUserScript(WKUserScript(source: "window.__NATIVE_ENGINE = true;", injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        // (this launch, for AUTO-MODE: each time the app opens, a new round, every song new again: autodj/choose.py)
+        let launch = "\(Int(Date().timeIntervalSince1970))-\(getpid())"
+        cfg.userContentController.addUserScript(WKUserScript(source: "window.__LAUNCH = \"\(launch)\";", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController.addUserScript(WKUserScript(source: AppDelegate.highlightScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         cfg.userContentController.addUserScript(WKUserScript(source: AppDelegate.settingsOverlayScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         cfg.userContentController.addUserScript(WKUserScript(source: AppDelegate.castButtonScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
