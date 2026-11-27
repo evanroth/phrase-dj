@@ -25,7 +25,7 @@ FF_SRC_SHA=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
 LAME_VER=3.100
 LAME_URL=https://downloads.sourceforge.net/project/lame/lame/$LAME_VER/lame-$LAME_VER.tar.gz
 LAME_SHA=ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
-MACOS_MIN=15.0   # as the app (app/Package.swift)
+MACOS_MIN=14.0   # as the app (app/Package.swift, LSMinimumSystemVersion in app/build.sh)
 
 fetch() {   # url sha256 file: downloaded once into the cache, checked every time
   local url=$1 sha=$2 out=$CACHE/$3

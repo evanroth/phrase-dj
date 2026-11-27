@@ -1,5 +1,4 @@
 import AVFoundation
-import Synchronization
 
 /// The headphone mix on its way from the main output's render (the writer) to the headphone device's render (the
 /// reader): a single-producer / single-consumer stereo ring, no locks, no allocation on either audio thread.

@@ -1,7 +1,8 @@
 // BROADCAST: what DJ Deck plays, sent out live. One encoder (AAC, 192 kbps) feeds every destination at once:
 //   - Friends (FriendsServer.swift): a private link; your Mac serves the stream itself, friends listen in a browser
 //   - Twitch (TwitchCast.swift): public, with a picture (the DJ Deck window, the VIDEO output, or a card)
-//   - a recording of what went out (~/Music/DJ Deck Broadcasts)
+//   - Internet radio (RadioCast.swift): a station's DJ input (Icecast), e.g. Stuy Radio
+//   - a recording of what went out (~/Music/Phrase DJ Broadcasts)
 // The audio comes from the two outputs' taps (the mixer's master and the single player's: Mixer / DeckEngine
 // castRing), summed, as it goes to the speakers. The broadcast window (BroadcastUI.swift) controls it all.
 import AVFoundation

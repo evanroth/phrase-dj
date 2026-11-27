@@ -19,6 +19,7 @@
   --seq: #3987e5; --live: #e66767; --on: #2fbf75; --warn: #f0b429; --tw: #a77cf2; color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }   /* (.key rows are grids: without this, a hidden one still showed) */
 html, body { height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 var(--body); }
 .wrap { max-width: 860px; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 14px; }
@@ -32,6 +33,10 @@ button:disabled { opacity: 0.4; cursor: default; }
 button.go { width: 11.5em; height: 38px; font-weight: 700; background: var(--ink); color: var(--panel); border-color: var(--ink); flex: none; }
 button.go.tw { background: var(--tw); border-color: var(--tw); color: #fff; }
 button.go.live { background: var(--live); border-color: var(--live); color: #fff; }
+.srv { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em minmax(0, 0.6fr) minmax(0, 0.6fr); gap: 10px 14px; }
+.srv input { font-family: var(--mono); }
+details summary { cursor: pointer; font-size: 12.5px; color: var(--ink-2); }
+details[open] summary { margin-bottom: 10px; }
 /* the header: on air or not, what's playing */
 header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 header h1 { margin: 0; font: 700 18px var(--display); letter-spacing: 0.03em; }
@@ -58,6 +63,7 @@ section h2 small { font: 500 11px var(--mono); letter-spacing: 0.06em; color: va
 .msg.warn { border-color: var(--warn); }
 .msg.err { border-color: var(--live); color: var(--live); }
 .help { color: var(--muted); font-size: 12.5px; margin: 0; }
+.steps { margin: 0; padding-left: 1.4em; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
 .seg { display: inline-flex; }
 .seg input { position: absolute; opacity: 0; pointer-events: none; width: auto; }
 .seg label { font: 500 12.5px var(--mono); background: var(--panel); border: 1px solid var(--line); padding: 6px 11px; cursor: pointer; margin-left: -1px; white-space: nowrap; }
@@ -83,7 +89,7 @@ a { color: var(--seq); cursor: pointer; }
 .fr button.listen.on { background: var(--live); border-color: var(--live); color: #fff; }
 .fr .rm { width: 30px; padding: 6px 0; }
 .empty { color: var(--muted); font-size: 13px; }
-@media (max-width: 620px) { .grid2 { grid-template-columns: minmax(0, 1fr); } .link { grid-template-columns: minmax(0, 1fr) auto auto; } .link .lab { grid-column: 1 / -1; } header { grid-template-columns: auto auto; } .np { grid-column: 1 / -1; } }
+@media (max-width: 620px) { .grid2, .srv { grid-template-columns: minmax(0, 1fr); } .link { grid-template-columns: minmax(0, 1fr) auto auto; } .link .lab { grid-column: 1 / -1; } header { grid-template-columns: auto auto; } .np { grid-column: 1 / -1; } }
 </style>
 
 <div class="wrap">
@@ -148,6 +154,38 @@ a { color: var(--seq); cursor: pointer; }
     <p class="help">The stream title and category are set on Twitch (Creator Dashboard). Showing the Phrase DJ or VIDEO window needs the Screen Recording permission the first time (macOS asks); the card needs none. Playing commercial music on Twitch needs the Twitch DJ Program, otherwise Twitch may take streams down and strike your channel.</p>
   </section>
 
+  <section aria-labelledby="h-radio">
+    <h2 id="h-radio">Internet radio <small>a station's DJ input · Icecast</small></h2>
+    <div class="srv">
+      <label class="f"><span class="lab">Address</span><input id="r-host" maxlength="200" autocomplete="off" spellcheck="false" placeholder="radio.example.com"></label>
+      <label class="f"><span class="lab">Port</span><input id="r-port" type="number" min="1" max="65535"></label>
+      <label class="f"><span class="lab">Mount</span><input id="r-mount" maxlength="100" autocomplete="off" spellcheck="false" placeholder="/live"></label>
+      <label class="f"><span class="lab">User</span><input id="r-user" maxlength="100" autocomplete="off" spellcheck="false" placeholder="source"></label>
+    </div>
+    <div class="key" id="rpw-saved" hidden><span class="saved">Password saved</span><button type="button" id="rpw-change">Change</button><button type="button" id="rpw-remove">Remove</button></div>
+    <div class="key" id="rpw-new"><input id="rpw" type="password" autocomplete="off" placeholder="Password (your station gives you this)"><button type="button" id="rpw-save">Save</button><span></span></div>
+    <div class="opts">
+      <label class="chk"><input type="checkbox" id="r-tls"> Encrypted (TLS), if the station has it</label>
+      <button type="button" id="r-stuy" title="Fill in Stuy Radio's DJ input">Stuy Radio</button>
+    </div>
+    <div class="bar">
+      <button type="button" class="go" id="r-go">Go live on the radio</button>
+      <span class="stat" id="r-stat">Off</span>
+    </div>
+    <div class="msg" id="r-msg" hidden></div>
+    <p class="help">Phrase DJ sends your mix to the station (AAC, 192 kbps), with your show's name. When "Show listeners what's playing" is on, the station gets each song's title too. Stuy Radio DJs: press Stuy Radio, then save the password from the Control Center's Live &amp; Talk page.</p>
+    <details>
+      <summary>Station needs MP3 or Shoutcast? Use BUTT instead</summary>
+      <ol class="steps">
+        <li>Install <a href="https://existential.audio/blackhole/" data-url>BlackHole 2ch</a> and <a href="https://danielnoethen.de/butt/" data-url>BUTT</a>. Both are free.</li>
+        <li>Open Audio MIDI Setup (Applications ▸ Utilities). Press + ▸ Create Multi-Output Device, tick your speakers and BlackHole 2ch, and tick Drift Correction next to BlackHole.</li>
+        <li>In Phrase DJ, pick that Multi-Output Device in Settings ▸ Sound ▸ Main. You still hear the mix, and BlackHole passes it to BUTT. Headphones stay as they are.</li>
+        <li>In BUTT's settings, set Audio ▸ Audio Device to BlackHole 2ch. Under Main ▸ Server, press Add, choose Icecast or Shoutcast, and type the address, port, mount, user and password your station gave you.</li>
+        <li>Press BUTT's ▶ to go live, and ■ to end the show.</li>
+      </ol>
+    </details>
+  </section>
+
   <section aria-labelledby="h-rec">
     <h2 id="h-rec">Recording</h2>
     <div class="bar">
@@ -182,11 +220,11 @@ const savePref = () => { try { localStorage.setItem("djay.castPref", JSON.string
 
 function render() {
   if (!S) return;
-  const F = S.friends, T = S.twitch, R = S.record;
+  const F = S.friends, T = S.twitch, R = S.record, RA = S.radio;
   // the show's details: once (then they're the page's, sent as you type)
   if (!infoShown) { infoShown = true; for (const k of FIELDS) $("i-" + k).value = S.info[k] || ""; $("i-playing").checked = S.info.showPlaying; }
-  const live = F.on || T.on;
-  $("pill").textContent = live ? "● LIVE · " + [F.on && "FRIENDS", T.on && "TWITCH"].filter(Boolean).join(" + ") : "OFF AIR";
+  const live = F.on || T.on || RA.on;
+  $("pill").textContent = live ? "● LIVE · " + [F.on && "FRIENDS", T.on && "TWITCH", RA.on && "RADIO"].filter(Boolean).join(" + ") : "OFF AIR";
   $("pill").className = "pill" + (live ? " on" : "");
   $("np-t").textContent = S.nowPlaying || "–"; $("np").title = S.nowPlaying || "";
   // friends
@@ -223,6 +261,19 @@ function render() {
   else if (T.on && T.warning) setMsg("tw-msg", T.warning, "warn");
   else if (!T.on && PREF.pic === "video" && !S.videoOn) setMsg("tw-msg", "The VIDEO output is off: turn it on in VIDEO (mode menu), or the card shows instead.", "warn");
   else setMsg("tw-msg", "");
+  // internet radio
+  const RS = RA.server;
+  for (const [id, k] of [["r-host", "host"], ["r-port", "port"], ["r-mount", "mount"], ["r-user", "user"]]) { $(id).disabled = RA.on; if (document.activeElement !== $(id)) $(id).value = RS[k]; }
+  $("r-tls").checked = RS.tls; $("r-tls").disabled = $("r-stuy").disabled = RA.on;
+  $("rpw-saved").hidden = !RA.passwordSaved || rpwEditing; $("rpw-new").hidden = RA.passwordSaved && !rpwEditing;
+  $("r-go").disabled = !RA.on && !(RA.passwordSaved && RS.host);
+  $("r-go").title = RA.on || (RA.passwordSaved && RS.host) ? "" : "Fill in the address and save the password first";
+  $("r-go").textContent = RA.on ? "Stop radio" : "Go live on the radio";
+  $("r-go").className = "go" + (RA.on ? " live" : "");
+  $("r-stat").textContent = RA.on ? `${RA.status} · ${clock(RA.seconds)}${RA.status === "Live" ? ` · ${RA.kbps} kbps` : ""}${RA.reconnects ? ` · ${RA.reconnects} reconnect${RA.reconnects === 1 ? "" : "s"}` : ""}` : "Off";
+  if (RA.error) setMsg("r-msg", RA.error, RA.on ? "warn" : "err");
+  else if (RA.on && RA.status === "Live") setMsg("r-msg", `On air at ${RS.host}. Listeners hear you a few seconds late.`, "ok");
+  else setMsg("r-msg", "");
   // recording
   $("rec").checked = R.on;
   $("rec-stat").textContent = R.on ? `${(R.path || "").split("/").pop()} · ${(R.bytes / 1048576).toFixed(1)} MB` : "";
@@ -255,10 +306,24 @@ $("key").onkeydown = e => { if (e.key === "Enter") $("key-save").click(); };
 $("key-change").onclick = () => { $("key-saved").hidden = true; $("key-new").hidden = false; $("key").focus(); };
 $("key-remove").onclick = () => post({ cmd: "cast.twitchKey", key: "" });
 $("key-find").onclick = () => post({ cmd: "cast.openURL", url: "https://dashboard.twitch.tv/settings/stream" });
+document.querySelectorAll("a[data-url]").forEach(a => a.onclick = e => { if (NATIVE) { e.preventDefault(); post({ cmd: "cast.openURL", url: a.href }); } });
 document.querySelectorAll('input[name="pic"]').forEach(r => r.onchange = () => { PREF.pic = r.value; savePref(); render(); });
 document.querySelectorAll('input[name="ql"]').forEach(r => r.onchange = () => { PREF.ql = r.value; savePref(); });
 $("tw-test").onchange = e => { PREF.test = e.target.checked; savePref(); };
 $("tw-go").onclick = () => S && post(S.twitch.on ? { cmd: "cast.twitch", on: false } : { cmd: "cast.twitch", on: true, picture: PREF.pic, quality: PREF.ql, test: PREF.test });
+
+// internet radio: the server's fields are kept as you type; the password goes to the Keychain
+let rpwEditing = false, srvT = 0;
+const serverNow = () => ({ host: $("r-host").value.trim(), port: +$("r-port").value || undefined, mount: $("r-mount").value.trim(), user: $("r-user").value.trim(), tls: $("r-tls").checked });
+const sendServer = () => { clearTimeout(srvT); srvT = setTimeout(() => post({ cmd: "cast.radio", server: serverNow() }), 400); };
+for (const id of ["r-host", "r-port", "r-mount", "r-user"]) $(id).addEventListener("input", sendServer);
+$("r-tls").onchange = sendServer;
+$("r-stuy").onclick = () => { $("r-host").value = "stuyradio.org"; $("r-port").value = 8006; $("r-mount").value = "/live"; $("r-user").value = "source"; $("r-tls").checked = true; sendServer(); if (!S || !S.radio.passwordSaved) $("rpw").focus(); };
+$("rpw-save").onclick = () => { const p = $("rpw").value.trim(); if (p) { post({ cmd: "cast.radioPassword", password: p }); $("rpw").value = ""; rpwEditing = false; } };
+$("rpw").onkeydown = e => { if (e.key === "Enter") $("rpw-save").click(); };
+$("rpw-change").onclick = () => { rpwEditing = true; render(); $("rpw").focus(); };
+$("rpw-remove").onclick = () => { rpwEditing = false; post({ cmd: "cast.radioPassword", password: "" }); };
+$("r-go").onclick = () => { if (!S) return; clearTimeout(srvT); post(S.radio.on ? { cmd: "cast.radio", on: false } : { cmd: "cast.radio", server: serverNow(), on: true }); };
 
 // recording
 $("rec").onchange = e => post({ cmd: "cast.record", on: e.target.checked });
@@ -308,8 +373,9 @@ function drawFR() {
 au.addEventListener("error", () => { if (playing) { const f = FR.find(x => id(x) === playing); setTimeout(() => { if (f && playing === id(f)) { au.src = `${f.base}/live/${f.key}?t=${Date.now()}`; au.play().catch(() => {}); } }, 3000); } });
 drawFR(); FR.forEach(poll); setInterval(() => FR.forEach(poll), 15000);
 
-// ?selftest=cast&twkey=rtmp://127.0.0.1…&pic=card|app&secs=N[&friends=1]: Twitch to that (local) server, recording,
-// friends if asked; after `secs`, all off. Each step goes to the log. Saved settings and the stream key aren't touched.
+// ?selftest=cast&twkey=rtmp://127.0.0.1…&pic=card|app&secs=N[&friends=1][&radio=127.0.0.1:port&rpw=…&rtls=1]: Twitch to
+// that (local) server, the radio to that (local) station, recording, friends if asked; after `secs`, all off. Each step
+// goes to the log. Saved settings, the stream key and the radio password aren't touched.
 const Q = new URLSearchParams(location.search);
 if (Q.get("selftest") === "cast") {
   const log = m => post({ cmd: "log", msg: `selftest cast: ${m}` });
@@ -317,12 +383,13 @@ if (Q.get("selftest") === "cast") {
   if (Q.get("friends")) post({ cmd: "cast.friends", on: true });
   post({ cmd: "cast.record", on: true });
   if (Q.get("twkey")) post({ cmd: "cast.twitch", on: true, picture: Q.get("pic") || "card", quality: "720p", testURL: Q.get("twkey") });
+  if (Q.get("radio")) { const [host, port] = Q.get("radio").split(":"); post({ cmd: "cast.radio", on: true, test: { host, port: +port || 8000, mount: Q.get("rmount") || "/live", password: Q.get("rpw") || "", tls: !!Q.get("rtls") } }); }
   log("on");
-  const every = setInterval(() => log(JSON.stringify({ friends: S && S.friends, twitch: S && S.twitch, record: S && S.record, now: S && S.nowPlaying })), 10000);
+  const every = setInterval(() => log(JSON.stringify({ friends: S && S.friends, twitch: S && S.twitch, radio: S && S.radio, record: S && S.record, now: S && S.nowPlaying })), 10000);
   setTimeout(() => {
     clearInterval(every);
     if (Q.get("friends")) post({ cmd: "cast.friends", on: false });
-    post({ cmd: "cast.twitch", on: false }); post({ cmd: "cast.record", on: false });
+    post({ cmd: "cast.twitch", on: false }); post({ cmd: "cast.radio", on: false }); post({ cmd: "cast.record", on: false });
     log("off");
   }, 1000 * +(Q.get("secs") || 40));
 }
