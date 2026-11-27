@@ -401,6 +401,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         if deck.didEnd && wasPlaying { emit("ended") }
         let playing = deck.isPlaying
         stemPause.update(playing: playing || mixer.decks.contains { $0.isPlaying })
+        // (a playing deck whose live stems aren't all separated, and haven't failed: the GPU is theirs)
+        let needs = { (l: LiveStems?) in l.map { $0.done < 1 && $0.state != "failed" } ?? false }
+        stemPause.update(live: (playing && needs(deck.live)) || mixer.decks.contains { $0.isPlaying && needs($0.live) })
         if playing || playing != wasPlaying { emit("tick") }
         wasPlaying = playing
     }

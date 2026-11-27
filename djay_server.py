@@ -1513,7 +1513,7 @@ def stems_worker():
     while True:
         JOB_QUEUE.get()
         while True:
-            while queue_paused():
+            while queue_paused() or yielding():
                 time.sleep(1)
             job = next_job()
             if job is None:
@@ -1543,6 +1543,76 @@ def run_one(uuid, job):
 STEM_STALL = 600   # seconds with no output from a separation before it's taken as hung (run_job)
 
 
+# ---- real-time stems first: while a deck plays a song with live stems (the app says so every ~10 s, StemPause.swift),
+# the separation running now is frozen (SIGSTOP) and none starts, so the GPU is the live stems'. Frozen, not stopped:
+# nothing is lost, and it carries on where it was once the app stops asking (or 45 s after it last did: an app that quit
+# or crashed). Measured 2026-11-27, M2 Pro: live stems 1.2x real time beside a Best separation, 2.1x with it frozen.
+# But a frozen separation keeps its GPU memory (it can't be swapped out: ~5.4 GB in its drums and bass step), and on that
+# 16 GB Mac it and the live model took 9.8 GB, so everything else swapped and songs loaded slowly. So under
+# FREEZE_MIN_GB of memory it's stopped instead and goes back to the front of the queue (starting again later: up to a
+# song's separation lost, ~8 min at most). ----
+FREEZE_MIN_GB = 32
+MAC_GB = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30
+YIELD = {"until": 0.0}
+YIELD_LOCK = threading.Lock()
+YIELD_SECONDS = 45
+
+
+def yielding():
+    return time.time() < YIELD["until"]
+
+
+def stems_yield(seconds):
+    """The app: live stems are playing (seconds > 0: for that long, unless asked again), or not any more (0)."""
+    with YIELD_LOCK:
+        YIELD["until"] = time.time() + min(float(seconds), 120) if seconds > 0 else 0.0
+    apply_yield()
+
+
+def _job_pids(p):
+    """The separation's process and its own (ffmpeg, while it decodes)."""
+    kids = subprocess.run(["pgrep", "-P", str(p.pid)], capture_output=True, text=True).stdout.split()
+    return [p.pid, *(int(k) for k in kids)]
+
+
+def apply_yield():
+    """The running separation frozen or carried on (or, on a Mac with less memory, stopped), as the app last asked."""
+    on = yielding()
+    with YIELD_LOCK:
+        for j in list(JOBS.values()):
+            p = j.get("proc")
+            if j.get("state") != "running" or not p or p.poll() is not None or bool(j.get("frozen")) == on:
+                continue
+            if on and MAC_GB < FREEZE_MIN_GB:   # (stopped; run_job puts it back first in the queue)
+                if not j.get("yielded"):
+                    j.update(yielded=True, msg="Stopped for real-time stems: starts again after")
+                    p.terminate()
+                    print(f"stems: stopped {j.get('title')!r} for real-time stems ({MAC_GB:.0f} GB Mac): it starts again after",
+                          file=sys.stderr, flush=True)
+                continue
+            for pid in _job_pids(p):
+                try:
+                    os.kill(pid, signal.SIGSTOP if on else signal.SIGCONT)
+                except OSError:
+                    pass
+            if on:
+                j.update(frozen=True, msgBefore=j.get("msg"), msg="Paused while real-time stems play")
+            else:
+                j.update(frozen=False, msg=j.pop("msgBefore", None) or j.get("msg"))
+            print(f"stems: {'froze' if on else 'carried on with'} {j.get('title')!r} (real-time stems {'playing' if on else 'done'})",
+                  file=sys.stderr, flush=True)
+
+
+def yield_watch():
+    """Every 2 s: a yield that ran out carries the separation on; one that started since is frozen too."""
+    while True:
+        time.sleep(2)
+        try:
+            apply_yield()
+        except Exception as e:   # (never stop watching)
+            print(f"stems: yield watch: {e}", file=sys.stderr, flush=True)
+
+
 def run_job(uuid, job):
     job.update(state="running", pct=1, msg="Starting", startedAt=time.time())
     save_queue()
@@ -1559,6 +1629,8 @@ def run_job(uuid, job):
 
     def watch():
         while p.poll() is None:
+            if job.get("frozen"):   # (frozen for real-time stems: not a hang)
+                heard[0] = time.monotonic()
             if time.monotonic() - heard[0] > STEM_STALL:
                 stalled.set(); p.kill(); return
             time.sleep(5)
@@ -1585,6 +1657,14 @@ def run_job(uuid, job):
             tail = (tail + [line])[-15:]
     rc = p.wait()
     job.pop("proc", None)
+    if job.pop("yielded", None) and job["state"] == "running":   # (stopped for real-time stems: first in line again)
+        _cleanup_partial(job["dest"], uuid)
+        first = next_job()
+        job.update(state="queued", pct=0, msg="Waiting: stopped for real-time stems, starts again after", startedAt=None,
+                   queuedAt=min(job.get("queuedAt") or time.time(), ((first.get("queuedAt") or time.time()) - 1) if first else time.time()))
+        save_queue()
+        JOB_QUEUE.put(uuid)
+        return
     if job["state"] == "cancelled":
         _cleanup_partial(job["dest"], uuid)
     elif stalled.is_set():
@@ -1671,6 +1751,12 @@ def cancel_stems(uuid):
     save_queue()
     if running and job.get("proc"):
         job["proc"].terminate()
+        if job.get("frozen"):   # (a frozen process only acts on the signal once it runs again)
+            for pid in _job_pids(job["proc"]):
+                try:
+                    os.kill(pid, signal.SIGCONT)
+                except OSError:
+                    pass
 
 
 def upgrade_stems(body):
@@ -2121,7 +2207,7 @@ def stems_queue():
             left += j.get("est") or 0
         elif j["state"] == "running":
             left += (j.get("est") or 0) * (1 - (j.get("pct") or 0) / 100)
-    return {"items": items, "secondsLeft": round(left), "driveReady": config.drive_ready(), "paused": queue_paused(),
+    return {"items": items, "secondsLeft": round(left), "driveReady": config.drive_ready(), "paused": queue_paused(), "yielding": yielding(),
             "active": sum(j["state"] in ("queued", "running") for j in jobs)}
 
 
@@ -3641,6 +3727,12 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/stems/queue/pause", "/api/stems/queue/resume"):   # ?why=music: the app, while music plays
             set_queue_paused(path.endswith("pause"), (parse_qs(urlparse(self.path).query).get("why") or [""])[0])
             return self.send(200, json.dumps(stems_queue()))
+        if path == "/api/stems/queue/yield":   # ?seconds=45: real-time stems are playing (the app); 0: not any more
+            try:
+                stems_yield(float((parse_qs(urlparse(self.path).query).get("seconds") or [YIELD_SECONDS])[0]))
+            except ValueError:
+                return self.send(400, json.dumps({"error": "seconds must be a number"}))
+            return self.send(200, json.dumps(stems_queue()))
         if re.fullmatch(r"/api/stems/[0-9a-f]{32}/front", path):   # separate this waiting track next
             move_to_front(path.split("/")[3])
             return self.send(200, json.dumps(stems_queue()))
@@ -3876,6 +3968,7 @@ def main():
         spotify_sync.attach(spotify_add, spotify_playlist)   # (Spotify syncs: how they reach the library; any a restart cut short go on)
         threading.Thread(target=lambda: (time.sleep(20), estimate_auto()), daemon=True).start()   # (grids for songs without one: once the server's settled)
         threading.Thread(target=stems_worker, daemon=True).start()
+        threading.Thread(target=yield_watch, daemon=True).start()
         threading.Thread(target=estimate_worker, daemon=True).start()
         threading.Thread(target=_watch_loop, daemon=True).start()   # (watched music folders: Settings ▸ Library)
         if args.reload:
