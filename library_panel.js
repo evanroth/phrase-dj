@@ -385,6 +385,9 @@ function songMenu(u, x, y) {
     if (LM) LM.sel.clear();
     toast(`${uuids.length > 1 ? "They show" : "It shows"} as a divider in every playlist (sorted by #). Right-click one to show it as a song again`); })], "-");
   extra.push([`Export DJSON${uuids.length > 1 ? ` for ${uuids.length} Songs` : ""}`, () => djsonBulk({ uuids, name: uuids.length > 1 ? `${uuids.length} songs` : "the song" })]);
+  // saved stems (Best) for the songs without them; the ones that have them are left as they are
+  const noStems = uuids.filter(v => ((LIB.items || []).find(i => i.uuid === v) || {}).stem !== "done");
+  if (noStems.length) extra.push([`Separate and Save Stems${noStems.length > 1 ? ` for ${noStems.length} Songs` : ""}`, () => separateStems(noStems)]);
   const it = (LIB.items || []).find(i => i.uuid === u);
   if (it && uuids.length === 1) {
     extra.push("-", ["Edit Title and Artist…", () => editInfo(u)]);
@@ -684,7 +687,7 @@ function renderLib() {
         <td class="datac">${dataIcons(it)}</td>
         ${h.lastCell(it)}</tr>`;
     })())).join("") + (divAt.get(shown.length) || []).map(divRow).join("") : `<tr><td colspan="9" class="empty">${f ? "No match" : HIDE.ids.size && items.length ? "Every song here is in the playlists you're hiding" : "This playlist is empty"}</td></tr>`}</tbody></table>`;
-  wireHideBar();
+  wireHideBar(); wireStems();
   if (!lt.dataset.artWired) {   // no album art: a blank square in its place, so the titles stay lined up
     lt.dataset.artWired = "1";
     lt.addEventListener("error", e => {
@@ -731,10 +734,30 @@ const mss = s => { s = Math.round(s || 0); return s ? `${Math.floor(s / 60)}:${S
 const STEMS_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1.5" width="10" height="1.6" rx=".8"/><rect x="1" y="4.1" width="10" height="1.6" rx=".8"/><rect x="1" y="6.7" width="10" height="1.6" rx=".8"/><rect x="1" y="9.3" width="10" height="1.6" rx=".8"/></svg>';
 function dataIcons(it) {
   const s = it.stem, st = s === "done" ? ["on", "Stems saved (a STEM file)"] : s === "running" ? ["run", `Stems being made${it.pct != null ? ` (${Math.round(it.pct)}%)` : ""}`]
-    : s === "queued" ? ["run", "Stems queued"] : s === "error" ? ["bad", "Stems failed: see the activity menu"] : ["off", "No saved stems: real-time stems while it plays"];
+    : s === "queued" ? ["run", "Stems queued"] : s === "error" ? ["bad", "Stems failed: click to try again"] : ["off", "No saved stems (real-time while it plays): click to separate and save them (Best)"];
   const dj = it.djay ? ["on", "djay Pro has analysed it: its BPM, beat grid and key"]
     : ["off", !it.bpm ? "Not analysed yet" : it.estimated ? "Not analysed by djay Pro: Phrase DJ's own estimate" : "Not analysed by djay Pro: its grid came from another DJ app or the file"];
-  return `<span class="di"><span class="di-s ${st[0]}" title="${st[1]}" aria-label="${st[1]}">${STEMS_ICON}</span><span class="di-d ${dj[0]}" title="${dj[1]}" aria-label="${dj[1]}">dj</span></span>`;
+  // (no saved stems, or they failed: the icon is a button that queues them)
+  const stem = st[0] === "off" || st[0] === "bad" ? `<button type="button" class="di-s ${st[0]}" data-stem="${esc(it.uuid)}" title="${st[1]}" aria-label="${st[1]}">${STEMS_ICON}</button>`
+    : `<span class="di-s ${st[0]}" title="${st[1]}" aria-label="${st[1]}">${STEMS_ICON}</span>`;
+  return `<span class="di">${stem}<span class="di-d ${dj[0]}" title="${dj[1]}" aria-label="${dj[1]}">dj</span></span>`;
+}
+// saved stems (Best) for these songs, queued (the activity menu follows them); the rows show them queued at once
+function separateStems(uuids) {
+  return api("/api/stems/batch", { items: uuids.map(uuid => ({ uuid })) }).then(r => {
+    const res = r.results || [], q = res.filter(x => x.result === "queued").length, had = res.filter(x => x.result === "has-stems").length, bad = res.filter(x => x.result === "error");
+    for (const x of res) if (x.result === "queued") for (const it of [...(LIB.items || []), ...(SP.tracks || [])]) if (it.uuid === x.uuid) it.stem = "queued";
+    toast([q && `${q} song${q === 1 ? "" : "s"} queued for stems`, had && `${had} already ha${had === 1 ? "s" : "ve"} them`, bad.length && `${bad.length} couldn't be: ${bad[0].error}`].filter(Boolean).join(" · ") || "Nothing to separate");
+    if (spOn()) spRender(); else renderLib();
+  }).catch(e => toast(`Couldn't queue the stems: ${e.message}`));
+}
+// (once, on the list: its rows are drawn again and again; a click on the button never selects or loads its row)
+function wireStems() {
+  const lt = $("lt"); if (!lt || lt.dataset.stemWired) return;
+  lt.dataset.stemWired = "1";
+  const btn = e => e.target.closest && e.target.closest("[data-stem]");
+  lt.addEventListener("click", e => { const b = btn(e); if (!b) return; e.stopPropagation(); b.disabled = true; separateStems([b.dataset.stem]); }, true);
+  for (const t of ["dblclick", "pointerdown"]) lt.addEventListener(t, e => { if (btn(e)) e.stopPropagation(); }, true);
 }
 const bpmCell = it => it.bpm ? `${it.estimated ? "~" : ""}${(+it.bpm).toFixed(1)}` : "–";
 const HEART = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 4.6a3 3 0 0 1 6 1.6C14 10 8 13.5 8 13.5z" stroke-linejoin="round"/></svg>';
@@ -965,7 +988,7 @@ function spRender() {
       : `<tr><td colspan="9" class="empty">${f ? "No match" : "This playlist is empty"}</td></tr>`}</tbody></table>`;
   }
   lt.innerHTML = (slot ? "" : bar) + body;
-  spWireBar();
+  spWireBar(); wireStems();
   // the songs here: as in the library (the page's double-click, Load buttons, click to open; dragged onto a deck)
   lt.querySelectorAll("tr.row").forEach(tr => {
     tr.ondragstart = e => { e.dataTransfer.setData(SONGS, tr.dataset.u); e.dataTransfer.effectAllowed = "copy"; SONG_DRAG = { us: [tr.dataset.u] }; };
