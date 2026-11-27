@@ -4,6 +4,7 @@ on stdin ({"uuid", "path"}), answers one JSON line on stdout, one song at a time
 Runs in the stems Python (torch, librosa, beat_this): arch -arm64 stems/.venv/bin/python estimate_worker.py"""
 import json
 import os
+import subprocess
 import sys
 import warnings
 
@@ -82,6 +83,8 @@ def main():
         q = json.loads(line)
         try:
             a = {"uuid": q["uuid"], "grid": estimate(q["path"])}
+        except subprocess.CalledProcessError:   # (ffmpeg couldn't decode it: its command line is no use to anyone)
+            a = {"uuid": q["uuid"], "error": "the file can't be read: it's damaged, or isn't audio"}
         except Exception as e:  # noqa: BLE001 - one song's failure doesn't stop the rest
             a = {"uuid": q["uuid"], "error": str(e).strip().splitlines()[-1][:300] if str(e).strip() else type(e).__name__}
         out.write(json.dumps(a) + "\n")
