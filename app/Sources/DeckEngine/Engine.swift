@@ -1,6 +1,5 @@
 import AVFoundation
 import AudioToolbox
-import Synchronization
 
 public let stemNames = ["drums", "bass", "other", "vocals"]  // track order after the mix in a .stem.mp4
 
