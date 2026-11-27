@@ -10,6 +10,8 @@
 //              colours dealt from them (a song's own picks give way); the dice deals them all again;
 //     "fills+" Fiber Optics+: the same, each block's controls on a second colour of their own;
 //     "grad"   Gradient: Fiber Optics+ with every block a gradient of two, and every section of the waveforms too.
+//   A new copy starts in Gradient. A theme chosen starts on its default look: yours (the heart), or for Gradient its
+//   own (GRAD_LOOK, Evan's look of 2026-11-22); the dice deals new colours.
 //   In every theme, ⌥-click a block to pick its colours from what the theme allows.
 //   User themes (localStorage "djay.userThemes", the default's id in "djay.userTheme"): a look saved with the heart
 //   button (after Invert, put into each page here): the theme with its inversion, the highlight colour, and in Color
@@ -132,7 +134,7 @@ extension AppDelegate {
       // now HTML Colors (Dark: inverted; System: as the Mac is)
       const parse = th => { let [b, v] = String(th || "").split(":"), dark = v === "dark";
         if (b === "shows") b = "fills";
-        if (!b) { b = "html"; dark = matchMedia("(prefers-color-scheme: dark)").matches; }
+        if (!b) b = "grad";   // (a new copy: Gradient, in its default look, GRAD_LOOK)
         else if (b === "light") b = "html"; else if (b === "dark") { b = "html"; dark = true; }
         if (!PALETTES[b]) b = "html";
         return { base: b, dark }; };
@@ -142,8 +144,10 @@ extension AppDelegate {
       let lastBase = null;
       const apply = fromLook => {
         const th = read(), { base, dark } = parse(th), pal = PALETTES[base];
-        // another theme: its own colours (what was picked in the last one doesn't carry over), unless a look brings them
-        if (lastBase !== null && base !== lastBase) { deal = []; deal2 = []; dealG = []; picked = false; }
+        // another theme: its own colours (what was picked in the last one doesn't carry over), its default look's if it
+        // has one (yours, or Gradient's own: GRAD_LOOK), else dealt
+        const switched = lastBase !== null && base !== lastBase;
+        if (switched) { deal = []; deal2 = []; dealG = []; picked = false; fromLook = fromLook || true; }
         lastBase = base;
         // (at start: the colours on screen when the app last closed, if they were this theme's; else the default look's)
         const V = fromLook === "start" ? getLive(base) : null;
@@ -442,7 +446,10 @@ extension AppDelegate {
       const defaultId = () => { try { return localStorage.getItem(DEFAULT) || ""; } catch (_) { return ""; } };
       const hl = () => { try { return localStorage.getItem("djay.highlight") || ""; } catch (_) { return ""; } };
       // the default, if it's the theme in use (its dealt colours apply then)
-      function current() { const L = getLooks().find(x => x.id === defaultId()); return L && canon(L.theme) === read() ? L : null; }
+      // Gradient's default look (inverted or not), when your own default isn't a Gradient one: the colours it starts with
+      // (the dice deals new ones)
+      const GRAD_LOOK = {"theme":"grad","highlight":"theme","sections":["#2531F5","#75FBFE","#EF8732","#ED72B1","#75FB4C","#75FBFE","#75FBFE"],"sections2":null,"blocks":["#75FBFE","#ED72B1","#EF8732","#ffd877","#001e57","#737F8F","#E93423","#75FBFE","#75FB4C","#2531F5","#ED72B1","#EF8732","#8218F6","#737F8F","#000000","#2531F5","#E93423","#000000","#EF8732","#FFFF55","#000000","#8218F6","#75FB4C","#737F8F"],"blocks2":["#E93423","#75FBFE","#ED72B1","#fffb00","#000000","#2531F5","#75FB4C","#FFFF55","#ED72B1","#737F8F","#E93423","#75FB4C","#2531F5","#2531F5","#737F8F","#737F8F","#ED72B1","#737F8F","#FFFF55","#ED72B1","#2531F5","#737F8F","#EF8732","#000000"],"blocksG":[["#75FBFE","#E93423",90],["#ED72B1","#75FBFE",135],["#EF8732","#ED72B1",0],["#ffd877","#450e59",15],["#001e57","#7a7a7a",90],["#737F8F","#000000",45],["#E93423","#FFFF55",0],["#75FBFE","#75FB4C",180],["#75FB4C","#FFFF55",225],["#2531F5","#737F8F",225],["#ED72B1","#75FB4C",90],["#EF8732","#FFFF55",90],["#8218F6","#2531F5",0],["#737F8F","#2531F5",180],["#000000","#2531F5",45],["#2531F5","#737F8F",0],["#E93423","#EF8732",135],["#000000","#2531F5",225],["#EF8732","#FFFF55",135],["#FFFF55","#ED72B1",90],["#000000","#737F8F",180],["#8218F6","#737F8F",0],["#75FB4C","#E93423",270],["#737F8F","#8218F6",315]],"name":"Gradient","id":"gradient-default"};
+      function current() { const L = getLooks().find(x => x.id === defaultId()); return L && canon(L.theme) === read() ? L : parse(read()).base === "grad" ? GRAD_LOOK : null; }
       const NAMES = { html: "HTML Colors", all: "All Colors", evan: "Evan Roth", fills: "Fiber Optics", "fills+": "Fiber Optics+", grad: "Gradient" };
       // what's on screen now, as a look
       function now() {
