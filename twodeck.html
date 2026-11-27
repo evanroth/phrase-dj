@@ -1740,6 +1740,7 @@ function keepCues(k, edit) {
   const m = cuesOf(k); edit(m);
   const list = [...m.values()].map(({ session, ...c }) => c).sort((a, b) => a.hotcue - b.hotcue);
   for (const j of DECKS) if (D[j].uuid === u && D[j].info) { D[j].info.cues = list.map(c => ({ ...c })); D[j].hot = new Map(); renderPads(j); }
+  if (q.get("selftest") === "flow") return;   // (the flow test sets and clears cues: never kept)
   api(`/api/cues/${u}`, { cues: list }).catch(e => toast(`Deck ${k + 1}: the hot cues weren't saved (${e.message})`));
 }
 const clearCue = (k, n) => { if (cuesOf(k).has(n)) keepCues(k, m => m.delete(n)); };
@@ -2761,7 +2762,11 @@ function readouts(k) {
   const t = tNow(k), r = dk.playing ? dk.shownRate : drawRate(k);
   const set = (sel, v, html) => { const e = el.querySelector(sel); if (e.dataset.v !== v) { e.dataset.v = v; if (html) e.innerHTML = v; else e.textContent = v; } };
   const mul = dk.sync && leadOf(k) >= 0 ? mulOf(k) : 1;
-  set(".bpm", I ? `<span class="bn">${steadyBpm(dk, I.bpm * r, dk.uuid).toFixed(1)}</span><small class="bpc">${pitchText(pitchShown(k))}</small>` : `<span class="bn">–</span><small class="bpc"></small>`, true);   // (no song: the same width)
+  // (synced: the master's tempo (× half / double), as heard. Its own BPM × its speed isn't, on a grid that drifts:
+  // the engine speeds it beat by beat to land on the master's beats, so a live song synced to 117 read 113.5)
+  const lead = dk.sync ? leadOf(k) : -1, LI = lead >= 0 && D[lead].info;
+  const heard = !I ? 0 : LI ? LI.bpm * (D[lead].playing ? D[lead].shownRate : drawRate(lead)) * mul : I.bpm * r;
+  set(".bpm", I ? `<span class="bn">${steadyBpm(dk, heard, dk.uuid).toFixed(1)}</span><small class="bpc">${pitchText(pitchShown(k))}</small>` : `<span class="bn">–</span><small class="bpc"></small>`, true);   // (no song: the same width)
   set(".rd:first-child .l", I ? `BPM${mul !== 1 ? `<span class="mul" title="Synced at ${mul === 2 ? "double" : "half"} time: ${mul === 2 ? "two of its beats to one" : "one of its beats to two"} of deck ${LEAD + 1}'s">${mul === 2 ? "×2" : "½"}</span>` : ""}` : "BPM", true);   // (synced at double / half time: the badge beside the label, where it fits)
   const kc = el.querySelector(".kcrown"), kmaster = !!(I && DECKS.some(j => j !== k && D[j].ksync && D[j].kref === k));
   if (kc.hasAttribute("hidden") === kmaster) kc.toggleAttribute("hidden", !kmaster);
@@ -3293,7 +3298,8 @@ if (q.get("selftest") === "vinyl") setTimeout(() => {
   LAST_DECK = k; post({ cmd: "dd.play", deck: k, start: 1.0 }); D[k].playing = true;
   setTimeout(() => { log(`vinyl start (1 s): ${speeds(0, 2000)}`); LAST_DECK = k; post({ cmd: "dd.pause", deck: k, stop: 1.0 }); D[k].playing = false; }, 2000);
   setTimeout(() => { log(`vinyl stop (1 s): ${speeds(2000, 3600)}`); window.__adjEvent = o;
-    const sp = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    // (the key's place, as a keyboard sends it: the layouts go by code, not by the character)
+    const sp = () => { for (const t of ["keydown", "keyup"]) document.dispatchEvent(new KeyboardEvent(t, { key: " ", code: "Space", bubbles: true })); };
     sp(); setTimeout(() => { log(`Space: deck 2 playing ${D[k].playing}, deck 1 playing ${D[0].playing}`); sp(); setTimeout(() => log(`Space again: deck 2 playing ${D[k].playing}`), 600); }, 600); }, 3600);
 }, 5000);
 // ?selftest=echo&a=…&t=40&play=1[&stems=4]: deck 1's drums and instrumental off (vocals alone), then vocals off with their
@@ -3321,18 +3327,21 @@ if (q.get("selftest") === "filter") setTimeout(() => {
     if (i === steps.length - 1) { window.__adjEvent = o; post({ cmd: "log", msg: `selftest filter: deck level by knob position · ${res.join(" · ")}` }); }
   }, i * 900));
 }, 6000);
-// ?selftest=fx&a=…&play=1: deck 1's effect 1 set to each effect in turn (fully wet), its level logged; then echo and
-// reverb with the stems cut (their tails should ring on); nothing is saved (the engine is set straight)
+// ?selftest=fx&a=…&play=1: deck 1's effect 1 set to each effect in turn (fully wet), its level and the main output's
+// logged (echo is after the fader, so only the main hears its tail); then echo and reverb with the stems cut (their
+// tails should ring on); nothing is saved (the engine is set straight)
 if (q.get("selftest") === "fx") setTimeout(() => {
   const k = 0, res = [], o = window.__adjEvent; let cur = [];
-  window.__adjEvent = (name, d) => { if (name === "tick") cur.push((d.dvu || [])[k]); return o(name, d); };
+  window.__adjEvent = (name, d) => { if (name === "tick") cur.push([(d.dvu || [])[k], (d.vu || [])[2]]); return o(name, d); };
   const lvl = () => { const v = cur.slice(-Math.ceil(cur.length / 3));   // (the last half second: a cut's tail)
-     return v.some(x => !Number.isFinite(x)) ? "NaN!" : Math.max(0, ...v).toFixed(3); };
+     const top = j => v.some(x => !Number.isFinite(x[j])) ? "NaN!" : Math.max(0, ...v.map(x => x[j])).toFixed(3);
+     return `${top(0)} (main ${top(1)})`; };
   const fx = (type, p1 = 0.5, p2 = 0.5, mix = 1) => post({ cmd: "dd.fx", deck: k, slot: 0, type, p1, p2, mix });
   const stems = v => GROUPS.forEach(g => post({ cmd: "dd.stem", deck: k, group: g, v }));
   const steps = [...FX.keys()].map(t => [FX[t].name, () => fx(t)])
     .concat([["extremes p=0", () => FX.forEach((_, t) => t && fx(t, 0, 0))], ["extremes p=1", () => fx(9, 1, 1)],
-             ["echo, stems cut", () => { fx(1, 0.6, 0.8); setTimeout(() => stems(0), 600); }], ["reverb, stems cut", () => { stems(1); fx(2, 0.8, 0.3); setTimeout(() => stems(0), 600); }],
+             // (echo at half: full wet the moment it's chosen has nothing to repeat: it only echoes what it heard while on)
+             ["echo, stems cut", () => { fx(1, 0.6, 0.8, 0.5); setTimeout(() => stems(0), 600); }], ["reverb, stems cut", () => { stems(1); fx(2, 0.8, 0.3); setTimeout(() => stems(0), 600); }],
              ["end", () => { stems(1); fx(0); }]]);
   steps.forEach(([n, f], i) => setTimeout(() => {
     if (i) res.push(`${steps[i - 1][0]}: ${lvl()}`);
@@ -3405,6 +3414,148 @@ if (q.get("selftest") === "videoover") setTimeout(() => {
   const t0 = tNow(0), sel = $("mode-pick"); sel.value = "video"; sel.dispatchEvent(new Event("change"));
   setTimeout(() => post({ cmd: "log", msg: `selftest videoover: VIDEO over the page ${!!document.querySelector("iframe[title=VIDEO]")}, deck 1 playing ${D[0].playing}, ${t0.toFixed(1)} s → ${tNow(0).toFixed(1)} s` }), 4000);
 }, 7000);
+// ?selftest=flow&a=…&b=…: a DJ session from the keyboard. Every key of Phrase DJ's layout (and djay Pro's loop, tempo
+// and key-sync keys) goes through the real key handler; then a mix: B synced to A on the beat, nudged, its bass
+// dropped, A looped, a fade from A to B. Each step logs PASS / FAIL with what the page saw, then the engine's state.
+// Nothing is kept: cues aren't saved, and the layout, faders and stems go back as they were.
+if (q.get("selftest") === "flow") setTimeout(async () => {
+  const log = m => post({ cmd: "log", msg: `selftest flow: ${m}` }), wait = ms => new Promise(r => setTimeout(r, ms));
+  let pass = 0, fail = 0;
+  const check = (name, ok, seen = "") => { ok ? pass++ : fail++; log(`${ok ? "PASS" : "FAIL"} ${name}${seen !== "" ? ` (${seen})` : ""}`); };
+  const CODES = { Space: "Space", Return: "Enter", Left: "ArrowLeft", Right: "ArrowRight", ";": "Semicolon", ",": "Comma", ".": "Period" };
+  // a key pressed as the keyboard would: down, held, up (on the page, so the window's handlers see it)
+  const press = async (combo, hold = 80) => {
+    const parts = combo.split("+"), key = parts.pop(), code = /^[A-Z]$/.test(key) ? `Key${key}` : /^[0-9]$/.test(key) ? `Digit${key}` : CODES[key];
+    const o = { code, key, bubbles: true, cancelable: true, shiftKey: parts.includes("Shift"), altKey: parts.includes("Alt"), ctrlKey: parts.includes("Ctrl"), metaKey: parts.includes("Cmd") };
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", o)); await wait(hold);
+    document.body.dispatchEvent(new KeyboardEvent("keyup", o)); await wait(150);
+  };
+  const until = async (f, ms = 3000) => { const t0 = performance.now(); while (!f() && performance.now() - t0 < ms) await wait(50); return f(); };
+  const A = 0, B = 1, keys0 = KEYS, f2 = x => x.toFixed(2);
+  if (!(await until(() => DECKS.every(k => D[k].info && !D[k].loading), 60000))) { log(`FAIL: the songs didn't load (a ${!!D[A].info}, b ${!!D[B].info})`); return; }
+  log(`decks: 1 "${D[A].info.title}" ${f2(bpmOf(A))} BPM · 2 "${D[B].info.title}" ${f2(bpmOf(B))} BPM`);
+  KEYS = PhraseKeys.compile(PhraseKeys.PRESETS.phrasedj);
+  for (const k of [A, B]) seekTo(k, D[k].info.duration * 0.3);
+  await wait(600);
+
+  // ---- Phrase DJ's layout: transport
+  for (const [k, kk] of [[A, "X"], [B, ","]]) {
+    await press(kk); const t0 = tNow(k); await wait(1200);
+    check(`deck ${k + 1} play (${kk})`, D[k].playing && tNow(k) > t0 + 0.5, `playing ${D[k].playing}, moved ${f2(tNow(k) - t0)} s`);
+    await press(kk); await wait(300);
+    check(`deck ${k + 1} pause (${kk})`, !D[k].playing);
+  }
+  await press("Space"); await wait(500);
+  check("Space plays the deck used last (2)", D[B].playing && !D[A].playing);
+  await press("Space"); await wait(300);
+  check("Space again pauses it", !D[B].playing);
+  { const t0 = tNow(A); await press("Z", 900);
+    check("CUE held plays, let go: stopped, back at the cue (Z)", !D[A].playing && Math.abs(tNow(A) - D[A].cue) < 0.06, `cue ${f2(D[A].cue)} s, at ${f2(tNow(A))} s, from ${f2(t0)} s`); }
+  // jumps: a bar, 8 bars (paused: the deck moves at once)
+  const bar = k => 60 / bpmOf(k) * ((D[k].info && D[k].info.beatsPerBar) || 4);
+  for (const [k, back, fwd] of [[A, "D", "F"], [B, "L", ";"]]) {
+    for (const [kk, bars] of [[fwd, 1], [back, -1], [`Shift+${fwd}`, 8], [`Shift+${back}`, -8]]) {
+      const t0 = tNow(k); await press(kk); await wait(400);
+      const d = (tNow(k) - t0) / bar(k);
+      check(`deck ${k + 1} jump ${bars > 0 ? "+" : ""}${bars} bar${Math.abs(bars) > 1 ? "s" : ""} (${kk})`, Math.abs(d - bars) < 0.15, `${f2(d)} bars`);
+    }
+  }
+  // stems: each on / off, then each alone and back
+  for (const [k, row] of [[A, "QWER"], [B, "UIOP"]]) {
+    for (let i = 0; i < 4; i++) {
+      const g = PAD_STEMS[i], was = !!D[k].stemOn[g];
+      await press(row[i]); const off = !!D[k].stemOn[g];
+      await press(row[i]);
+      check(`deck ${k + 1} ${g} on / off (${row[i]})`, off === !was && !!D[k].stemOn[g] === was);
+    }
+    await press(`Shift+${row[0]}`);
+    check(`deck ${k + 1} vocals alone (Shift+${row[0]})`, SOLO_STEMS.every(g => !!D[k].stemOn[g] === (g === "V")), JSON.stringify(D[k].stemOn));
+    await press(`Shift+${row[0]}`);
+    check(`deck ${k + 1} again: every stem back`, SOLO_STEMS.every(g => D[k].stemOn[g]));
+  }
+  // hot cues: an empty one set where the deck stands, then cleared (never saved)
+  for (const [k, digits] of [[A, "1234"], [B, "7890"]]) {
+    const n = [1, 2, 3, 4].find(i => !cuesOf(k).has(i));
+    if (!n) { log(`deck ${k + 1}: every hot cue 1-4 is taken, skipped`); continue; }
+    const kk = digits[n - 1], t0 = tNow(k);
+    await press(kk);
+    const c = cuesOf(k).get(n);
+    check(`deck ${k + 1} hot cue ${n} set (${kk})`, !!c && Math.abs(c.time - snap(k, t0)) < 0.06, c ? `${f2(c.time)} s` : "none");
+    await press(`Shift+${kk}`);
+    check(`deck ${k + 1} hot cue ${n} cleared (Shift+${kk})`, !cuesOf(k).has(n));
+  }
+  // sync, view, library
+  for (const [k, kk] of [[A, "C"], [B, "."]]) {
+    await press(kk); const on = D[k].sync; await press(kk);
+    check(`deck ${k + 1} sync on / off (${kk})`, on && !D[k].sync);
+  }
+  { const v0 = UI.view; await press("V"); const v1 = UI.view; await press("V");
+    check("V switches the waveform view and back", v1 !== v0 && UI.view === v0, `${v0} → ${v1}`); }
+  { await press("Return"); const open = document.body.classList.contains("libopen"); await press("Return");
+    check("Return opens and closes the library", open && !document.body.classList.contains("libopen")); }
+
+  // ---- djay Pro's layout: loops, tempo, key sync (deck 1 playing)
+  KEYS = PhraseKeys.compile(PhraseKeys.PRESETS.djay);
+  await press("1"); await wait(1500);
+  check("djay layout: deck 1 play (1)", D[A].playing);
+  await press("A"); await wait(200);
+  const lp = D[A].loop && { ...D[A].loop };
+  check("loop on, 4 beats (A)", !!lp && Math.abs(lp.b - lp.a - 4) < 0.01, lp ? `beats ${f2(lp.a)}–${f2(lp.b)}` : "none");
+  await wait(Math.max(2500, 60 / (bpmOf(A) * D[A].rate) * 6 * 1000));   // (round it once at least)
+  { const b = beatNow(A); check("the loop holds the playhead", !!lp && !!D[A].loop && b >= lp.a - 0.1 && b <= lp.b + 0.1, `beat ${f2(b)}`); }
+  await press("Alt+S"); check("loop ÷ 2 (⌥S)", !!D[A].loop && Math.abs(D[A].loop.b - D[A].loop.a - 2) < 0.01, `${D[A].loopN} beats`);
+  await press("Alt+D"); await press("Alt+D"); check("loop × 2 twice (⌥D)", !!D[A].loop && Math.abs(D[A].loop.b - D[A].loop.a - 8) < 0.01, `${D[A].loopN} beats`);
+  await press("A"); check("loop off (A)", !D[A].loop);
+  await press("S"); await wait(60 / (bpmOf(A) * D[A].rate) * 2 * 1000); await press("D");
+  check("loop in, 2 beats later loop out (S, D)", !!D[A].loop && Math.abs(D[A].loopN - 2) <= 0.5, D[A].loop ? `${D[A].loopN} beats` : "none");
+  await press("A"); check("loop off again", !D[A].loop);
+  { const p0 = D[A].pitch; await press("Ctrl+Alt+4"); const up = D[A].pitch; await press("Ctrl+Alt+3");
+    check("tempo +0.1 BPM and back (⌃⌥4, ⌃⌥3)", Math.abs((up - p0) / 100 * bpmOf(A) - 0.1) < 0.01 && Math.abs(D[A].pitch - p0) < 1e-6, `${f2(bpmOf(A) * (1 + up / 100))} BPM`); }
+  { await press("Shift+2"); const on = D[A].ksync; await press("Shift+2");
+    check("key sync on / off (⇧2)", on && !D[A].ksync); }
+  { const n = [1, 2, 3, 4].find(i => !cuesOf(A).has(i));
+    if (n) { await press(`Alt+${"WERT"[n - 1]}`); check(`set hot cue ${n} here (⌥${"WERT"[n - 1]})`, cuesOf(A).has(n)); clearCue(A, n); } }
+  await press("1"); await wait(300);
+  KEYS = PhraseKeys.compile(PhraseKeys.PRESETS.phrasedj);
+
+  // ---- a mix: B synced to A on the beat, nudged, its bass out and back, a fade from A to B
+  // (the tempo heard here: the grid's own beat length where the deck is, as the engine locks it, times its speed)
+  const bpmNow = k => { const b = beatNow(k), I = D[k].info; return 60 / (timeAtBeat(I, Math.floor(b) + 1) - timeAtBeat(I, Math.floor(b))) * D[k].rate; };
+  const phase = () => { const d = ((beatNow(A) - beatNow(B) * mulOf(B)) % 1 + 1) % 1; return Math.min(d, 1 - d); };
+  D[B].fader = 0; applyVol(B); mixUI(B);
+  await press("X"); await press("."); await press(","); await wait(3000);
+  check("B synced: the same tempo as A", Math.abs(bpmNow(B) * mulOf(B) - bpmNow(A)) < 0.05, `${f2(bpmNow(A))} / ${f2(bpmNow(B))} BPM, ×${mulOf(B)}`);
+  check("B synced: on A's beat", phase() < 0.04, `${f2(phase())} beat apart`);
+  await press(".");   // (sync off: the nudge is heard)
+  { const r0 = D[B].rate, before = phase();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyK", key: "k", bubbles: true })); await wait(1500);   // (3% for 1.5 s: ~0.08 beat)
+    const held = D[B].rate; document.body.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyK", key: "k", bubbles: true })); await wait(500);
+    check("nudge faster while held (K)", held > r0 * 1.02 && Math.abs(D[B].rate - r0) < 0.002, `rate ${f2(r0)} → ${f2(held)} → ${f2(D[B].rate)}`);
+    check("the nudge moved B off A's beat", phase() > before + 0.04, `${f2(before)} → ${f2(phase())} beat`); }
+  await press("."); await wait(2500);
+  check("sync on again: back on A's beat", phase() < 0.04, `${f2(phase())} beat apart`);
+  { const g = PAD_STEMS[2]; await press("O"); await wait(300); post({ cmd: "dd.state", why: "selftest flow: B's bass out" });
+    check(`B's ${g} out (O)`, !D[B].stemOn[g]); await press("O"); check(`B's ${g} back`, !!D[B].stemOn[g]); }
+  for (let i = 0; i <= 20; i++) {   // ~4 s: A's fader down, B's up, the crossfader across
+    const x = i / 20;
+    midiAction({ deck: A, a: "fader", v: 1 - x }); midiAction({ deck: B, a: "fader", v: x }); midiAction({ deck: A, a: "xf", v: 0.5 + x / 2 });
+    await wait(200);
+  }
+  check("faded from A to B", D[A].fader === 0 && D[B].fader === 1 && xfGain(B) > 0.99, `faders ${f2(D[A].fader)} / ${f2(D[B].fader)}, crossfader ${f2(MX.xf)}`);
+  post({ cmd: "dd.state", why: "selftest flow: after the fade (deck 1 vol 0, deck 2 playing)" });
+  await press("X"); await wait(300);
+  check("A stopped after the fade, B plays on", !D[A].playing && D[B].playing);
+  // the library's song onto a deck (⇧H: deck 2): deck 1's song, so both decks then have it
+  LIB.sel = D[A].uuid; await press("Shift+H");
+  await until(() => D[B].uuid === D[A].uuid && D[B].info && !D[B].loading, 20000);
+  check("load the clicked song onto deck 2 (⇧H)", D[B].uuid === D[A].uuid);
+
+  // put back as it was
+  for (const k of DECKS) { if (D[k].playing) pause(k); if (D[k].sync) setSync(k, false); stemsTo(k, null); D[k].fader = 1; applyVol(k); mixUI(k); }
+  midiAction({ deck: A, a: "xf", v: 0.5 }); KEYS = keys0;
+  log(`done: ${pass} passed, ${fail} failed`);
+}, 3000);
 // ?selftest=marks&a=…&play=1: the library's marks: ⊘ on a row, ⌘-click two rows then Exclude / Include, the ✓ after
 // 15 s of play, Hide played (everything put back as it was)
 if (q.get("selftest") === "marks") setTimeout(async () => {
