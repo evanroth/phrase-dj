@@ -55,19 +55,19 @@ body.libopen .lib { min-height: 0; }
 .side .sh { display: flex; align-items: center; justify-content: space-between; padding: 8px 6px 4px 8px; font: 600 10px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .side .sh .sbtns { display: flex; gap: 2px; }
 .side .sh button { width: 22px; height: 22px; padding: 0; display: grid; place-items: center; font: 500 16px/1 var(--body); color: var(--ink-2); }
-.srow { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 calc(6px + var(--lv, 0) * 14px); border-radius: 5px; cursor: pointer; color: var(--ink); white-space: nowrap; position: relative; }
-.srow:hover { background: var(--select); }
-.srow[aria-selected="true"] { background: var(--ink); color: var(--panel); }
-.srow[aria-selected="true"] .cnt { color: inherit; opacity: 0.7; }
+.srow, .sprow { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 calc(6px + var(--lv, 0) * 14px); border-radius: 5px; cursor: pointer; color: var(--ink); white-space: nowrap; position: relative; }
+.srow:hover, .sprow:hover { background: var(--select); }
+.srow[aria-selected="true"], .sprow[aria-selected="true"] { background: var(--ink); color: var(--panel); }
+.srow[aria-selected="true"] .cnt, .sprow[aria-selected="true"] .cnt { color: inherit; opacity: 0.7; }
 /* the controller's knob in the playlists (BACK from the songs): where it is */
 .srow.kcur { box-shadow: inset 0 0 0 2px var(--seq); }
-.srow:focus-visible { outline: 2px solid var(--seq); outline-offset: -2px; }
+.srow:focus-visible, .sprow:focus-visible { outline: 2px solid var(--seq); outline-offset: -2px; }
 .srow .chev { flex: none; width: 12px; height: 12px; display: grid; place-items: center; transition: transform 0.12s; }
 .srow .chev.none { visibility: hidden; }
 .srow[aria-expanded="true"] .chev { transform: rotate(90deg); }
-.srow svg { width: 14px; height: 14px; flex: none; display: block; }
-.srow .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.srow .cnt { flex: none; font: 11px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.srow svg, .sprow svg { width: 14px; height: 14px; flex: none; display: block; }
+.srow .nm, .sprow .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.srow .cnt, .sprow .cnt { flex: none; font: 11px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
 .srow input { flex: 1 1 auto; min-width: 0; font: 13px var(--body); padding: 1px 4px; border: 1px solid var(--seq); border-radius: 4px; background: var(--panel); color: var(--ink); }
 .side .gap { height: 6px; }
 /* dragging: a line where it lands, or the folder it goes into, or the playlist a song goes into */
@@ -76,6 +76,41 @@ body.libopen .lib { min-height: 0; }
 .srow.d-into { box-shadow: inset 0 0 0 2px var(--seq); }
 .srow.dragging { opacity: 0.4; }
 .srow.msel:not([aria-selected="true"]) { background: var(--select); }
+/* the sources (library_panel.js SOURCES): Library, Spotify… as tabs above the whole library, its header and sidebar */
+.stabs { flex: none; display: flex; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.stabs .stab { padding: 3px 14px; font: 600 11px var(--mono); letter-spacing: 0.04em; }
+.stabs .stab[aria-selected="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+/* Spotify's sidebar: set up / log in, or the account, a filter and the playlists (a ✓: synced into the Library) */
+.side .sp-note { margin: 6px 8px; color: var(--ink-2); font-size: 12.5px; line-height: 1.4; }
+.side .sp-err, .sp-bar .sp-err { color: var(--bad, #c0392b); }
+.side .sp-go { margin: 4px 8px; font: 500 12.5px var(--body); padding: 4px 10px; }
+.side .sp-acct { display: flex; align-items: center; gap: 6px; padding: 2px 4px 4px 8px; font-size: 12.5px; color: var(--ink-2); }
+.side .sp-acct .who { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink); }
+.side .sp-acct select { flex: 1 1 auto; min-width: 0; font: 12.5px var(--body); }
+.side .sp-acct button, .side .sp-tools button { flex: none; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; font: 500 14px/1 var(--body); color: var(--ink-2); }
+.side .sp-tools { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 6px; }
+.side .sp-f { flex: 1 1 auto; min-width: 0; font: 12.5px var(--body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; }
+.side .sp-mine { display: flex; align-items: center; gap: 5px; padding: 4px 8px 2px; font-size: 12px; color: var(--ink-2); cursor: pointer; }
+.side .sp-mine input { margin: 0; }
+.sprow .sp-syn { flex: none; font-size: 11px; color: var(--on, #1a9e5c); }
+.sprow[aria-selected="true"] .sp-syn { color: inherit; }
+/* Spotify's list: its tools (in the header's bar, or above the list) and the tracks; those not here, quieter */
+.sp-bar { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+.lt > .sp-bar { padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.lt > .sp-bar:empty { display: none; }
+.sp-bar button { flex: none; font: 500 12px var(--body); padding: 3px 9px; }
+.sp-bar .sp-job { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lt th .th { display: block; padding: 6px 8px; }
+.lt .sp-t th:nth-child(6) .th, .lt .sp-t th:nth-child(7) .th { text-align: right; }   /* (Time, BPM: their numbers line up right) */
+.side .sp-list { margin-top: 6px; }
+.lt td.sp-st, .lt td.datac { width: 1%; max-width: none; text-align: center; }   /* (as narrow as what's in them: the titles get the room) */
+.lt td.datac { white-space: nowrap; text-align: left; }
+.lt .sp-ok { color: var(--on, #1a9e5c); font-weight: 700; }
+.lt .sp-get { padding: 1px 8px; font: 600 11px var(--mono); }
+.lt .sp-get.sp-bad { color: var(--bad, #c0392b); }
+.lt tr.sp-off td { color: var(--ink-2); }
+.lt tr.sp-off:hover td { background: var(--select); }
+.lt tr.sp-have.cur td:first-child { font-weight: 400; } .lt tr.sp-have.cur td:nth-child(3) { font-weight: 700; }
 .smenu { position: fixed; z-index: 50; min-width: 180px; padding: 4px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
 .smenu button { all: unset; display: block; box-sizing: border-box; width: 100%; padding: 6px 10px; border-radius: 5px; font: 13px var(--body); cursor: pointer; }
 .smenu button:hover, .smenu button:focus-visible { background: var(--select); }
@@ -115,6 +150,17 @@ body.libopen .lib { min-height: 0; }
 .lt tr.row:hover td { background: var(--select); }
 .lt tr.cur td:first-child { font-weight: 700; }
 .tag { font: 500 10.5px var(--mono); color: var(--muted); }
+/* a song's data (dataIcons): its stems, and djay Pro's analysis; faint when it isn't there */
+.di { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.di > span { display: inline-flex; align-items: center; line-height: 1; }
+.di-s svg { width: 12px; height: 12px; fill: currentColor; }
+.di-d { font: 700 9.5px var(--mono); letter-spacing: 0.02em; padding: 1px 3px; border-radius: 3px; border: 1px solid currentColor; }
+.di .on { color: var(--on, #1a9e5c); }
+.di .run { color: var(--seq, #2a78d6); }
+.di .bad { color: var(--bad, #c0392b); }
+.di .off { color: var(--muted); opacity: 0.4; }
+.di button.di-s { padding: 2px; margin: -2px; border: 0; border-radius: 3px; background: none; cursor: pointer; }   /* (no saved stems: a click queues them) */
+.di button.di-s:hover, .di button.di-s:focus-visible { opacity: 1; color: var(--seq, #2a78d6); background: var(--select); }
 .empty { padding: 12px; color: var(--muted); }
 .native-only { padding: 40px; color: var(--ink-2); }
 .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 60; pointer-events: none; }

@@ -1,7 +1,9 @@
 # Phrase DJ
 
 A DJ app for the Mac. It reads your djay Pro library and analysis (beat grids, cues, keys), splits songs into stems,
-finds their phrases (intro, verse, chorus, bridge…) and mixes on those phrases.
+finds their phrases (intro, verse, chorus, bridge…) and mixes on those phrases. Songs djay hasn't analysed (or every
+song, if you choose in Settings ▸ Library) get Phrase DJ's own beat grid, made from the audio (`estimate_worker.py`;
+how it compares with djay's: `research/beat-grids-2026-11`).
 
 Phrase DJ works alongside djay Pro. djay Pro is a product of Algoriddim; Phrase DJ is not made or endorsed by
 Algoriddim. Phrase DJ only reads djay Pro's library. It writes hot cues back only if you turn that on in Settings ▸
@@ -17,7 +19,7 @@ Website: <https://phrasedj.evan-roth.com>
 - **PHRASE EDITOR** (`viz_template.html`): edit a song's sections, beat grid and cues.
 - **VIDEO** (`video.html`, `videowave.html`, `video3d.js`): visuals driven by the mix.
 - **BROADCAST** (`broadcast.html`, the antenna button in the top bar): your mix, live (see below).
-- **Settings** (`settings.html`): themes, controller mappings, stems, the library.
+- **Settings** (`settings.html`): themes, controller mappings, stems, the library and where beat grids come from.
 
 ## Broadcasting
 
@@ -43,13 +45,35 @@ To go live on [Stuy Radio](https://stuyradio.org):
 Another station works the same way: type its address, port, mount, user and password. A station that only takes MP3
 or Shoutcast needs BUTT instead; BROADCAST has the steps.
 
+## Keyboard
+
+TWO DECK and FOUR DECK work without a controller. Phrase DJ's own layout puts deck 1 under the left hand and deck 2
+under the right:
+
+| | Deck 1 | Deck 2 |
+|---|---|---|
+| Hot cues 1-4 (an empty one is set; shift clears) | `1` `2` `3` `4` | `7` `8` `9` `0` |
+| Stems on / off: vocals, melody, bass, drums (shift: alone) | `Q` `W` `E` `R` | `U` `I` `O` `P` |
+| Nudge slower / faster (held) | `A` `S` | `J` `K` |
+| Jump back / forward a bar (shift: 8 bars) | `D` `F` | `L` `;` |
+| CUE, PLAY, SYNC | `Z` `X` `C` | `M` `,` `.` |
+| Load the song you clicked in the library | ⌘← or shift `G` | ⌘→ or shift `H` |
+
+Space plays or stops the last deck you used. Enter opens the library.
+
+Settings ▸ Keyboard switches to djay Pro's layout, changes any key (click it, press the new one) and saves your own
+sets, which you can export and share. The layouts are plain `"key": "action"` lists in `keyboard_map.js`.
+
 ## How it's built
 
 - `app/`: the Swift app (macOS, Apple Silicon). It shows the pages and plays the audio.
 - `djay_server.py`: a local Python server (port 8777) that serves the pages and reads the library.
 - `phrasing/`: finds a song's sections (see `phrasing/README.md`).
-- `stems/`: stem separation.
+- `stems/`: stem separation. A song with no STEM file is separated while it plays (real-time stems:
+  `stems/LIVE.md`). Best stems are separated offline and saved, for good (`stems/separate.py`).
 - `controllers/`: MIDI mappings. The Traktor Kontrol S3 is read over HID (`app/Sources/DJDeck/KontrolS3.swift`).
+- `spotify_sync.py`: Spotify login and playlist sync (Settings ▸ Library ▸ Spotify). Each track is found on YouTube and
+  downloaded with yt-dlp into the data folder's `Spotify/`.
 - `djson/`: DJSON, an open format for DJ metadata (its own licence, `djson/LICENSE.md`).
 
 ## Running it from the source

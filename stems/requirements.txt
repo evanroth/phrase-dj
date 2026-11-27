@@ -9,8 +9,14 @@ mutagen
 # Phrase's estimated grids (estimate_worker.py), no madmom, so dbn stays off. MIT, code and weights. --no-deps: the rest is above.
 #   arch -arm64 stems/.venv/bin/python -m pip install --no-deps torchaudio==2.11.1 https://github.com/CPJKU/beat_this/archive/b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c.zip
 # Its model: beat_this-final0.ckpt in stems/models (https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt)
+# and beatgrid (Apache-2.0 or MIT; its network is distilled from Beat This!), for the hybrid grid. Builds from source:
+# needs a Rust toolchain (rustup, 1.87 or newer). Without it, estimates use Beat This! only.
+#   arch -arm64 stems/.venv/bin/python -m pip install --no-deps "beatgrid @ https://github.com/tha23rd/beatgrid/archive/ae25ffbdab6539fcdfafe74ed83865721c857cc1.zip#subdirectory=crates/beatgrid-py"
 # OneLibrary drives (onelib_worker.py reads and writes their SQLCipher database)
 sqlcipher3-wheels==0.5.7
 # their keys come from pyrekordbox (not kept in Phrase DJ's source). --no-deps: only what it imports, numpy and packaging
 # are above
 #   arch -arm64 stems/.venv/bin/python -m pip install --no-deps pyrekordbox==0.5.0 SQLAlchemy==2.1.9 construct==2.10.70 psutil==7.2.2 bidict==0.24.1 python-dateutil==2.9.0.post0
+# Spotify sync (spotify_sync.py) downloads with this when there's no yt-dlp on PATH (Homebrew's is kept more up to date)
+yt-dlp==2026.11.23
+yt-dlp-ejs==0.8.0   # (its YouTube challenge solver, run with Deno: without it YouTube offers no audio)

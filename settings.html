@@ -36,13 +36,14 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 var(--body); }
-.wrap { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto; }
+.wrap { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto; }
 button, select { font: 500 13px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 11px; cursor: pointer; }
 select { padding: 5px 6px; }
 button:hover:not(:disabled) { border-color: var(--muted); }
 button:focus-visible, select:focus-visible, .seg input:focus-visible + label { outline: 2px solid var(--seq); outline-offset: 2px; }
-/* the system bar, as on the other pages: back on the left, the modes (and settings) on the right */
-.sysbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+/* the system bar, as on the other pages: back on the left, the modes (and settings) on the right; it stays at the top
+   as the page scrolls (--bar: its height, set by the script, for what sticks under it) */
+.sysbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 10px 0 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; background: var(--bg); }
 .sysbar h1 { margin: 0; font: 700 17px var(--display); }
 /* the mode menu (SINGLE / TWO DECK / AUTO-MODE) and the settings gear, right; the same on every page */
 .overlay .modes { display: none; }   /* (over another page: that page has the mode menu) */
@@ -55,7 +56,7 @@ button:focus-visible, select:focus-visible, .seg input:focus-visible + label { o
 /* sections with their navigation on the left (a row on top when narrow) */
 .layout { width: min(940px, 100%); margin: 0 auto; display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px; align-items: start; }
 .layout > * { min-width: 0; }
-.toc { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
+.toc { position: sticky; top: calc(var(--bar, 52px) + 14px); display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
 .toc .grp { font: 600 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 10px 0 2px 8px; }
 .toc .grp:first-child { margin-top: 0; }
 .toc a { color: var(--ink-2); text-decoration: none; padding: 5px 8px; border-radius: 6px; font-size: 13.5px; border-left: 2px solid transparent; }
@@ -63,16 +64,19 @@ button:focus-visible, select:focus-visible, .seg input:focus-visible + label { o
 .toc a[aria-current="true"] { color: var(--ink); background: var(--panel); border-left-color: var(--seq); font-weight: 600; }
 .toc a:focus-visible { outline: 2px solid var(--seq); outline-offset: 1px; }
 .body { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
-section { scroll-margin-top: 8px; }
+section { scroll-margin-top: calc(var(--bar, 52px) + 14px); }
 @media (max-width: 760px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .toc { flex-direction: row; overflow-x: auto; gap: 4px; background: var(--bg); z-index: 2; padding: 4px 0; }
+  .toc { flex-direction: row; overflow-x: auto; gap: 4px; background: var(--bg); z-index: 2; padding: 4px 0; top: var(--bar, 52px); }
+  section h2 { position: static !important; }   /* (the sections' row sticks instead) */
   .toc .grp { display: none; }
   .toc a { white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }
   .toc a[aria-current="true"] { border-bottom-color: var(--seq); }
 }
 section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-section h2 { margin: 0; font: 700 15px var(--display); }
+/* a section's title stays at the top while its section is in view */
+section h2 { margin: -14px -16px -4px; padding: 14px 16px 8px; font: 700 15px var(--display); position: sticky; top: var(--bar, 52px); z-index: 2; background: var(--panel); border-radius: 8px 8px 0 0; }
+.row.flash { outline: 2px solid var(--seq); outline-offset: 6px; border-radius: 4px; }
 section h2 small { font: 500 11px var(--mono); letter-spacing: 0.06em; color: var(--muted); margin-left: 8px; text-transform: uppercase; }
 .row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 6px 16px; align-items: center; }
 .row > label, .row > .lab { font-weight: 600; }
@@ -103,6 +107,9 @@ section.mix .sub { margin: 6px 0 -2px; font: 600 11px var(--mono); letter-spacin
 #ol-xpick { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 8px; max-width: 100%; }
 #ol-xpick .ol-pls { display: flex; flex-direction: column; gap: 2px; max-height: 16em; overflow: auto; }
 #ol-pick .ol-pls { display: flex; flex-direction: column; gap: 2px; max-height: 14em; overflow: auto; }
+#sp-list, #sp-tracks { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 8px; max-width: 100%; max-height: 18em; overflow: auto; }
+#sp-list[hidden], #sp-tracks[hidden] { display: none; }
+#sp-acct select { width: auto; }
 .row.future > .lab, .row.future .ctl > :not(.tag) { opacity: 0.5; }
 .row.future input { cursor: not-allowed; }
 .tag { font: 600 10.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; }
@@ -167,6 +174,18 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
 .map-bar input[type=search] { flex: 1 1 180px; min-width: 0; max-width: 300px; font: 13px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 .map-bar label { font-size: 13px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px; }
 .map-bar .sp { flex: 1 1 0; }
+/* Settings ▸ Keyboard: a row an action, its keys on each deck */
+.krow { display: grid; grid-template-columns: min(260px, 40%) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 3px 8px; border-radius: 6px; }
+.krow.page { grid-template-columns: min(260px, 40%) minmax(0, 2fr); }
+.krow:hover { background: var(--select); }
+.krow .kn { font-size: 13px; min-width: 0; }
+.krow.head { font: 600 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.krow.head:hover { background: none; }
+.kk { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 26px; }
+.kc { font: 600 12.5px var(--mono); min-width: 30px; padding: 3px 8px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.kc.add { color: var(--muted); font-weight: 400; min-width: 26px; padding: 3px 6px; opacity: 0.35; }
+.krow:hover .kc.add, .kc.add:focus-visible, .kc.add.rec { opacity: 1; }
+.kc.rec { background: var(--seq); color: #fff; border-color: var(--seq); }
 .map-devs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .map-devs button { display: inline-flex; align-items: center; gap: 7px; font: 600 13px var(--body); padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
 .map-devs button[aria-checked="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -243,7 +262,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
   <div class="layout">
   <nav class="toc" aria-label="Settings sections">
     <div class="grp">Audio</div><a href="#sound">Sound</a><a href="#stems">Stems</a>
-    <div class="grp">Decks</div><a href="#decks">Two &amp; four deck</a><a href="#play">Play / pause</a><a href="#controllers">Controllers</a><a href="#mapping">Controller mapping</a>
+    <div class="grp">Decks</div><a href="#decks">Two &amp; four deck</a><a href="#play">Play / pause</a><a href="#keyboard">Keyboard</a><a href="#controllers">Controllers</a><a href="#mapping">Controller mapping</a>
     <div class="grp">Mixing</div><a href="#auto">AUTO-MODE &amp; MASHUP</a>
     <div class="grp">Look</div><a href="#display">Display &amp; themes</a>
     <div class="grp">Library</div><a href="#library">Library</a>
@@ -282,18 +301,23 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="help">3 stems: Vocals, Drums, Instrumental (bass and other together). 4 stems: Vocals, Drums, Bass, Other. In every mode: the stem waveforms, the stem buttons and the stem sliders. (AUTO-MODE and MASHUP fade bass and other together either way; in 4 stems you can still turn either one off by hand.) A mode that's open takes it the next time it opens.</div>
       </div>
       <div class="row">
-        <span class="lab" id="l-q">Separation quality</span>
-        <div class="seg" role="radiogroup" aria-labelledby="l-q">
-          <input type="radio" name="sq" id="sq-fast" value="fast"><label for="sq-fast">Fast</label>
-          <input type="radio" name="sq" id="sq-high" value="high"><label for="sq-high">High</label>
-          <input type="radio" name="sq" id="sq-best" value="best"><label for="sq-best">Best</label>
+        <span class="lab" id="l-live">Real-time stems</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-live">
+          <input type="radio" name="live" id="lv-roformer" value="roformer"><label for="lv-roformer">BS-RoFormer</label>
+          <input type="radio" name="live" id="lv-stemgen" value="stemgen" hidden><label for="lv-stemgen" id="lv-stemgen-l" hidden>StemgenRT</label>
+          <input type="radio" name="live" id="lv-off" value="off"><label for="lv-off">Off</label>
         </div>
-        <div class="help" id="sq-help"></div>
+        <div class="help" id="lv-help">A song without stems is separated as it plays, a little ahead of the playhead. Until the stems reach a part of the song, it plays as it is there (the stem buttons work once they do).</div>
       </div>
       <div class="row">
-        <label class="lab" for="up-pl">Separate again</label>
-        <div class="go"><select id="up-pl" aria-label="Playlist to separate again"></select><button type="button" id="up-go">Separate again at this quality</button></div>
-        <div class="help" id="up-note">Songs in that playlist (or folder) whose stems were made at a lower quality, or before vocals stopped leaking into OTHER (every song separated until now), are separated again; their stems stay as they are until the new ones are ready. Songs without stems yet are separated by the usual queue.</div>
+        <label class="lab" for="lv-preload">Load at launch</label>
+        <div class="ctl"><input type="checkbox" id="lv-preload" checked></div>
+        <div class="help">Loads the real-time stems' model when Phrase DJ opens, so the first song's stems come about 3 seconds sooner. Off: it loads with the first song without stems, and its memory is free until then. From the next launch.</div>
+      </div>
+      <div class="row">
+        <label class="lab" for="up-pl">Separate and save</label>
+        <div class="go"><select id="up-pl" aria-label="Playlist to separate and save"></select><button type="button" id="up-go">Separate at Best</button></div>
+        <div class="help" id="up-note">Saves Best stems (two vocal passes, then BS-RoFormer and SCNet for drums and bass: about 0.9× the song's length on an M3 Max, longer on older Macs) for the songs in that playlist (or folder) that have none, or older ones made at Fast or High. They play from the saved stems from then on, and AUTO-MODE plans its fades from them. The stem queue (top left of the other pages) shows their progress.</div>
       </div>
     </section>
     <section id="decks" aria-labelledby="h-two">
@@ -365,6 +389,22 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="ctl"><input type="number" id="vin-stop" class="secs" min="0" max="5" step="0.1" inputmode="decimal"><span class="unit">seconds</span></div>
         <div class="help">Pause stops the record as a turntable does when its motor stops: it slows to a halt over this long, its pitch falling (a vinyl stop). 0: it stops at once. In TWO / FOUR DECK.</div>
       </div>
+    </section>
+    <section id="keyboard" aria-labelledby="h-keys">
+      <h2 id="h-keys">Keyboard</h2>
+      <p class="map-intro">Play TWO DECK and FOUR DECK from the keyboard. Pick a layout, or change any key: click it and press the keys you want (Delete takes it away, Esc leaves it). Changing a built-in layout saves your own copy; your sets stay on this Mac, and Export makes a file to share one.</p>
+      <div class="map-bar">
+        <select id="kb-set" aria-label="Keyboard layout"></select>
+        <button type="button" id="kb-new">Save as…</button>
+        <button type="button" id="kb-rename">Rename…</button>
+        <button type="button" id="kb-delete">Delete</button>
+        <span class="sp"></span>
+        <button type="button" id="kb-export">Export…</button>
+        <button type="button" id="kb-import">Import…</button>
+        <input type="file" id="kb-file" accept=".json,application/json" hidden>
+      </div>
+      <div class="map-mon" id="kb-mon" role="status" aria-live="polite"></div>
+      <div class="map-list" id="kb-list"></div>
     </section>
     <section id="controllers" aria-labelledby="h-ctrl">
       <h2 id="h-ctrl">Controllers</h2>
@@ -576,10 +616,30 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="ctl lib-paths"><div id="rb-list"></div><div id="rb-pick" hidden></div><div><span id="rb-note" class="unit" role="status"></span></div></div>
         <div class="help">If you use rekordbox (6 or 7) on this Mac, import its library: its playlists and folders, in a folder named rekordbox, and its songs where they are (nothing is copied), with rekordbox's beat grid, key, BPM, hot cues A–H and saved loops (memory cues aren't brought over), and your History. Songs you already have keep their grid and cues and just join the playlists. Changed something in rekordbox? <b>Import again</b>: the playlists are made again, and new grids and cues come across for songs whose grid or cues you haven't changed here. <b>Read only:</b> nothing in rekordbox's library or in your song files is changed; rekordbox can stay open.</div>
       </div>
+      <div class="row">
+        <span class="lab">Spotify</span>
+        <div class="ctl lib-paths"><div id="sp-acct"></div><div id="sp-browse" hidden><input type="search" id="sp-q" size="30" aria-label="Filter"> <label id="sp-mine-l"><input type="checkbox" id="sp-mine"> Only mine</label></div><div id="sp-list" hidden></div><div id="sp-tracks" hidden></div><div><button type="button" id="sp-stop" hidden>Stop</button> <span id="sp-note" class="unit" role="status"></span></div><div id="sp-failed" class="unit"></div></div>
+        <div class="help"><b>Experimental.</b> This needs two accounts: <b>Spotify</b>, to read your playlists, and <b>YouTube</b>, where the audio comes from (YouTube often asks you to sign in before it lets Phrase DJ download; a spare Google account is best, as YouTube can flag accounts that download). The rips are imperfect: now and then you get another version, a live take or a worse-sounding upload, so check what you get.<br><br>Log in to Spotify to see your Liked Songs and playlists, then <b>Sync</b> one, or open it and get single tracks; syncs wait their turn. Spotify's audio can't be downloaded, so each track is found on YouTube (the upload whose length matches best, the artist's own audio first), saved in your data folder (<span class="path">Spotify</span>) tagged with Spotify's title and artist, and added as if you'd dragged it in. A synced playlist becomes one of yours, in a folder named Spotify; sync it again for its new tracks. <b>Add account…</b> logs in another Spotify account (on Spotify's page, “Not you?” changes who's logged in there); switch between them by name. Phrase DJ has no Spotify app of its own yet: make one at developer.spotify.com, add the redirect URI <span class="path">http://127.0.0.1:8888/callback</span>, and paste its client ID here.</div>
+      </div>
+      <div class="row">
+        <label for="grid-auto">Estimate grids on their own</label>
+        <div class="ctl"><input type="checkbox" id="grid-auto"><span id="grid-auto-note" class="unit" role="status"></span></div>
+        <div class="help">On (the usual): every song without a beat grid gets Phrase DJ's own, worked out from its audio in the background (it waits while music plays), and a song you load on a deck that has none yet gets one there and then, in about 15 seconds. Off: only when you ask (below, or in PHRASE EDITOR).</div>
+      </div>
       <div class="row" id="est-row" hidden>
-        <label for="est-all">Songs without a grid</label>
+        <label for="est-all">Estimate grids</label>
         <div class="ctl"><button type="button" id="est-all"></button><button type="button" id="est-stop" hidden>Stop</button><span id="est-note" class="unit" role="status"></span></div>
-        <div class="help">Phrase DJ estimates a beat grid and key from the audio of songs that have none, usually in under 15 seconds a song: songs you add get one on their own; songs from djay Pro that djay hasn't analysed get one when you press this. A djay grid is never replaced. Expect to check them (on our test library about half matched djay's downbeats, and about half its key): the doubtful ones are listed under Grids to check, in the library, to fix by hand. With djay, loading a song there is more accurate, and djay's grid takes over.</div>
+        <div class="help">Phrase DJ estimates a beat grid and key from the audio of songs that have none, usually in under 15 seconds a song: with <b>Estimate grids on their own</b> on, every such song; otherwise songs you add, and songs from djay Pro that djay hasn't analysed when you press this (and, with <b>Use djay Pro's beat grids</b> off, the songs djay has analysed too). Songs estimated another way than <b>Grid estimates</b> says are offered again. Expect to check them: the doubtful ones are listed under Grids to check, in the library, to fix by hand.</div>
+      </div>
+      <div class="row">
+        <label for="grid-algo">Grid estimates</label>
+        <div class="ctl"><select id="grid-algo"><option value="hybrid">Best: beatgrid + Beat This!</option><option value="beat_this">Beat This! only</option><option value="beatgrid">beatgrid only</option></select><span id="grid-algo-note" class="unit" role="status"></span><div id="grid-bg-note" class="unit bad" hidden>beatgrid isn't installed here, so estimates use Beat This! only.</div></div>
+        <div class="help">How Phrase DJ works out a beat grid from a song's audio. <b>Best</b> fits one exact tempo where the music is steady (dance, hip hop, drum &amp; bass) and places every beat on its own where a band drifts (rock, soul, funk): on a test library of 1,171 songs, 81% of beats landed within 15 ms of djay Pro's, and 90-96% on hip hop, dance and jungle. <b>Beat This! only</b> always follows the music beat by beat (79%). <b>beatgrid only</b> is the quickest and the tightest on steady music, but loses the beat when the tempo moves.</div>
+      </div>
+      <div class="row djay-only">
+        <label for="grid-djay">Use djay Pro's beat grids</label>
+        <div class="ctl"><input type="checkbox" id="grid-djay"><span id="grid-djay-note" class="unit" role="status"></span></div>
+        <div class="help">On: a song djay Pro has analysed uses djay's grid, and Phrase DJ's estimate is only for the rest. Off: Phrase DJ's own grid is used wherever there is one, and djay's is the fallback until a song is estimated (press <b>Estimate grids</b> above). A song whose grid you edited on djay's grid stays on djay's grid. Hot cues and section edits keep their times either way.</div>
       </div>
       <div class="row">
         <span class="lab">djay Pro <span class="unit">(optional)</span></span>
@@ -845,6 +905,88 @@ async function olExportPick() {
   };
 }
 $("ol-export").onclick = olExportPick;
+// Spotify: log in (one or more accounts), the account's playlists, sync them or some of their tracks; syncs queue
+// (spotify_sync.py; djay_server /api/spotify*)
+let SP = { st: null, pls: null, open: null, who: null, loading: false }, spT = 0;
+const spGet = async u => { const r = await fetch(u, { cache: "no-store" }), j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
+const spPost = async (act, body) => { const r = await fetch(`/api/spotify/${act}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }), j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
+const spTime = s => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "";
+async function spLoad() {
+  const wasRunning = SP.st && SP.st.job && SP.st.job.running;
+  try { SP.st = await spGet("/api/spotify"); } catch (e) { $("sp-note").textContent = e.message; return; }
+  const who = SP.st.user && SP.st.user.id;
+  if (who !== SP.who) SP.who = who, SP.pls = SP.open = null;   // (logged in, out, or another account)
+  if (who && !SP.pls && !SP.loading) spPlaylists();
+  if (wasRunning && !SP.st.job.running) { if (SP.open) spOpen(SP.open.id, SP.open.name); if (who) spPlaylists(); }   // (what's here now)
+  spShow();
+}
+async function spPlaylists() {
+  SP.loading = true; spShow();
+  try { SP.pls = (await spGet("/api/spotify/playlists")).playlists; } catch (e) { $("sp-note").textContent = `Couldn't list the playlists: ${e.message}`; }
+  SP.loading = false; spShow();
+}
+async function spOpen(id, name) {
+  if (!SP.open || SP.open.id !== id) SP.open = { id, name, tracks: null }, $("sp-q").value = "";
+  spShow();
+  try { SP.open.tracks = (await spGet(`/api/spotify/tracks?id=${encodeURIComponent(id)}`)).tracks; } catch (e) { SP.open = null; $("sp-note").textContent = `Couldn't read “${name}”: ${e.message}`; }
+  spShow();
+}
+async function spSync(id, name, tracks) {
+  try { SP.st.job = await spPost("sync", { id, name, tracks }); } catch (e) { $("sp-note").textContent = `Couldn't sync: ${e.message}`; }
+  spShow(); spLoad();
+}
+const spDo = async (act, body) => { try { SP.st = await spPost(act, body); } catch (e) { $("sp-note").textContent = e.message; } spLoad(); };
+function spShow() {
+  const st = SP.st; if (!st) return;
+  const job = st.job || {}, busy = !!job.running, accts = st.accounts || [];
+  const waiting = `<span class="unit">${st.waiting ? "Finish logging in on Spotify's page, in your browser…" : st.loginError ? wesc(st.loginError) : ""}</span>`;
+  $("sp-acct").innerHTML = st.linked
+    ? `Logged in as ${accts.length > 1 ? `<select id="sp-who" aria-label="Spotify account">${accts.map(a => `<option value="${wesc(a.id)}"${a.id === st.user.id ? " selected" : ""}>${wesc(a.name)}</option>`).join("")}</select>` : `<b>${wesc(st.user.name)}</b>`} ` +
+      `<button type="button" id="sp-in"${st.waiting ? " disabled" : ""}>Add account…</button> <button type="button" id="sp-out">Log out</button> ${waiting}` +
+      // (YouTube asks some Macs to sign in before it lets yt-dlp download: the app's own sign-in window, YouTubeSignIn.swift)
+      `<div>${st.youtube ? `YouTube: <b>signed in</b> <button type="button" id="sp-yt-out">Sign out</button>`
+        : `<button type="button" id="sp-yt-in">Sign in to YouTube…</button> <span class="unit">when downloads say YouTube wants you signed in</span>`}</div>`
+    : `<label>Client ID <input id="sp-cid" size="34" spellcheck="false" value="${wesc(st.clientId)}" placeholder="from developer.spotify.com"></label> <button type="button" id="sp-csave">Save</button> ` +
+      (st.clientId ? `<button type="button" class="primary" id="sp-in"${st.waiting ? " disabled" : ""}>Log in to Spotify…</button> ` : "") + waiting;
+  if ($("sp-who")) $("sp-who").onchange = e => spDo("switch", { user: e.target.value });
+  if ($("sp-out")) $("sp-out").onclick = () => spDo("logout", { user: st.user.id });
+  if ($("sp-csave")) $("sp-csave").onclick = async () => { try { SP.st = await spPost("client", { clientId: $("sp-cid").value }); $("sp-note").textContent = "Saved"; } catch (e) { $("sp-note").textContent = e.message; } spShow(); };
+  if ($("sp-in")) $("sp-in").onclick = () => spDo("login");
+  if ($("sp-yt-in")) $("sp-yt-in").onclick = () => { SP.ytWait = Date.now(); post({ cmd: "app.youtubeSignIn" }); spLoad(); };
+  if ($("sp-yt-out")) $("sp-yt-out").onclick = () => { post({ cmd: "app.youtubeSignOut" }); spDo("youtube", {}); };
+  const o = SP.open, q = $("sp-q").value.trim().toLowerCase(), hit = (...s) => !q || s.some(x => String(x || "").toLowerCase().includes(q));
+  $("sp-browse").hidden = !st.linked || (!SP.pls && !o);
+  $("sp-q").placeholder = o ? `Filter “${o.name}”` : "Filter playlists";
+  $("sp-mine-l").hidden = !!o;
+  const list = $("sp-list"); list.hidden = !st.linked || !!o;
+  const pls = (SP.pls || []).filter(p => hit(p.name, p.owner) && (!$("sp-mine").checked || p.mine));
+  list.innerHTML = !SP.pls ? (SP.loading ? `<div class="unit">Reading the playlists…</div>` : "") : !pls.length ? `<div class="unit">${q || $("sp-mine").checked ? "None match." : "No playlists."}</div>` : pls.map(p =>
+    `<div><span class="path">${wesc(p.name)}</span> <span class="unit">${p.count != null ? `${p.count} track${p.count === 1 ? "" : "s"}` : ""}${p.mine || !p.owner ? "" : ` · ${wesc(p.owner)}`}${p.synced ? " · synced" : ""}</span> ` +
+    `<button type="button" data-sp-open="${wesc(p.id)}">Tracks…</button> <button type="button" data-sp-sync="${wesc(p.id)}">${p.synced ? "Sync again" : "Sync"}</button></div>`).join("");
+  const pl = id => SP.pls.find(p => p.id === id);
+  list.querySelectorAll("[data-sp-open]").forEach(b => b.onclick = () => spOpen(b.dataset.spOpen, pl(b.dataset.spOpen).name));
+  list.querySelectorAll("[data-sp-sync]").forEach(b => b.onclick = () => spSync(b.dataset.spSync, pl(b.dataset.spSync).name));
+  const box = $("sp-tracks"); box.hidden = !o;
+  if (o) {
+    const ts = o.tracks || [], here = ts.filter(t => t.have).length, shown = ts.filter(t => hit(t.artist, t.title, t.album));
+    box.innerHTML = `<div><b>${wesc(o.name)}</b> <span class="unit">${o.tracks ? `${ts.length} track${ts.length === 1 ? "" : "s"}, ${here} here` : "Reading…"}</span> ` +
+      `<button type="button" id="sp-all"${!o.tracks || here === ts.length ? " disabled" : ""}>Get all</button> <button type="button" id="sp-back">Back</button></div>` +
+      shown.map(t => `<div>${t.have ? "✓" : `<button type="button" data-sp-get="${wesc(t.id)}">Get</button>`} ${wesc(t.artist)} – ${wesc(t.title)} <span class="unit">${spTime(t.duration)}</span></div>`).join("") +
+      (o.tracks && !shown.length ? `<div class="unit">None match.</div>` : "");
+    $("sp-back").onclick = () => { SP.open = null; $("sp-q").value = ""; spShow(); };
+    $("sp-all").onclick = () => spSync(o.id, o.name);
+    box.querySelectorAll("[data-sp-get]").forEach(b => b.onclick = () => { b.disabled = true; spSync(o.id, o.name, [b.dataset.spGet]); });
+  }
+  const r = job.result, queued = (job.queued || []).length ? ` (then ${job.queued.length} more queued)` : "";
+  $("sp-stop").hidden = !busy;
+  $("sp-note").textContent = busy ? `${job.song ? `${job.song} (from ${job.playlist})` : job.playlist}: ${job.phase.toLowerCase()}${job.total && !job.song ? ` ${Math.min(job.done + 1, job.total)} of ${job.total}` : ""}${job.current && !job.song ? `: ${job.current}` : ""}…${queued}`
+    : job.error ? `${job.needsYouTube ? `Sync waiting: ${job.error}. Sign in to YouTube (above) and it carries on` : `Sync stopped: ${job.error}`}` : r ? `${job.phase === "Stopped" ? "Stopped" : "Synced"} “${job.playlist}”: ${r.downloaded} downloaded, ${r.already} already here${r.failed ? `, ${r.failed} not found` : ""}. In the library under Spotify ▸ ${job.playlist}.` : "";
+  $("sp-failed").innerHTML = (job.failed || []).map(f => `<div>Not found: ${wesc(f.artist)} – ${wesc(f.title)} (${wesc(f.why)})</div>`).join("");
+  clearTimeout(spT); if (busy || st.waiting || (SP.ytWait && !st.youtube && Date.now() - SP.ytWait < 600000)) spT = setTimeout(spLoad, 1500);
+}
+$("sp-q").oninput = $("sp-mine").onchange = spShow;
+$("sp-stop").onclick = async () => { try { SP.st.job = await spPost("stop"); } catch (_) {} spShow(); };
+spLoad();
 olLoad();
 $("watch-add").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-watch", prompt: "Watch this folder" });
 function libShow() {
@@ -864,6 +1006,9 @@ function libShow() {
   $("lib-write-note").textContent = d.cueWritesBlocked ? `Off for now: ${d.cueWritesBlocked}` : "";
   $("lib-path").textContent = d.library; $("lib-meta").textContent = d.metadata;
   $("data-path").textContent = SETUP.data.root;
+  const g = SETUP.grids || {};
+  $("grid-algo").value = g.algorithm || "hybrid"; $("grid-djay").checked = g.useDjay !== false; $("grid-auto").checked = g.auto !== false;
+  $("grid-bg-note").hidden = g.beatgridInstalled !== false || g.algorithm === "beat_this";
   const dj = SETUP.djson;
   if (dj) {
     $("djson-path").textContent = dj.dir;
@@ -876,6 +1021,10 @@ function libShow() {
   $("data-note").textContent = SETUP.data.free != null ? `${Math.round(SETUP.data.free / 1e9)} GB free${SETUP.data.driveReady ? "" : " · its drive isn't connected"}` : "";
 }
 $("lib-on").onchange = e => libSave({ djay: { enabled: e.target.checked } }, $("lib-on-note"));
+// (either one changes which songs an estimate could help: the Estimate grids button counts them again)
+$("grid-algo").onchange = e => libSave({ grids: { algorithm: e.target.value } }, $("grid-algo-note")).then(() => estShow().catch(() => {}));
+$("grid-djay").onchange = e => libSave({ grids: { useDjay: e.target.checked } }, $("grid-djay-note")).then(() => estShow().catch(() => {}));
+$("grid-auto").onchange = e => libSave({ grids: { auto: e.target.checked } }, $("grid-auto-note")).then(() => estShow().catch(() => {}));
 $("lib-write").onchange = e => {
   if (e.target.checked && !confirm("Let Phrase DJ write hot cues into djay Pro's library when you press Update djay Pro?\n\nIt's the only thing Phrase DJ would change in djay Pro. djay Pro must be closed, and a backup is made first; iCloud sync may later put the old cues back.")) { e.target.checked = false; return; }
   libSave({ djay: { allowCueWrites: e.target.checked } }, $("lib-write-note"));
@@ -965,8 +1114,10 @@ $("resync").onclick = async () => {
 {
   const links = [...document.querySelectorAll(".toc a")], scroller = document.querySelector(".wrap");
   const mark = id => links.forEach(a => a.setAttribute("aria-current", String(a.getAttribute("href") === `#${id}`)));
+  const bar = document.querySelector(".sysbar"), setBar = () => document.documentElement.style.setProperty("--bar", `${bar.offsetHeight}px`);
+  setBar(); new ResizeObserver(setBar).observe(bar);
   const spy = () => {
-    const top = scroller.getBoundingClientRect().top + 60;
+    const top = scroller.getBoundingClientRect().top + bar.offsetHeight + 30;
     let cur = links[0].getAttribute("href").slice(1);
     for (const a of links) { const sec = document.getElementById(a.getAttribute("href").slice(1)); if (sec && sec.getBoundingClientRect().top <= top) cur = sec.id; }
     if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) cur = links[links.length - 1].getAttribute("href").slice(1);   // (the end: the last one)
@@ -975,6 +1126,17 @@ $("resync").onclick = async () => {
   links.forEach(a => a.onclick = e => { e.preventDefault(); const sec = document.getElementById(a.getAttribute("href").slice(1)); if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" }); mark(sec.id); history.replaceState(null, "", a.getAttribute("href")); });
   scroller.addEventListener("scroll", spy, { passive: true }); spy();
 }
+
+// ---- a row asked for by its label (#row=<label>: the app's Help menu search finds Settings' rows): scrolled to, marked
+function toRow() {
+  const m = /^#row=(.+)$/.exec(location.hash); if (!m) return;
+  const want = decodeURIComponent(m[1]).trim(), lab = r => ((r.querySelector(":scope > .lab, :scope > label") || {}).textContent || "").replace(/\s+/g, " ").trim();
+  const rows = [...document.querySelectorAll(".row")].filter(r => r.offsetParent);
+  const r = rows.find(r => lab(r) === want) || rows.find(r => lab(r).startsWith(want));
+  if (!r) return;
+  r.scrollIntoView({ block: "center" }); r.classList.add("flash"); setTimeout(() => r.classList.remove("flash"), 2000);
+}
+addEventListener("hashchange", toRow); setTimeout(toRow, 300);   // (once the rows filled in by the script are there)
 
 // ---- AUTO-MODE & MASHUP settings (localStorage djay.autodj; MASHUP's playlists in djay.mashPl)
 const AUTO = { blendMin: 4, blendMax: 16, transitionMax: 32, bpmRange: 5, keyRange: 2, playTime: 60, stretch: 8, artistGap: 1, playlist: "", exportMin: 60, jumpBack: true };
@@ -1143,28 +1305,35 @@ $("mash-start").onclick = () => { go(`/mashup?${new URLSearchParams({ inst: MASH
 $("mash-export").onclick = () => { go(`/mashup?${new URLSearchParams({ inst: MASH.inst, voc: MASH.voc, export: AUTO.exportMin })}`); };
 autoUI();
 
-// stem separation quality (the server keeps it: new separations use it) and separating a playlist again
-const SQ_HELP = {
-  fast: "One vocal pass (Mel-Band RoFormer), plus the vocals BS-RoFormer finds while it splits out drums and bass. About as long as the song to separate.",
-  high: "A second vocal pass on what's left catches what the first missed: about 10 dB less voice left in OTHER than Fast. About a third of the song's length more.",
-  best: "A third vocal pass: very little more than High on the songs tested, for another third of the song's length.",
+// real-time stems' engine (the server keeps it: songs loaded from then on use it) and saving Best stems for a playlist
+let LV = null;
+const lvUI = () => {
+  if (!LV) return;
+  for (const [k, e] of Object.entries(LV.engines)) { $(`lv-${k}`).disabled = !e.available; $(`lv-${k}`).hidden = false; const l = $(`lv-${k}-l`); if (l) l.hidden = false; }
+  $("lv-preload").checked = LV.preload !== false; $("lv-preload").disabled = LV.engine === "off";
+  $(`lv-${LV.engine}`).checked = true;
+  const e = LV.engines[LV.engine];
+  $("lv-help").textContent = (e ? e.note + " " : "Songs without stems play as they are; the stem buttons are off. ") +
+    "Until the stems reach a part of the song, it plays as it is there. Songs loaded from now on use it." +
+    Object.entries(LV.engines).filter(([, x]) => !x.available).map(([, x]) => ` (${x.name}: its model isn't here.)`).join("");
 };
-let SQ = "best";
-const sqUI = () => { $(`sq-${SQ}`).checked = true; $("sq-help").textContent = SQ_HELP[SQ] + " New separations use it."; $("up-go").textContent = `Separate again at ${SQ[0].toUpperCase()}${SQ.slice(1)}`; };
-fetch("/api/stems/quality").then(r => r.json()).then(j => { SQ = j.quality; sqUI(); }).catch(() => {});
-document.querySelectorAll('input[name="sq"]').forEach(r => r.onchange = () => {
-  fetch("/api/stems/quality", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quality: r.value }) })
-    .then(x => x.json()).then(j => { if (j.quality) { SQ = j.quality; sqUI(); } }).catch(() => {});
+fetch("/api/stems/live").then(r => r.json()).then(j => { LV = j; lvUI(); }).catch(() => {});
+document.querySelectorAll('input[name="live"]').forEach(r => r.onchange = () => {
+  fetch("/api/stems/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ engine: r.value }) })
+    .then(x => x.json()).then(j => { if (j.engines) { LV = j; lvUI(); } }).catch(() => {});
 });
+$("lv-preload").onchange = () => {
+  fetch("/api/stems/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preload: $("lv-preload").checked }) })
+    .then(x => x.json()).then(j => { if (j.engines) { LV = j; lvUI(); } }).catch(() => {});
+};
 $("up-go").onclick = () => {
   const pl = $("up-pl").value; if (!pl) { $("up-note").textContent = "Choose a playlist first."; return; }
   $("up-go").disabled = true;
-  fetch("/api/stems/upgrade", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ playlist: pl, quality: SQ }) })
+  fetch("/api/stems/upgrade", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ playlist: pl, quality: "best" }) })
     .then(x => x.json()).then(j => {
-      $("up-note").textContent = j.error ? j.error : `${j.queued} song${j.queued === 1 ? "" : "s"} queued to be separated again at ${SQ}` + (j.already ? ` · ${j.already} already at ${SQ} or better` : "") + ". The stem queue (top left of the other pages) shows their progress.";
+      $("up-note").textContent = j.error ? j.error : `${j.queued} song${j.queued === 1 ? "" : "s"} queued to be separated at Best` + (j.already ? ` · ${j.already} already have Best stems` : "") + ". The stem queue (top left of the other pages) shows their progress.";
     }).catch(e => { $("up-note").textContent = `Couldn't queue them: ${e.message}`; }).finally(() => { $("up-go").disabled = false; });
 };
-sqUI();
 // auto gain and bar sync (every mode reads them when it opens; on unless turned off here)
 const toggle = (name, key, then) => {
   let on = true; try { on = localStorage.getItem(key) !== "0"; } catch (_) {}
@@ -1664,5 +1833,111 @@ if (NATIVE) {
   post({ cmd: "dd.mapWatch", on: true }); post({ cmd: "dd.mapGet" });
   addEventListener("pagehide", () => post({ cmd: "dd.mapWatch", on: false }));
 } else { for (const id of ["map-learn", "map-reveal", "map-reset", "pc-open"]) $(id).disabled = true; }
+})();
+</script>
+<script src="/keyboard-map.js"></script>
+<script>
+// Settings ▸ Keyboard: the layouts (keyboard_map.js), which is in use, and your own sets, kept in the page's storage
+// (TWO / FOUR DECK reads it, at once). A key is changed by pressing the new one; a built-in layout is never changed:
+// the first change makes your own copy of it.
+(() => {
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine);
+const K = window.PhraseKeys;
+if (!K) return;
+let st = K.load(), REC = null;   // REC: { a: the action, k: the key being replaced (null: a new one) }
+const cur = () => K.current(st);
+let NOTE = "";   // (said before the next message: the copy a change to a built-in layout made)
+const mon = t => { $("kb-mon").innerHTML = NOTE + (t || (NOTE ? "" : "Used in TWO DECK and FOUR DECK as soon as it changes.")); NOTE = ""; };
+// the deck actions in groups, in the order ACTIONS lists them
+const GROUPS = [["Transport", /^(play|cue|sync|keySync|load)$/], ["Hot cues", /Cue\d$/], ["Stems", /^(stem|solo)\d$/],
+  ["Moving", /^(jump|nudge|tempo)/], ["Loops", /^(loop|reloop)/]];
+
+function render() {
+  const c = cur(), byAct = new Map();
+  for (const [k, a] of Object.entries(c.keys)) { const ck = K.canonical(k); if (ck) byAct.set(a, [...(byAct.get(a) || []), ck]); }
+  $("kb-set").innerHTML = K.layouts(st).map(l => `<option value="${esc(l.id)}"${l.id === c.id ? " selected" : ""}>${esc(l.name)}${l.builtIn ? " (built in)" : ""}</option>`).join("");
+  $("kb-rename").disabled = $("kb-delete").disabled = c.builtIn;
+  const cell = a => `<span class="kk">${(byAct.get(a) || []).map(k => {
+      const rec = REC && REC.a === a && REC.k === k;
+      return `<button type="button" class="kc${rec ? " rec" : ""}" data-a="${esc(a)}" data-k="${esc(k)}" title="${esc(k)}">${rec ? "Press keys…" : esc(K.pretty(k))}</button>`;
+    }).join("")}<button type="button" class="kc add${REC && REC.a === a && REC.k == null ? " rec" : ""}" data-a="${esc(a)}" aria-label="Add a key">${REC && REC.a === a && REC.k == null ? "Press keys…" : "+"}</button></span>`;
+  let html = "";
+  for (const [g, re] of GROUPS) {
+    html += `<div class="krow head"><span>${g}</span><span>Deck 1</span><span>Deck 2</span></div>`;
+    for (const [id, label] of K.ACTIONS.deck.filter(([id]) => re.test(id))) html += `<div class="krow"><span class="kn">${esc(label)}</span>${cell(`deck1.${id}`)}${cell(`deck2.${id}`)}</div>`;
+  }
+  html += `<div class="krow head page"><span>Page</span><span>Either deck</span></div>`;
+  for (const [id, label] of K.ACTIONS.page) html += `<div class="krow page"><span class="kn">${esc(label)}</span>${cell(id)}</div>`;
+  $("kb-list").innerHTML = html;
+  $("kb-list").querySelectorAll(".kc").forEach(b => b.onclick = () => { REC = { a: b.dataset.a, k: b.dataset.k || null }; render(); mon("Press the keys for it: Delete takes it away, Esc leaves it as it was."); });
+}
+
+/** The set in use, as one of yours (a built-in one: copied first, and that copy used from now on). */
+function mine() {
+  const c = cur(); if (!c.builtIn) return st.sets[c.id];
+  const names = new Set(K.layouts(st).map(l => l.name));
+  let name = `${c.name} (mine)`; for (let i = 2; names.has(name); i++) name = `${c.name} (mine ${i})`;
+  const id = `mine-${Date.now().toString(36)}`;
+  st.sets[id] = { name, keys: { ...c.keys } }; st.use = id;
+  NOTE = `Saved as your own set, “${esc(name)}” (${esc(c.name)} stays as it was). `;
+  return st.sets[id];
+}
+function keep() { K.save(st); render(); }
+const what = a => { const x = K.action(a); return x ? `${x.deck != null ? `Deck ${x.deck + 1} · ` : ""}${x.label}` : a; };
+
+addEventListener("keydown", e => {
+  if (!REC) return;
+  e.preventDefault(); e.stopPropagation();
+  if (["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "CapsLock", "Fn"].includes(e.code)) return;   // (a modifier alone: the key comes next)
+  const r = REC, plain = !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
+  REC = null;
+  if (e.code === "Escape" && plain) { mon(); render(); return; }
+  if ((e.code === "Backspace" || e.code === "Delete") && plain) {
+    if (r.k) { const s = mine(), was = Object.keys(s.keys).find(k => K.canonical(k) === r.k); if (was) delete s.keys[was]; mon(`${esc(K.pretty(r.k))} does nothing now.`); }
+    else mon();
+    keep(); return;
+  }
+  const k = K.fromEvent(e);
+  if (!k) { mon("That key can't be used."); render(); return; }
+  const s = mine(), keys = Object.keys(s.keys), old = keys.find(x => K.canonical(x) === k), took = old && s.keys[old] !== r.a ? s.keys[old] : null;
+  if (old) delete s.keys[old];
+  if (r.k) { const was = keys.find(x => K.canonical(x) === r.k); if (was) delete s.keys[was]; }
+  s.keys[k] = r.a;
+  mon(`${esc(K.pretty(k))}: ${esc(what(r.a))}.${took ? ` (It was ${esc(what(took))}, which has no key now.)` : ""}${e.metaKey ? " A ⌘ key the app's menus use (⌘R, ⌘Q …) still goes to the menu." : ""}`);
+  keep();
+}, true);
+addEventListener("pointerdown", e => { if (REC && !e.target.closest(".kc")) { REC = null; mon(); render(); } }, true);
+
+$("kb-set").onchange = e => { st.use = e.target.value; REC = null; mon(); keep(); };
+$("kb-new").onclick = () => {
+  const c = cur(), name = (prompt("Name for the new set", `${c.name} (mine)`) || "").trim(); if (!name) return;
+  const id = `mine-${Date.now().toString(36)}`; st.sets[id] = { name, keys: { ...c.keys } }; st.use = id; mon(`Saved as “${esc(name)}”.`); keep();
+};
+$("kb-rename").onclick = () => { const s = mine(), name = (prompt("New name", s.name) || "").trim(); if (name) { s.name = name; keep(); } };
+$("kb-delete").onclick = () => {
+  const c = cur(); if (c.builtIn || !confirm(`Delete “${c.name}”?`)) return;
+  delete st.sets[c.id]; st.use = "phrasedj"; mon(`Deleted “${esc(c.name)}”: back to Phrase DJ's layout.`); keep();
+};
+$("kb-export").onclick = () => {
+  const c = cur(), text = JSON.stringify({ name: c.name, keys: c.keys }, null, 2) + "\n", name = `${c.name.replace(/[\/:]/g, "-")} keyboard.json`;
+  if (NATIVE) { window.webkit.messageHandlers.engine.postMessage({ cmd: "saveFile", id: "kb-export", name, text }); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name; a.click();
+};
+$("kb-import").onclick = () => $("kb-file").click();
+$("kb-file").onchange = async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+  let j = null; try { j = JSON.parse(await f.text()); } catch (_) {}
+  if (!j || typeof j.keys !== "object") { mon(`${esc(f.name)} isn't a keyboard layout.`); return; }
+  const keys = {}; let left = 0;
+  for (const [k, a] of Object.entries(j.keys)) { const ck = K.canonical(k); if (ck && typeof a === "string" && K.action(a)) keys[ck] = a; else left++; }
+  const name = String(j.name || f.name.replace(/\.json$/i, "")).trim() || "Imported", id = `mine-${Date.now().toString(36)}`;
+  st.sets[id] = { name, keys }; st.use = id;
+  mon(`Imported “${esc(name)}”: ${Object.keys(keys).length} keys.${left ? ` ${left} left out (a key or action Phrase DJ doesn't know).` : ""}`); keep();
+};
+// (changed in another window meanwhile: shown as it is now)
+addEventListener("storage", e => { if (e.key === K.STORE) { st = K.load(); render(); } });
+mon(); render();
 })();
 </script>

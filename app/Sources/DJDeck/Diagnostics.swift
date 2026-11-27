@@ -311,7 +311,10 @@ extension AppDelegate {
     }
 
     func helpMenuItem() -> NSMenuItem {
-        let item = NSMenuItem(), menu = NSMenu(title: "Help")
+        let item = NSMenuItem(), menu = NSMenu(title: "Help")   // (macOS adds its search field: menu items and Settings' rows, AppMenus.swift)
+        menu.addItem(withTitle: "Phrase DJ Website", action: #selector(openWebsite), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Keyboard Shortcuts", action: #selector(openKeyboardHelp), keyEquivalent: "").target = self
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Save Debug Report to Desktop", action: #selector(saveDebugReport), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Show Logs in Finder", action: #selector(showLogs), keyEquivalent: "").target = self
         item.submenu = menu

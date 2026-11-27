@@ -339,7 +339,7 @@ dialog.xstart .go { display: flex; justify-content: flex-end; gap: 8px; margin-t
 
 <script src="/song-drop.js"></script>
 <script src="/no-library.js"></script>
-<script src="/stem-status.js"></script>
+<script src="/activity.js"></script>
 <script src="/library-marks.js"></script>
 <script src="/hw-highlight.js"></script>
 <script src="/controller-lights.js"></script>
@@ -3070,7 +3070,7 @@ buildFXBar();
 function xfCurveScratch() { let v = 1; try { const s = localStorage.getItem("djay.xfCurveScratch"); if (s != null && +s >= 0 && +s <= 1) v = +s; } catch (_) {} return v; }
 const sendXFCurve = () => { post({ cmd: "adj.xfCurve", v: xfCurveScratch() }); if (RANE.kind === "s3") raneAssign(); };
 sendXFCurve(); addEventListener("storage", e => { if (e.key === "djay.xfCurveScratch") sendXFCurve(); });
-if (window.StemStatus) StemStatus.mount($("ss-slot"));   // what's being separated
+if (window.Activity) Activity.mount($("ss-slot"));   // what's being separated
 if (!X.on) loadPlaylists();
 requestAnimationFrame(frame);
 

@@ -19,9 +19,16 @@ DJAY_METADATA = os.path.expanduser("~/Library/Group Containers/VJXTL73S8G.com.al
 DEFAULT_DATA_ROOT = os.path.expanduser("~/Music/Phrase DJ")
 
 
+# How songs get their beat grids (Settings ▸ Library). algorithm: what estimate_worker.py makes a grid with (hybrid:
+# beatgrid where it fits, Beat This! where the tempo moves; the benchmark: research/beat-grids-2026-11). useDjay: djay Pro's
+# grid wins wherever djay has one; off, Phrase DJ's own estimate wins, and djay's grid is the fallback until there is one.
+# auto: every song without a grid gets an estimate on its own, in the background (and at once when it's loaded on a deck)
+GRID_ALGORITHMS = ("hybrid", "beat_this", "beatgrid")
+
+
 def _defaults():
     return {"onboarded": False, "djay": {"enabled": True, "library": DJAY_LIBRARY, "metadata": DJAY_METADATA, "allowCueWrites": False},
-            "dataRoot": DEFAULT_DATA_ROOT, "musicRoot": None}
+            "grids": {"useDjay": True, "algorithm": "hybrid", "auto": True}, "dataRoot": DEFAULT_DATA_ROOT, "musicRoot": None}
 
 
 def load_settings():
@@ -30,11 +37,19 @@ def load_settings():
     try:
         with open(SETTINGS_FILE) as f:
             got = json.load(f)
-        s.update({k: v for k, v in got.items() if k != "djay"})
+        s.update({k: v for k, v in got.items() if k not in ("djay", "grids")})
         s["djay"].update(got.get("djay") or {})
+        s["grids"].update(got.get("grids") or {})
     except (OSError, ValueError):
         pass
+    if s["grids"].get("algorithm") not in GRID_ALGORITHMS:
+        s["grids"]["algorithm"] = "hybrid"
     return s
+
+
+def grids():
+    """{useDjay, algorithm}: this process's grid settings (the server keeps SETTINGS current; helpers read it at start)."""
+    return SETTINGS["grids"]
 
 
 def save_settings(s):

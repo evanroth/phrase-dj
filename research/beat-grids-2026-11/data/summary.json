@@ -1,0 +1,2909 @@
+{
+ "songs": 1171,
+ "metrics": {
+  "beat_f70": "median F-measure of the method's beats against djay's, within 70 ms",
+  "beats_30ms_pct": "median share of djay's beats with one of the method's within 30 ms",
+  "beats_15ms_pct": "median share of djay's beats with one of the method's within 15 ms",
+  "same_tempo_pct": "songs whose median beat gap is within 3% of djay's",
+  "downbeats_right_pct": "songs with the same tempo as djay and at least 80% of bars starting on djay's downbeats (methods with no downbeat detector: left out)",
+  "no_grid_pct": "songs where the method made fewer than 8 beats or failed"
+ },
+ "methods": {
+  "phrase": {
+   "label": "Phrase today",
+   "how": "Beat This! final0 + our bar fitting and tempo folding (estimate_worker.py)",
+   "all": {
+    "songs": 1171,
+    "beat_f70": 0.9698,
+    "beats_30ms_pct": 91.6667,
+    "beats_15ms_pct": 63.9731,
+    "same_tempo_pct": 85.9095,
+    "downbeats_right_pct": 62.9377,
+    "no_grid_pct": 0.77
+   },
+   "groups": {
+    "genre": {
+     "Drum & bass / jungle": {
+      "songs": 70,
+      "beat_f70": 0.9692,
+      "beats_30ms_pct": 92.7708,
+      "beats_15ms_pct": 75.6978,
+      "same_tempo_pct": 85.7143,
+      "downbeats_right_pct": 70.0,
+      "no_grid_pct": 0.0
+     },
+     "Hip hop": {
+      "songs": 118,
+      "beat_f70": 0.9805,
+      "beats_30ms_pct": 95.4806,
+      "beats_15ms_pct": 73.989,
+      "same_tempo_pct": 87.2881,
+      "downbeats_right_pct": 66.9492,
+      "no_grid_pct": 0.0
+     },
+     "Soul, funk, jazz, disco": {
+      "songs": 43,
+      "beat_f70": 0.9413,
+      "beats_30ms_pct": 88.0466,
+      "beats_15ms_pct": 56.7511,
+      "same_tempo_pct": 86.0465,
+      "downbeats_right_pct": 53.4884,
+      "no_grid_pct": 0.0
+     },
+     "Dance / electronic": {
+      "songs": 228,
+      "beat_f70": 0.9892,
+      "beats_30ms_pct": 94.4621,
+      "beats_15ms_pct": 70.0916,
+      "same_tempo_pct": 92.9825,
+      "downbeats_right_pct": 73.6842,
+      "no_grid_pct": 0.0
+     },
+     "Rock & live": {
+      "songs": 471,
+      "beat_f70": 0.9583,
+      "beats_30ms_pct": 87.9464,
+      "beats_15ms_pct": 53.3854,
+      "same_tempo_pct": 82.1656,
+      "downbeats_right_pct": 53.7155,
+      "no_grid_pct": 1.7
+     },
+     "Pop & other": {
+      "songs": 241,
+      "beat_f70": 0.9671,
+      "beats_30ms_pct": 92.1569,
+      "beats_15ms_pct": 67.1717,
+      "same_tempo_pct": 85.8921,
+      "downbeats_right_pct": 68.4647,
+      "no_grid_pct": 0.41
+     }
+    },
+    "djay BPM": {
+     "< 90": {
+      "songs": 254,
+      "beat_f70": 0.8927,
+      "beats_30ms_pct": 90.8408,
+      "beats_15ms_pct": 63.567,
+      "same_tempo_pct": 62.5984,
+      "downbeats_right_pct": 40.9449,
+      "no_grid_pct": 3.15
+     },
+     "90-110": {
+      "songs": 307,
+      "beat_f70": 0.9803,
+      "beats_30ms_pct": 93.6047,
+      "beats_15ms_pct": 68.0851,
+      "same_tempo_pct": 93.1596,
+      "downbeats_right_pct": 63.1922,
+      "no_grid_pct": 0.33
+     },
+     "110-120": {
+      "songs": 129,
+      "beat_f70": 0.9924,
+      "beats_30ms_pct": 93.8619,
+      "beats_15ms_pct": 61.3811,
+      "same_tempo_pct": 96.124,
+      "downbeats_right_pct": 79.845,
+      "no_grid_pct": 0.0
+     },
+     "120-140": {
+      "songs": 306,
+      "beat_f70": 0.9839,
+      "beats_30ms_pct": 90.87,
+      "beats_15ms_pct": 61.8628,
+      "same_tempo_pct": 97.3856,
+      "downbeats_right_pct": 73.8562,
+      "no_grid_pct": 0.0
+     },
+     "140-160": {
+      "songs": 110,
+      "beat_f70": 0.9104,
+      "beats_30ms_pct": 81.8069,
+      "beats_15ms_pct": 54.8147,
+      "same_tempo_pct": 74.5455,
+      "downbeats_right_pct": 56.3636,
+      "no_grid_pct": 0.0
+     },
+     "160+": {
+      "songs": 65,
+      "beat_f70": 0.9609,
+      "beats_30ms_pct": 91.1392,
+      "beats_15ms_pct": 73.6287,
+      "same_tempo_pct": 87.6923,
+      "downbeats_right_pct": 73.8462,
+      "no_grid_pct": 0.0
+     }
+    },
+    "tempo moves": {
+     "steady (< 1%)": {
+      "songs": 778,
+      "beat_f70": 0.9852,
+      "beats_30ms_pct": 94.1922,
+      "beats_15ms_pct": 69.8404,
+      "same_tempo_pct": 90.617,
+      "downbeats_right_pct": 73.6504,
+      "no_grid_pct": 0.26
+     },
+     "1-3%": {
+      "songs": 142,
+      "beat_f70": 0.973,
+      "beats_30ms_pct": 90.0926,
+      "beats_15ms_pct": 61.1281,
+      "same_tempo_pct": 87.3239,
+      "downbeats_right_pct": 51.4085,
+      "no_grid_pct": 0.7
+     },
+     "3-8%": {
+      "songs": 141,
+      "beat_f70": 0.93,
+      "beats_30ms_pct": 86.3946,
+      "beats_15ms_pct": 53.7954,
+      "same_tempo_pct": 77.305,
+      "downbeats_right_pct": 46.0993,
+      "no_grid_pct": 1.42
+     },
+     "> 8%": {
+      "songs": 110,
+      "beat_f70": 0.7881,
+      "beats_30ms_pct": 64.5168,
+      "beats_15ms_pct": 38.1659,
+      "same_tempo_pct": 61.8182,
+      "downbeats_right_pct": 23.6364,
+      "no_grid_pct": 3.64
+     }
+    },
+    "decade": {
+     "before 1970": {
+      "songs": 19,
+      "beat_f70": 0.9691,
+      "beats_30ms_pct": 55.2632,
+      "beats_15ms_pct": 12.8231,
+      "same_tempo_pct": 84.2105,
+      "downbeats_right_pct": 42.1053,
+      "no_grid_pct": 0.0
+     },
+     "1970s": {
+      "songs": 11,
+      "beat_f70": 0.6661,
+      "beats_30ms_pct": 81.8482,
+      "beats_15ms_pct": 53.9617,
+      "same_tempo_pct": 54.5455,
+      "downbeats_right_pct": 27.2727,
+      "no_grid_pct": 0.0
+     },
+     "1980s": {
+      "songs": 39,
+      "beat_f70": 0.9815,
+      "beats_30ms_pct": 96.4953,
+      "beats_15ms_pct": 80.083,
+      "same_tempo_pct": 94.8718,
+      "downbeats_right_pct": 61.5385,
+      "no_grid_pct": 0.0
+     },
+     "1990s": {
+      "songs": 71,
+      "beat_f70": 0.9844,
+      "beats_30ms_pct": 91.8605,
+      "beats_15ms_pct": 68.6473,
+      "same_tempo_pct": 92.9577,
+      "downbeats_right_pct": 69.0141,
+      "no_grid_pct": 0.0
+     },
+     "2000s": {
+      "songs": 176,
+      "beat_f70": 0.9748,
+      "beats_30ms_pct": 93.0759,
+      "beats_15ms_pct": 69.5089,
+      "same_tempo_pct": 84.0909,
+      "downbeats_right_pct": 63.6364,
+      "no_grid_pct": 3.98
+     },
+     "2010s": {
+      "songs": 587,
+      "beat_f70": 0.9709,
+      "beats_30ms_pct": 93.3526,
+      "beats_15ms_pct": 68.7646,
+      "same_tempo_pct": 86.5417,
+      "downbeats_right_pct": 66.9506,
+      "no_grid_pct": 0.0
+     },
+     "2020s": {
+      "songs": 86,
+      "beat_f70": 0.9706,
+      "beats_30ms_pct": 93.5464,
+      "beats_15ms_pct": 69.5199,
+      "same_tempo_pct": 86.0465,
+      "downbeats_right_pct": 68.6047,
+      "no_grid_pct": 0.0
+     }
+    },
+    "playlist": {
+     "Rock playlist": {
+      "songs": 445,
+      "beat_f70": 0.9625,
+      "beats_30ms_pct": 87.9464,
+      "beats_15ms_pct": 49.7143,
+      "same_tempo_pct": 82.6966,
+      "downbeats_right_pct": 53.2584,
+      "no_grid_pct": 1.57
+     },
+     "rest of the library": {
+      "songs": 726,
+      "beat_f70": 0.9747,
+      "beats_30ms_pct": 93.3989,
+      "beats_15ms_pct": 69.6947,
+      "same_tempo_pct": 87.8788,
+      "downbeats_right_pct": 68.8705,
+      "no_grid_pct": 0.28
+     }
+    }
+   }
+  },
+  "beatgrid": {
+   "label": "beatgrid",
+   "how": "tha23rd/beatgrid, one tempo per song",
+   "all": {
+    "songs": 1171,
+    "beat_f70": 1.0,
+    "beats_30ms_pct": 97.3034,
+    "beats_15ms_pct": 83.5766,
+    "same_tempo_pct": 84.2869,
+    "downbeats_right_pct": 50.1281,
+    "no_grid_pct": 0.94
+   },
+   "groups": {
+    "genre": {
+     "Drum & bass / jungle": {
+      "songs": 70,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.8905,
+      "beats_15ms_pct": 97.6844,
+      "same_tempo_pct": 87.1429,
+      "downbeats_right_pct": 72.8571,
+      "no_grid_pct": 0.0
+     },
+     "Hip hop": {
+      "songs": 118,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.3019,
+      "beats_15ms_pct": 94.5897,
+      "same_tempo_pct": 80.5085,
+      "downbeats_right_pct": 61.0169,
+      "no_grid_pct": 0.0
+     },
+     "Soul, funk, jazz, disco": {
+      "songs": 43,
+      "beat_f70": 0.6504,
+      "beats_30ms_pct": 38.5159,
+      "beats_15ms_pct": 20.8481,
+      "same_tempo_pct": 83.7209,
+      "downbeats_right_pct": 37.2093,
+      "no_grid_pct": 0.0
+     },
+     "Dance / electronic": {
+      "songs": 228,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 100.0,
+      "beats_15ms_pct": 97.3983,
+      "same_tempo_pct": 94.2982,
+      "downbeats_right_pct": 76.3158,
+      "no_grid_pct": 0.0
+     },
+     "Rock & live": {
+      "songs": 471,
+      "beat_f70": 0.6554,
+      "beats_30ms_pct": 44.1926,
+      "beats_15ms_pct": 23.4657,
+      "same_tempo_pct": 79.6178,
+      "downbeats_right_pct": 27.3885,
+      "no_grid_pct": 1.7
+     },
+     "Pop & other": {
+      "songs": 241,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.25,
+      "beats_15ms_pct": 93.2026,
+      "same_tempo_pct": 85.0622,
+      "downbeats_right_pct": 60.166,
+      "no_grid_pct": 1.24
+     }
+    },
+    "djay BPM": {
+     "< 90": {
+      "songs": 254,
+      "beat_f70": 0.6675,
+      "beats_30ms_pct": 90.2112,
+      "beats_15ms_pct": 68.1219,
+      "same_tempo_pct": 53.5433,
+      "downbeats_right_pct": 24.0157,
+      "no_grid_pct": 3.15
+     },
+     "90-110": {
+      "songs": 307,
+      "beat_f70": 0.9981,
+      "beats_30ms_pct": 96.4286,
+      "beats_15ms_pct": 77.591,
+      "same_tempo_pct": 91.2052,
+      "downbeats_right_pct": 49.8371,
+      "no_grid_pct": 0.98
+     },
+     "110-120": {
+      "songs": 129,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.2571,
+      "beats_15ms_pct": 85.0095,
+      "same_tempo_pct": 94.5736,
+      "downbeats_right_pct": 62.7907,
+      "no_grid_pct": 0.0
+     },
+     "120-140": {
+      "songs": 306,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.6898,
+      "beats_15ms_pct": 95.3549,
+      "same_tempo_pct": 96.732,
+      "downbeats_right_pct": 65.6863,
+      "no_grid_pct": 0.0
+     },
+     "140-160": {
+      "songs": 110,
+      "beat_f70": 0.9231,
+      "beats_30ms_pct": 77.595,
+      "beats_15ms_pct": 49.7992,
+      "same_tempo_pct": 87.2727,
+      "downbeats_right_pct": 40.0,
+      "no_grid_pct": 0.0
+     },
+     "160+": {
+      "songs": 65,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.7124,
+      "beats_15ms_pct": 96.129,
+      "same_tempo_pct": 87.6923,
+      "downbeats_right_pct": 72.3077,
+      "no_grid_pct": 0.0
+     }
+    },
+    "tempo moves": {
+     "steady (< 1%)": {
+      "songs": 778,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.7845,
+      "beats_15ms_pct": 95.6578,
+      "same_tempo_pct": 87.7892,
+      "downbeats_right_pct": 72.365,
+      "no_grid_pct": 0.13
+     },
+     "1-3%": {
+      "songs": 142,
+      "beat_f70": 0.6466,
+      "beats_30ms_pct": 39.2297,
+      "beats_15ms_pct": 23.3995,
+      "same_tempo_pct": 86.6197,
+      "downbeats_right_pct": 11.9718,
+      "no_grid_pct": 0.0
+     },
+     "3-8%": {
+      "songs": 141,
+      "beat_f70": 0.4884,
+      "beats_30ms_pct": 29.3878,
+      "beats_15ms_pct": 16.1417,
+      "same_tempo_pct": 79.4326,
+      "downbeats_right_pct": 1.4184,
+      "no_grid_pct": 1.42
+     },
+     "> 8%": {
+      "songs": 110,
+      "beat_f70": 0.4621,
+      "beats_30ms_pct": 21.5489,
+      "beats_15ms_pct": 12.1979,
+      "same_tempo_pct": 62.7273,
+      "downbeats_right_pct": 4.5455,
+      "no_grid_pct": 7.27
+     }
+    },
+    "decade": {
+     "before 1970": {
+      "songs": 19,
+      "beat_f70": 0.5671,
+      "beats_30ms_pct": 28.1481,
+      "beats_15ms_pct": 13.9241,
+      "same_tempo_pct": 89.4737,
+      "downbeats_right_pct": 0.0,
+      "no_grid_pct": 0.0
+     },
+     "1970s": {
+      "songs": 11,
+      "beat_f70": 0.4517,
+      "beats_30ms_pct": 22.0513,
+      "beats_15ms_pct": 11.2821,
+      "same_tempo_pct": 45.4545,
+      "downbeats_right_pct": 0.0,
+      "no_grid_pct": 0.0
+     },
+     "1980s": {
+      "songs": 39,
+      "beat_f70": 0.8452,
+      "beats_30ms_pct": 65.4297,
+      "beats_15ms_pct": 49.0234,
+      "same_tempo_pct": 89.7436,
+      "downbeats_right_pct": 51.2821,
+      "no_grid_pct": 0.0
+     },
+     "1990s": {
+      "songs": 71,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.0634,
+      "beats_15ms_pct": 82.0,
+      "same_tempo_pct": 92.9577,
+      "downbeats_right_pct": 59.1549,
+      "no_grid_pct": 0.0
+     },
+     "2000s": {
+      "songs": 176,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.8545,
+      "beats_15ms_pct": 89.4986,
+      "same_tempo_pct": 79.5455,
+      "downbeats_right_pct": 56.25,
+      "no_grid_pct": 3.98
+     },
+     "2010s": {
+      "songs": 587,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.4832,
+      "beats_15ms_pct": 94.2797,
+      "same_tempo_pct": 85.5196,
+      "downbeats_right_pct": 58.7734,
+      "no_grid_pct": 0.17
+     },
+     "2020s": {
+      "songs": 86,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.2771,
+      "beats_15ms_pct": 91.4095,
+      "same_tempo_pct": 80.2326,
+      "downbeats_right_pct": 53.4884,
+      "no_grid_pct": 0.0
+     }
+    },
+    "playlist": {
+     "Rock playlist": {
+      "songs": 445,
+      "beat_f70": 0.6407,
+      "beats_30ms_pct": 38.4236,
+      "beats_15ms_pct": 21.2828,
+      "same_tempo_pct": 81.1236,
+      "downbeats_right_pct": 26.2921,
+      "no_grid_pct": 1.8
+     },
+     "rest of the library": {
+      "songs": 726,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.654,
+      "beats_15ms_pct": 94.8849,
+      "same_tempo_pct": 86.2259,
+      "downbeats_right_pct": 64.7383,
+      "no_grid_pct": 0.41
+     }
+    }
+   }
+  },
+  "beatgrid-auto": {
+   "label": "beatgrid auto",
+   "how": "tha23rd/beatgrid, splits where the tempo clearly changes",
+   "all": {
+    "songs": 1171,
+    "beat_f70": 1.0,
+    "beats_30ms_pct": 97.4576,
+    "beats_15ms_pct": 84.0909,
+    "same_tempo_pct": 84.2869,
+    "downbeats_right_pct": 50.7259,
+    "no_grid_pct": 0.94
+   },
+   "groups": {
+    "genre": {
+     "Drum & bass / jungle": {
+      "songs": 70,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.8905,
+      "beats_15ms_pct": 97.6844,
+      "same_tempo_pct": 87.1429,
+      "downbeats_right_pct": 72.8571,
+      "no_grid_pct": 0.0
+     },
+     "Hip hop": {
+      "songs": 118,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.3019,
+      "beats_15ms_pct": 94.5897,
+      "same_tempo_pct": 80.5085,
+      "downbeats_right_pct": 61.0169,
+      "no_grid_pct": 0.0
+     },
+     "Soul, funk, jazz, disco": {
+      "songs": 43,
+      "beat_f70": 0.745,
+      "beats_30ms_pct": 41.6284,
+      "beats_15ms_pct": 22.488,
+      "same_tempo_pct": 83.7209,
+      "downbeats_right_pct": 39.5349,
+      "no_grid_pct": 0.0
+     },
+     "Dance / electronic": {
+      "songs": 228,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 100.0,
+      "beats_15ms_pct": 97.621,
+      "same_tempo_pct": 94.2982,
+      "downbeats_right_pct": 76.7544,
+      "no_grid_pct": 0.0
+     },
+     "Rock & live": {
+      "songs": 471,
+      "beat_f70": 0.6631,
+      "beats_30ms_pct": 44.6429,
+      "beats_15ms_pct": 23.5537,
+      "same_tempo_pct": 79.6178,
+      "downbeats_right_pct": 28.0255,
+      "no_grid_pct": 1.7
+     },
+     "Pop & other": {
+      "songs": 241,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.3213,
+      "beats_15ms_pct": 93.2026,
+      "same_tempo_pct": 85.0622,
+      "downbeats_right_pct": 60.9959,
+      "no_grid_pct": 1.24
+     }
+    },
+    "djay BPM": {
+     "< 90": {
+      "songs": 254,
+      "beat_f70": 0.6675,
+      "beats_30ms_pct": 91.2088,
+      "beats_15ms_pct": 69.1447,
+      "same_tempo_pct": 53.5433,
+      "downbeats_right_pct": 24.4094,
+      "no_grid_pct": 3.15
+     },
+     "90-110": {
+      "songs": 307,
+      "beat_f70": 0.9986,
+      "beats_30ms_pct": 96.4824,
+      "beats_15ms_pct": 77.8443,
+      "same_tempo_pct": 91.2052,
+      "downbeats_right_pct": 49.8371,
+      "no_grid_pct": 0.98
+     },
+     "110-120": {
+      "songs": 129,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.3254,
+      "beats_15ms_pct": 86.1423,
+      "same_tempo_pct": 94.5736,
+      "downbeats_right_pct": 64.3411,
+      "no_grid_pct": 0.0
+     },
+     "120-140": {
+      "songs": 306,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.7595,
+      "beats_15ms_pct": 95.4572,
+      "same_tempo_pct": 96.732,
+      "downbeats_right_pct": 66.9935,
+      "no_grid_pct": 0.0
+     },
+     "140-160": {
+      "songs": 110,
+      "beat_f70": 0.9231,
+      "beats_30ms_pct": 77.595,
+      "beats_15ms_pct": 49.7992,
+      "same_tempo_pct": 87.2727,
+      "downbeats_right_pct": 40.0,
+      "no_grid_pct": 0.0
+     },
+     "160+": {
+      "songs": 65,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.7124,
+      "beats_15ms_pct": 96.129,
+      "same_tempo_pct": 87.6923,
+      "downbeats_right_pct": 72.3077,
+      "no_grid_pct": 0.0
+     }
+    },
+    "tempo moves": {
+     "steady (< 1%)": {
+      "songs": 778,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.7897,
+      "beats_15ms_pct": 95.7175,
+      "same_tempo_pct": 87.7892,
+      "downbeats_right_pct": 72.8792,
+      "no_grid_pct": 0.13
+     },
+     "1-3%": {
+      "songs": 142,
+      "beat_f70": 0.6466,
+      "beats_30ms_pct": 39.4052,
+      "beats_15ms_pct": 23.6194,
+      "same_tempo_pct": 86.6197,
+      "downbeats_right_pct": 13.3803,
+      "no_grid_pct": 0.0
+     },
+     "3-8%": {
+      "songs": 141,
+      "beat_f70": 0.5028,
+      "beats_30ms_pct": 29.3878,
+      "beats_15ms_pct": 16.1417,
+      "same_tempo_pct": 79.4326,
+      "downbeats_right_pct": 2.1277,
+      "no_grid_pct": 1.42
+     },
+     "> 8%": {
+      "songs": 110,
+      "beat_f70": 0.4621,
+      "beats_30ms_pct": 21.81,
+      "beats_15ms_pct": 12.4231,
+      "same_tempo_pct": 62.7273,
+      "downbeats_right_pct": 4.5455,
+      "no_grid_pct": 7.27
+     }
+    },
+    "decade": {
+     "before 1970": {
+      "songs": 19,
+      "beat_f70": 0.5671,
+      "beats_30ms_pct": 28.1481,
+      "beats_15ms_pct": 13.9241,
+      "same_tempo_pct": 89.4737,
+      "downbeats_right_pct": 0.0,
+      "no_grid_pct": 0.0
+     },
+     "1970s": {
+      "songs": 11,
+      "beat_f70": 0.4517,
+      "beats_30ms_pct": 22.0513,
+      "beats_15ms_pct": 11.2821,
+      "same_tempo_pct": 45.4545,
+      "downbeats_right_pct": 0.0,
+      "no_grid_pct": 0.0
+     },
+     "1980s": {
+      "songs": 39,
+      "beat_f70": 0.8452,
+      "beats_30ms_pct": 77.4441,
+      "beats_15ms_pct": 55.4783,
+      "same_tempo_pct": 89.7436,
+      "downbeats_right_pct": 51.2821,
+      "no_grid_pct": 0.0
+     },
+     "1990s": {
+      "songs": 71,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.0634,
+      "beats_15ms_pct": 82.0,
+      "same_tempo_pct": 92.9577,
+      "downbeats_right_pct": 59.1549,
+      "no_grid_pct": 0.0
+     },
+     "2000s": {
+      "songs": 176,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.9022,
+      "beats_15ms_pct": 89.5407,
+      "same_tempo_pct": 79.5455,
+      "downbeats_right_pct": 57.3864,
+      "no_grid_pct": 3.98
+     },
+     "2010s": {
+      "songs": 587,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.5585,
+      "beats_15ms_pct": 94.3128,
+      "same_tempo_pct": 85.5196,
+      "downbeats_right_pct": 58.9438,
+      "no_grid_pct": 0.17
+     },
+     "2020s": {
+      "songs": 86,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.2771,
+      "beats_15ms_pct": 91.4095,
+      "same_tempo_pct": 80.2326,
+      "downbeats_right_pct": 53.4884,
+      "no_grid_pct": 0.0
+     }
+    },
+    "playlist": {
+     "Rock playlist": {
+      "songs": 445,
+      "beat_f70": 0.6438,
+      "beats_30ms_pct": 38.9908,
+      "beats_15ms_pct": 21.4452,
+      "same_tempo_pct": 81.1236,
+      "downbeats_right_pct": 27.191,
+      "no_grid_pct": 1.8
+     },
+     "rest of the library": {
+      "songs": 726,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.6661,
+      "beats_15ms_pct": 94.9903,
+      "same_tempo_pct": 86.2259,
+      "downbeats_right_pct": 65.1515,
+      "no_grid_pct": 0.41
+     }
+    }
+   }
+  },
+  "beatgrid-variable": {
+   "label": "beatgrid variable",
+   "how": "tha23rd/beatgrid, splits harder (also phase jumps)",
+   "all": {
+    "songs": 1171,
+    "beat_f70": 1.0,
+    "beats_30ms_pct": 97.8774,
+    "beats_15ms_pct": 86.0092,
+    "same_tempo_pct": 84.1161,
+    "downbeats_right_pct": 58.5824,
+    "no_grid_pct": 0.94
+   },
+   "groups": {
+    "genre": {
+     "Drum & bass / jungle": {
+      "songs": 70,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.8521,
+      "beats_15ms_pct": 97.6415,
+      "same_tempo_pct": 87.1429,
+      "downbeats_right_pct": 71.4286,
+      "no_grid_pct": 0.0
+     },
+     "Hip hop": {
+      "songs": 118,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.2869,
+      "beats_15ms_pct": 94.3906,
+      "same_tempo_pct": 80.5085,
+      "downbeats_right_pct": 61.8644,
+      "no_grid_pct": 0.0
+     },
+     "Soul, funk, jazz, disco": {
+      "songs": 43,
+      "beat_f70": 0.9385,
+      "beats_30ms_pct": 74.8011,
+      "beats_15ms_pct": 42.2642,
+      "same_tempo_pct": 83.7209,
+      "downbeats_right_pct": 46.5116,
+      "no_grid_pct": 0.0
+     },
+     "Dance / electronic": {
+      "songs": 228,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 100.0,
+      "beats_15ms_pct": 97.7865,
+      "same_tempo_pct": 94.2982,
+      "downbeats_right_pct": 77.6316,
+      "no_grid_pct": 0.0
+     },
+     "Rock & live": {
+      "songs": 471,
+      "beat_f70": 0.9245,
+      "beats_30ms_pct": 80.3069,
+      "beats_15ms_pct": 52.7397,
+      "same_tempo_pct": 79.1932,
+      "downbeats_right_pct": 44.3737,
+      "no_grid_pct": 1.7
+     },
+     "Pop & other": {
+      "songs": 241,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.3939,
+      "beats_15ms_pct": 94.0054,
+      "same_tempo_pct": 85.0622,
+      "downbeats_right_pct": 65.1452,
+      "no_grid_pct": 1.24
+     }
+    },
+    "djay BPM": {
+     "< 90": {
+      "songs": 254,
+      "beat_f70": 0.6677,
+      "beats_30ms_pct": 92.5555,
+      "beats_15ms_pct": 73.4551,
+      "same_tempo_pct": 53.5433,
+      "downbeats_right_pct": 26.7717,
+      "no_grid_pct": 3.15
+     },
+     "90-110": {
+      "songs": 307,
+      "beat_f70": 0.9986,
+      "beats_30ms_pct": 97.1698,
+      "beats_15ms_pct": 81.0888,
+      "same_tempo_pct": 90.8795,
+      "downbeats_right_pct": 58.9577,
+      "no_grid_pct": 0.98
+     },
+     "110-120": {
+      "songs": 129,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.5366,
+      "beats_15ms_pct": 87.2247,
+      "same_tempo_pct": 92.2481,
+      "downbeats_right_pct": 76.7442,
+      "no_grid_pct": 0.0
+     },
+     "120-140": {
+      "songs": 306,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.7663,
+      "beats_15ms_pct": 95.813,
+      "same_tempo_pct": 97.0588,
+      "downbeats_right_pct": 75.817,
+      "no_grid_pct": 0.0
+     },
+     "140-160": {
+      "songs": 110,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 90.103,
+      "beats_15ms_pct": 62.0485,
+      "same_tempo_pct": 88.1818,
+      "downbeats_right_pct": 52.7273,
+      "no_grid_pct": 0.0
+     },
+     "160+": {
+      "songs": 65,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.7124,
+      "beats_15ms_pct": 95.7516,
+      "same_tempo_pct": 87.6923,
+      "downbeats_right_pct": 73.8462,
+      "no_grid_pct": 0.0
+     }
+    },
+    "tempo moves": {
+     "steady (< 1%)": {
+      "songs": 778,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.7861,
+      "beats_15ms_pct": 95.7538,
+      "same_tempo_pct": 87.7892,
+      "downbeats_right_pct": 72.8792,
+      "no_grid_pct": 0.13
+     },
+     "1-3%": {
+      "songs": 142,
+      "beat_f70": 0.9544,
+      "beats_30ms_pct": 80.6499,
+      "beats_15ms_pct": 54.9447,
+      "same_tempo_pct": 85.9155,
+      "downbeats_right_pct": 52.1127,
+      "no_grid_pct": 0.0
+     },
+     "3-8%": {
+      "songs": 141,
+      "beat_f70": 0.8124,
+      "beats_30ms_pct": 62.5806,
+      "beats_15ms_pct": 37.9147,
+      "same_tempo_pct": 78.7234,
+      "downbeats_right_pct": 24.1135,
+      "no_grid_pct": 1.42
+     },
+     "> 8%": {
+      "songs": 110,
+      "beat_f70": 0.6497,
+      "beats_30ms_pct": 50.1413,
+      "beats_15ms_pct": 30.9998,
+      "same_tempo_pct": 62.7273,
+      "downbeats_right_pct": 10.0,
+      "no_grid_pct": 7.27
+     }
+    },
+    "decade": {
+     "before 1970": {
+      "songs": 19,
+      "beat_f70": 0.7837,
+      "beats_30ms_pct": 46.8354,
+      "beats_15ms_pct": 18.3544,
+      "same_tempo_pct": 94.7368,
+      "downbeats_right_pct": 31.5789,
+      "no_grid_pct": 0.0
+     },
+     "1970s": {
+      "songs": 11,
+      "beat_f70": 0.6493,
+      "beats_30ms_pct": 55.7377,
+      "beats_15ms_pct": 38.1579,
+      "same_tempo_pct": 45.4545,
+      "downbeats_right_pct": 0.0,
+      "no_grid_pct": 0.0
+     },
+     "1980s": {
+      "songs": 39,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 96.6229,
+      "beats_15ms_pct": 76.9231,
+      "same_tempo_pct": 89.7436,
+      "downbeats_right_pct": 69.2308,
+      "no_grid_pct": 0.0
+     },
+     "1990s": {
+      "songs": 71,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.6164,
+      "beats_15ms_pct": 83.6232,
+      "same_tempo_pct": 92.9577,
+      "downbeats_right_pct": 61.9718,
+      "no_grid_pct": 0.0
+     },
+     "2000s": {
+      "songs": 176,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.9022,
+      "beats_15ms_pct": 89.5828,
+      "same_tempo_pct": 80.1136,
+      "downbeats_right_pct": 60.7955,
+      "no_grid_pct": 3.98
+     },
+     "2010s": {
+      "songs": 587,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.5585,
+      "beats_15ms_pct": 94.3439,
+      "same_tempo_pct": 85.1789,
+      "downbeats_right_pct": 64.3952,
+      "no_grid_pct": 0.17
+     },
+     "2020s": {
+      "songs": 86,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.0742,
+      "beats_15ms_pct": 91.3143,
+      "same_tempo_pct": 80.2326,
+      "downbeats_right_pct": 55.814,
+      "no_grid_pct": 0.0
+     }
+    },
+    "playlist": {
+     "Rock playlist": {
+      "songs": 445,
+      "beat_f70": 0.9245,
+      "beats_30ms_pct": 78.5822,
+      "beats_15ms_pct": 49.3225,
+      "same_tempo_pct": 80.8989,
+      "downbeats_right_pct": 44.0449,
+      "no_grid_pct": 1.8
+     },
+     "rest of the library": {
+      "songs": 726,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.6622,
+      "beats_15ms_pct": 95.1239,
+      "same_tempo_pct": 86.0882,
+      "downbeats_right_pct": 67.4931,
+      "no_grid_pct": 0.41
+     }
+    }
+   }
+  },
+  "beatgrid-folded": {
+   "label": "beatgrid variable, folded",
+   "how": "beatgrid variable, tempo folded into 72-180 BPM like Phrase",
+   "all": {
+    "songs": 1171,
+    "beat_f70": 1.0,
+    "beats_30ms_pct": 97.9339,
+    "beats_15ms_pct": 86.2069,
+    "same_tempo_pct": 86.4219,
+    "downbeats_right_pct": 59.8634,
+    "no_grid_pct": 0.94
+   },
+   "groups": {
+    "genre": {
+     "Drum & bass / jungle": {
+      "songs": 70,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.8136,
+      "beats_15ms_pct": 97.6415,
+      "same_tempo_pct": 88.5714,
+      "downbeats_right_pct": 71.4286,
+      "no_grid_pct": 0.0
+     },
+     "Hip hop": {
+      "songs": 118,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.2869,
+      "beats_15ms_pct": 94.3906,
+      "same_tempo_pct": 83.0508,
+      "downbeats_right_pct": 63.5593,
+      "no_grid_pct": 0.0
+     },
+     "Soul, funk, jazz, disco": {
+      "songs": 43,
+      "beat_f70": 0.9385,
+      "beats_30ms_pct": 74.8011,
+      "beats_15ms_pct": 42.2642,
+      "same_tempo_pct": 81.3953,
+      "downbeats_right_pct": 46.5116,
+      "no_grid_pct": 0.0
+     },
+     "Dance / electronic": {
+      "songs": 228,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 100.0,
+      "beats_15ms_pct": 97.7865,
+      "same_tempo_pct": 94.7368,
+      "downbeats_right_pct": 78.0702,
+      "no_grid_pct": 0.0
+     },
+     "Rock & live": {
+      "songs": 471,
+      "beat_f70": 0.9357,
+      "beats_30ms_pct": 80.3077,
+      "beats_15ms_pct": 52.7397,
+      "same_tempo_pct": 83.6518,
+      "downbeats_right_pct": 46.4968,
+      "no_grid_pct": 1.7
+     },
+     "Pop & other": {
+      "songs": 241,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.5614,
+      "beats_15ms_pct": 94.2568,
+      "same_tempo_pct": 85.8921,
+      "downbeats_right_pct": 65.9751,
+      "no_grid_pct": 1.24
+     }
+    },
+    "djay BPM": {
+     "< 90": {
+      "songs": 254,
+      "beat_f70": 0.6677,
+      "beats_30ms_pct": 92.446,
+      "beats_15ms_pct": 73.4551,
+      "same_tempo_pct": 51.5748,
+      "downbeats_right_pct": 26.7717,
+      "no_grid_pct": 3.15
+     },
+     "90-110": {
+      "songs": 307,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 97.1698,
+      "beats_15ms_pct": 81.0888,
+      "same_tempo_pct": 96.4169,
+      "downbeats_right_pct": 59.9349,
+      "no_grid_pct": 0.98
+     },
+     "110-120": {
+      "songs": 129,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.3254,
+      "beats_15ms_pct": 86.3946,
+      "same_tempo_pct": 93.7984,
+      "downbeats_right_pct": 76.7442,
+      "no_grid_pct": 0.0
+     },
+     "120-140": {
+      "songs": 306,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.7663,
+      "beats_15ms_pct": 95.813,
+      "same_tempo_pct": 98.6928,
+      "downbeats_right_pct": 77.1242,
+      "no_grid_pct": 0.0
+     },
+     "140-160": {
+      "songs": 110,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 96.7386,
+      "beats_15ms_pct": 81.5566,
+      "same_tempo_pct": 97.2727,
+      "downbeats_right_pct": 60.9091,
+      "no_grid_pct": 0.0
+     },
+     "160+": {
+      "songs": 65,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.7059,
+      "beats_15ms_pct": 95.5224,
+      "same_tempo_pct": 84.6154,
+      "downbeats_right_pct": 72.3077,
+      "no_grid_pct": 0.0
+     }
+    },
+    "tempo moves": {
+     "steady (< 1%)": {
+      "songs": 778,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.7879,
+      "beats_15ms_pct": 95.8314,
+      "same_tempo_pct": 90.2314,
+      "downbeats_right_pct": 74.6787,
+      "no_grid_pct": 0.13
+     },
+     "1-3%": {
+      "songs": 142,
+      "beat_f70": 0.9562,
+      "beats_30ms_pct": 79.5603,
+      "beats_15ms_pct": 53.2747,
+      "same_tempo_pct": 90.8451,
+      "downbeats_right_pct": 52.1127,
+      "no_grid_pct": 0.0
+     },
+     "3-8%": {
+      "songs": 141,
+      "beat_f70": 0.8235,
+      "beats_30ms_pct": 62.5806,
+      "beats_15ms_pct": 37.7016,
+      "same_tempo_pct": 79.4326,
+      "downbeats_right_pct": 24.8227,
+      "no_grid_pct": 1.42
+     },
+     "> 8%": {
+      "songs": 110,
+      "beat_f70": 0.6497,
+      "beats_30ms_pct": 49.0244,
+      "beats_15ms_pct": 30.8002,
+      "same_tempo_pct": 62.7273,
+      "downbeats_right_pct": 10.0,
+      "no_grid_pct": 7.27
+     }
+    },
+    "decade": {
+     "before 1970": {
+      "songs": 19,
+      "beat_f70": 0.7837,
+      "beats_30ms_pct": 46.8354,
+      "beats_15ms_pct": 18.3544,
+      "same_tempo_pct": 94.7368,
+      "downbeats_right_pct": 31.5789,
+      "no_grid_pct": 0.0
+     },
+     "1970s": {
+      "songs": 11,
+      "beat_f70": 0.6493,
+      "beats_30ms_pct": 55.7377,
+      "beats_15ms_pct": 38.1579,
+      "same_tempo_pct": 54.5455,
+      "downbeats_right_pct": 0.0,
+      "no_grid_pct": 0.0
+     },
+     "1980s": {
+      "songs": 39,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 96.6229,
+      "beats_15ms_pct": 76.9231,
+      "same_tempo_pct": 94.8718,
+      "downbeats_right_pct": 71.7949,
+      "no_grid_pct": 0.0
+     },
+     "1990s": {
+      "songs": 71,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.6164,
+      "beats_15ms_pct": 83.6232,
+      "same_tempo_pct": 92.9577,
+      "downbeats_right_pct": 63.3803,
+      "no_grid_pct": 0.0
+     },
+     "2000s": {
+      "songs": 176,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.9357,
+      "beats_15ms_pct": 89.7987,
+      "same_tempo_pct": 83.5227,
+      "downbeats_right_pct": 62.5,
+      "no_grid_pct": 3.98
+     },
+     "2010s": {
+      "songs": 587,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.5585,
+      "beats_15ms_pct": 94.3439,
+      "same_tempo_pct": 87.3935,
+      "downbeats_right_pct": 65.4174,
+      "no_grid_pct": 0.17
+     },
+     "2020s": {
+      "songs": 86,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.3939,
+      "beats_15ms_pct": 91.9013,
+      "same_tempo_pct": 82.5581,
+      "downbeats_right_pct": 58.1395,
+      "no_grid_pct": 0.0
+     }
+    },
+    "playlist": {
+     "Rock playlist": {
+      "songs": 445,
+      "beat_f70": 0.9296,
+      "beats_30ms_pct": 78.3715,
+      "beats_15ms_pct": 48.5849,
+      "same_tempo_pct": 84.4944,
+      "downbeats_right_pct": 45.618,
+      "no_grid_pct": 1.8
+     },
+     "rest of the library": {
+      "songs": 726,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.6705,
+      "beats_15ms_pct": 95.2757,
+      "same_tempo_pct": 87.6033,
+      "downbeats_right_pct": 68.595,
+      "no_grid_pct": 0.41
+     }
+    }
+   }
+  },
+  "fluid": {
+   "label": "Phrase fluid",
+   "how": "Phrase's beats moved 7.6 ms earlier and smoothed over 9 beats: every beat placed on its own",
+   "all": {
+    "songs": 1171,
+    "beat_f70": 0.9671,
+    "beats_30ms_pct": 93.8614,
+    "beats_15ms_pct": 79.1523,
+    "same_tempo_pct": 85.9095,
+    "downbeats_right_pct": 62.2545,
+    "no_grid_pct": 0.77
+   },
+   "groups": {
+    "genre": {
+     "Drum & bass / jungle": {
+      "songs": 70,
+      "beat_f70": 0.9597,
+      "beats_30ms_pct": 92.591,
+      "beats_15ms_pct": 86.9968,
+      "same_tempo_pct": 87.1429,
+      "downbeats_right_pct": 71.4286,
+      "no_grid_pct": 0.0
+     },
+     "Hip hop": {
+      "songs": 118,
+      "beat_f70": 0.9755,
+      "beats_30ms_pct": 95.5412,
+      "beats_15ms_pct": 83.5321,
+      "same_tempo_pct": 86.4407,
+      "downbeats_right_pct": 66.1017,
+      "no_grid_pct": 0.0
+     },
+     "Soul, funk, jazz, disco": {
+      "songs": 43,
+      "beat_f70": 0.935,
+      "beats_30ms_pct": 91.0053,
+      "beats_15ms_pct": 78.5714,
+      "same_tempo_pct": 86.0465,
+      "downbeats_right_pct": 53.4884,
+      "no_grid_pct": 0.0
+     },
+     "Dance / electronic": {
+      "songs": 228,
+      "beat_f70": 0.9841,
+      "beats_30ms_pct": 96.0928,
+      "beats_15ms_pct": 83.6918,
+      "same_tempo_pct": 92.9825,
+      "downbeats_right_pct": 72.807,
+      "no_grid_pct": 0.0
+     },
+     "Rock & live": {
+      "songs": 471,
+      "beat_f70": 0.9536,
+      "beats_30ms_pct": 92.1053,
+      "beats_15ms_pct": 72.5118,
+      "same_tempo_pct": 81.9533,
+      "downbeats_right_pct": 53.2909,
+      "no_grid_pct": 1.7
+     },
+     "Pop & other": {
+      "songs": 241,
+      "beat_f70": 0.9658,
+      "beats_30ms_pct": 93.75,
+      "beats_15ms_pct": 81.9444,
+      "same_tempo_pct": 86.3071,
+      "downbeats_right_pct": 66.805,
+      "no_grid_pct": 0.41
+     }
+    },
+    "djay BPM": {
+     "< 90": {
+      "songs": 254,
+      "beat_f70": 0.8885,
+      "beats_30ms_pct": 92.2432,
+      "beats_15ms_pct": 75.796,
+      "same_tempo_pct": 61.4173,
+      "downbeats_right_pct": 40.1575,
+      "no_grid_pct": 3.15
+     },
+     "90-110": {
+      "songs": 307,
+      "beat_f70": 0.9758,
+      "beats_30ms_pct": 94.697,
+      "beats_15ms_pct": 83.1522,
+      "same_tempo_pct": 92.8339,
+      "downbeats_right_pct": 62.215,
+      "no_grid_pct": 0.33
+     },
+     "110-120": {
+      "songs": 129,
+      "beat_f70": 0.9867,
+      "beats_30ms_pct": 96.3391,
+      "beats_15ms_pct": 83.9662,
+      "same_tempo_pct": 94.5736,
+      "downbeats_right_pct": 77.5194,
+      "no_grid_pct": 0.0
+     },
+     "120-140": {
+      "songs": 306,
+      "beat_f70": 0.9816,
+      "beats_30ms_pct": 94.916,
+      "beats_15ms_pct": 77.8436,
+      "same_tempo_pct": 97.3856,
+      "downbeats_right_pct": 73.8562,
+      "no_grid_pct": 0.0
+     },
+     "140-160": {
+      "songs": 110,
+      "beat_f70": 0.8991,
+      "beats_30ms_pct": 83.61,
+      "beats_15ms_pct": 61.6487,
+      "same_tempo_pct": 78.1818,
+      "downbeats_right_pct": 56.3636,
+      "no_grid_pct": 0.0
+     },
+     "160+": {
+      "songs": 65,
+      "beat_f70": 0.9597,
+      "beats_30ms_pct": 91.9094,
+      "beats_15ms_pct": 85.5232,
+      "same_tempo_pct": 90.7692,
+      "downbeats_right_pct": 73.8462,
+      "no_grid_pct": 0.0
+     }
+    },
+    "tempo moves": {
+     "steady (< 1%)": {
+      "songs": 778,
+      "beat_f70": 0.9799,
+      "beats_30ms_pct": 95.804,
+      "beats_15ms_pct": 84.4923,
+      "same_tempo_pct": 90.4884,
+      "downbeats_right_pct": 72.7506,
+      "no_grid_pct": 0.26
+     },
+     "1-3%": {
+      "songs": 142,
+      "beat_f70": 0.9698,
+      "beats_30ms_pct": 92.6654,
+      "beats_15ms_pct": 74.1486,
+      "same_tempo_pct": 85.9155,
+      "downbeats_right_pct": 51.4085,
+      "no_grid_pct": 0.7
+     },
+     "3-8%": {
+      "songs": 141,
+      "beat_f70": 0.9212,
+      "beats_30ms_pct": 89.8239,
+      "beats_15ms_pct": 69.0402,
+      "same_tempo_pct": 76.5957,
+      "downbeats_right_pct": 46.0993,
+      "no_grid_pct": 1.42
+     },
+     "> 8%": {
+      "songs": 110,
+      "beat_f70": 0.7796,
+      "beats_30ms_pct": 72.7878,
+      "beats_15ms_pct": 47.6363,
+      "same_tempo_pct": 65.4545,
+      "downbeats_right_pct": 22.7273,
+      "no_grid_pct": 3.64
+     }
+    },
+    "decade": {
+     "before 1970": {
+      "songs": 19,
+      "beat_f70": 0.9555,
+      "beats_30ms_pct": 79.9435,
+      "beats_15ms_pct": 26.6667,
+      "same_tempo_pct": 84.2105,
+      "downbeats_right_pct": 42.1053,
+      "no_grid_pct": 0.0
+     },
+     "1970s": {
+      "songs": 11,
+      "beat_f70": 0.6637,
+      "beats_30ms_pct": 80.8791,
+      "beats_15ms_pct": 70.2632,
+      "same_tempo_pct": 54.5455,
+      "downbeats_right_pct": 27.2727,
+      "no_grid_pct": 0.0
+     },
+     "1980s": {
+      "songs": 39,
+      "beat_f70": 0.9795,
+      "beats_30ms_pct": 96.6887,
+      "beats_15ms_pct": 88.7931,
+      "same_tempo_pct": 92.3077,
+      "downbeats_right_pct": 58.9744,
+      "no_grid_pct": 0.0
+     },
+     "1990s": {
+      "songs": 71,
+      "beat_f70": 0.9763,
+      "beats_30ms_pct": 94.1748,
+      "beats_15ms_pct": 82.6705,
+      "same_tempo_pct": 94.3662,
+      "downbeats_right_pct": 69.0141,
+      "no_grid_pct": 0.0
+     },
+     "2000s": {
+      "songs": 176,
+      "beat_f70": 0.9692,
+      "beats_30ms_pct": 94.1679,
+      "beats_15ms_pct": 82.7607,
+      "same_tempo_pct": 83.5227,
+      "downbeats_right_pct": 63.6364,
+      "no_grid_pct": 3.98
+     },
+     "2010s": {
+      "songs": 587,
+      "beat_f70": 0.9692,
+      "beats_30ms_pct": 94.6452,
+      "beats_15ms_pct": 81.3842,
+      "same_tempo_pct": 86.201,
+      "downbeats_right_pct": 65.7581,
+      "no_grid_pct": 0.0
+     },
+     "2020s": {
+      "songs": 86,
+      "beat_f70": 0.9684,
+      "beats_30ms_pct": 93.6862,
+      "beats_15ms_pct": 81.0109,
+      "same_tempo_pct": 87.2093,
+      "downbeats_right_pct": 67.4419,
+      "no_grid_pct": 0.0
+     }
+    },
+    "playlist": {
+     "Rock playlist": {
+      "songs": 445,
+      "beat_f70": 0.9552,
+      "beats_30ms_pct": 91.954,
+      "beats_15ms_pct": 72.5601,
+      "same_tempo_pct": 82.4719,
+      "downbeats_right_pct": 53.2584,
+      "no_grid_pct": 1.57
+     },
+     "rest of the library": {
+      "songs": 726,
+      "beat_f70": 0.9722,
+      "beats_30ms_pct": 94.7573,
+      "beats_15ms_pct": 82.4998,
+      "same_tempo_pct": 88.0165,
+      "downbeats_right_pct": 67.7686,
+      "no_grid_pct": 0.28
+     }
+    }
+   }
+  },
+  "hybrid": {
+   "label": "Hybrid",
+   "how": "beatgrid variable (folded) where it agrees with Phrase fluid (85% of beats within 25 ms), else Phrase fluid",
+   "all": {
+    "songs": 1171,
+    "beat_f70": 0.9938,
+    "beats_30ms_pct": 95.8855,
+    "beats_15ms_pct": 80.5627,
+    "same_tempo_pct": 85.9095,
+    "downbeats_right_pct": 61.8275,
+    "no_grid_pct": 0.77
+   },
+   "groups": {
+    "genre": {
+     "Drum & bass / jungle": {
+      "songs": 70,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.4598,
+      "beats_15ms_pct": 95.637,
+      "same_tempo_pct": 87.1429,
+      "downbeats_right_pct": 70.0,
+      "no_grid_pct": 0.0
+     },
+     "Hip hop": {
+      "songs": 118,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 97.5204,
+      "beats_15ms_pct": 89.7019,
+      "same_tempo_pct": 86.4407,
+      "downbeats_right_pct": 62.7119,
+      "no_grid_pct": 0.0
+     },
+     "Soul, funk, jazz, disco": {
+      "songs": 43,
+      "beat_f70": 0.9511,
+      "beats_30ms_pct": 91.1672,
+      "beats_15ms_pct": 78.5714,
+      "same_tempo_pct": 86.0465,
+      "downbeats_right_pct": 55.814,
+      "no_grid_pct": 0.0
+     },
+     "Dance / electronic": {
+      "songs": 228,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.6037,
+      "beats_15ms_pct": 93.4225,
+      "same_tempo_pct": 92.9825,
+      "downbeats_right_pct": 75.0,
+      "no_grid_pct": 0.0
+     },
+     "Rock & live": {
+      "songs": 471,
+      "beat_f70": 0.9607,
+      "beats_30ms_pct": 92.1053,
+      "beats_15ms_pct": 72.0879,
+      "same_tempo_pct": 81.9533,
+      "downbeats_right_pct": 53.5032,
+      "no_grid_pct": 1.7
+     },
+     "Pop & other": {
+      "songs": 241,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 97.4763,
+      "beats_15ms_pct": 84.0,
+      "same_tempo_pct": 86.3071,
+      "downbeats_right_pct": 63.9004,
+      "no_grid_pct": 0.41
+     }
+    },
+    "djay BPM": {
+     "< 90": {
+      "songs": 254,
+      "beat_f70": 0.8885,
+      "beats_30ms_pct": 92.5545,
+      "beats_15ms_pct": 76.0221,
+      "same_tempo_pct": 61.4173,
+      "downbeats_right_pct": 36.2205,
+      "no_grid_pct": 3.15
+     },
+     "90-110": {
+      "songs": 307,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 97.3262,
+      "beats_15ms_pct": 83.4884,
+      "same_tempo_pct": 92.8339,
+      "downbeats_right_pct": 61.2378,
+      "no_grid_pct": 0.33
+     },
+     "110-120": {
+      "songs": 129,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 97.3626,
+      "beats_15ms_pct": 83.956,
+      "same_tempo_pct": 94.5736,
+      "downbeats_right_pct": 80.6202,
+      "no_grid_pct": 0.0
+     },
+     "120-140": {
+      "songs": 306,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.0949,
+      "beats_15ms_pct": 85.6406,
+      "same_tempo_pct": 97.3856,
+      "downbeats_right_pct": 75.817,
+      "no_grid_pct": 0.0
+     },
+     "140-160": {
+      "songs": 110,
+      "beat_f70": 0.906,
+      "beats_30ms_pct": 84.2207,
+      "beats_15ms_pct": 63.6455,
+      "same_tempo_pct": 78.1818,
+      "downbeats_right_pct": 54.5455,
+      "no_grid_pct": 0.0
+     },
+     "160+": {
+      "songs": 65,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.3464,
+      "beats_15ms_pct": 94.7054,
+      "same_tempo_pct": 90.7692,
+      "downbeats_right_pct": 73.8462,
+      "no_grid_pct": 0.0
+     }
+    },
+    "tempo moves": {
+     "steady (< 1%)": {
+      "songs": 778,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.3443,
+      "beats_15ms_pct": 91.9662,
+      "same_tempo_pct": 90.4884,
+      "downbeats_right_pct": 72.108,
+      "no_grid_pct": 0.26
+     },
+     "1-3%": {
+      "songs": 142,
+      "beat_f70": 0.9757,
+      "beats_30ms_pct": 90.4116,
+      "beats_15ms_pct": 69.7235,
+      "same_tempo_pct": 85.9155,
+      "downbeats_right_pct": 52.1127,
+      "no_grid_pct": 0.7
+     },
+     "3-8%": {
+      "songs": 141,
+      "beat_f70": 0.9212,
+      "beats_30ms_pct": 89.5899,
+      "beats_15ms_pct": 69.2537,
+      "same_tempo_pct": 76.5957,
+      "downbeats_right_pct": 45.3901,
+      "no_grid_pct": 1.42
+     },
+     "> 8%": {
+      "songs": 110,
+      "beat_f70": 0.7796,
+      "beats_30ms_pct": 72.7878,
+      "beats_15ms_pct": 47.6363,
+      "same_tempo_pct": 65.4545,
+      "downbeats_right_pct": 22.7273,
+      "no_grid_pct": 3.64
+     }
+    },
+    "decade": {
+     "before 1970": {
+      "songs": 19,
+      "beat_f70": 0.9555,
+      "beats_30ms_pct": 79.9435,
+      "beats_15ms_pct": 26.6667,
+      "same_tempo_pct": 84.2105,
+      "downbeats_right_pct": 42.1053,
+      "no_grid_pct": 0.0
+     },
+     "1970s": {
+      "songs": 11,
+      "beat_f70": 0.6637,
+      "beats_30ms_pct": 80.8791,
+      "beats_15ms_pct": 69.0909,
+      "same_tempo_pct": 54.5455,
+      "downbeats_right_pct": 18.1818,
+      "no_grid_pct": 0.0
+     },
+     "1980s": {
+      "songs": 39,
+      "beat_f70": 0.9992,
+      "beats_30ms_pct": 97.006,
+      "beats_15ms_pct": 84.3829,
+      "same_tempo_pct": 92.3077,
+      "downbeats_right_pct": 66.6667,
+      "no_grid_pct": 0.0
+     },
+     "1990s": {
+      "songs": 71,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 97.9592,
+      "beats_15ms_pct": 82.6705,
+      "same_tempo_pct": 94.3662,
+      "downbeats_right_pct": 66.1972,
+      "no_grid_pct": 0.0
+     },
+     "2000s": {
+      "songs": 176,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 97.3593,
+      "beats_15ms_pct": 85.0956,
+      "same_tempo_pct": 83.5227,
+      "downbeats_right_pct": 65.3409,
+      "no_grid_pct": 3.98
+     },
+     "2010s": {
+      "songs": 587,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 97.8774,
+      "beats_15ms_pct": 86.7713,
+      "same_tempo_pct": 86.201,
+      "downbeats_right_pct": 65.7581,
+      "no_grid_pct": 0.0
+     },
+     "2020s": {
+      "songs": 86,
+      "beat_f70": 0.9969,
+      "beats_30ms_pct": 96.476,
+      "beats_15ms_pct": 85.8791,
+      "same_tempo_pct": 87.2093,
+      "downbeats_right_pct": 60.4651,
+      "no_grid_pct": 0.0
+     }
+    },
+    "playlist": {
+     "Rock playlist": {
+      "songs": 445,
+      "beat_f70": 0.9661,
+      "beats_30ms_pct": 92.0502,
+      "beats_15ms_pct": 71.8346,
+      "same_tempo_pct": 82.4719,
+      "downbeats_right_pct": 52.809,
+      "no_grid_pct": 1.57
+     },
+     "rest of the library": {
+      "songs": 726,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.5303,
+      "beats_15ms_pct": 89.6014,
+      "same_tempo_pct": 88.0165,
+      "downbeats_right_pct": 67.3554,
+      "no_grid_pct": 0.28
+     }
+    }
+   }
+  },
+  "mixxx": {
+   "label": "Mixxx constant",
+   "how": "Mixxx 2.5's analyzer: Queen Mary beats, then BeatUtils constant regions",
+   "all": {
+    "songs": 1171,
+    "beat_f70": 0.7838,
+    "beats_30ms_pct": 89.0435,
+    "beats_15ms_pct": 60.5634,
+    "same_tempo_pct": 77.9675,
+    "no_grid_pct": 0.0
+   },
+   "groups": {
+    "genre": {
+     "Drum & bass / jungle": {
+      "songs": 70,
+      "beat_f70": 0.6672,
+      "beats_30ms_pct": 50.0225,
+      "beats_15ms_pct": 49.8019,
+      "same_tempo_pct": 40.0,
+      "no_grid_pct": 0.0
+     },
+     "Hip hop": {
+      "songs": 118,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.3057,
+      "beats_15ms_pct": 88.078,
+      "same_tempo_pct": 77.9661,
+      "no_grid_pct": 0.0
+     },
+     "Soul, funk, jazz, disco": {
+      "songs": 43,
+      "beat_f70": 0.4348,
+      "beats_30ms_pct": 29.3556,
+      "beats_15ms_pct": 15.8451,
+      "same_tempo_pct": 81.3953,
+      "no_grid_pct": 0.0
+     },
+     "Dance / electronic": {
+      "songs": 228,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.8198,
+      "beats_15ms_pct": 94.969,
+      "same_tempo_pct": 90.3509,
+      "no_grid_pct": 0.0
+     },
+     "Rock & live": {
+      "songs": 471,
+      "beat_f70": 0.4637,
+      "beats_30ms_pct": 31.4815,
+      "beats_15ms_pct": 17.9625,
+      "same_tempo_pct": 75.5839,
+      "no_grid_pct": 0.0
+     },
+     "Pop & other": {
+      "songs": 241,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.9583,
+      "beats_15ms_pct": 88.5135,
+      "same_tempo_pct": 81.3278,
+      "no_grid_pct": 0.0
+     }
+    },
+    "djay BPM": {
+     "< 90": {
+      "songs": 254,
+      "beat_f70": 0.6426,
+      "beats_30ms_pct": 64.3856,
+      "beats_15ms_pct": 37.9654,
+      "same_tempo_pct": 36.2205,
+      "no_grid_pct": 0.0
+     },
+     "90-110": {
+      "songs": 307,
+      "beat_f70": 0.9874,
+      "beats_30ms_pct": 88.8,
+      "beats_15ms_pct": 57.3379,
+      "same_tempo_pct": 93.8111,
+      "no_grid_pct": 0.0
+     },
+     "110-120": {
+      "songs": 129,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 96.7136,
+      "beats_15ms_pct": 74.0659,
+      "same_tempo_pct": 94.5736,
+      "no_grid_pct": 0.0
+     },
+     "120-140": {
+      "songs": 306,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 98.9958,
+      "beats_15ms_pct": 88.1986,
+      "same_tempo_pct": 96.732,
+      "no_grid_pct": 0.0
+     },
+     "140-160": {
+      "songs": 110,
+      "beat_f70": 0.9922,
+      "beats_30ms_pct": 89.1095,
+      "beats_15ms_pct": 53.5349,
+      "same_tempo_pct": 91.8182,
+      "no_grid_pct": 0.0
+     },
+     "160+": {
+      "songs": 65,
+      "beat_f70": 0.6671,
+      "beats_30ms_pct": 49.9353,
+      "beats_15ms_pct": 49.011,
+      "same_tempo_pct": 21.5385,
+      "no_grid_pct": 0.0
+     }
+    },
+    "tempo moves": {
+     "steady (< 1%)": {
+      "songs": 778,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.5742,
+      "beats_15ms_pct": 91.9491,
+      "same_tempo_pct": 82.3907,
+      "no_grid_pct": 0.0
+     },
+     "1-3%": {
+      "songs": 142,
+      "beat_f70": 0.4581,
+      "beats_30ms_pct": 30.0526,
+      "beats_15ms_pct": 17.7398,
+      "same_tempo_pct": 84.507,
+      "no_grid_pct": 0.0
+     },
+     "3-8%": {
+      "songs": 141,
+      "beat_f70": 0.3559,
+      "beats_30ms_pct": 22.6933,
+      "beats_15ms_pct": 12.4161,
+      "same_tempo_pct": 66.6667,
+      "no_grid_pct": 0.0
+     },
+     "> 8%": {
+      "songs": 110,
+      "beat_f70": 0.3236,
+      "beats_30ms_pct": 19.0517,
+      "beats_15ms_pct": 10.62,
+      "same_tempo_pct": 52.7273,
+      "no_grid_pct": 0.0
+     }
+    },
+    "decade": {
+     "before 1970": {
+      "songs": 19,
+      "beat_f70": 0.3375,
+      "beats_30ms_pct": 20.5056,
+      "beats_15ms_pct": 8.3333,
+      "same_tempo_pct": 63.1579,
+      "no_grid_pct": 0.0
+     },
+     "1970s": {
+      "songs": 11,
+      "beat_f70": 0.3268,
+      "beats_30ms_pct": 20.1835,
+      "beats_15ms_pct": 12.2727,
+      "same_tempo_pct": 54.5455,
+      "no_grid_pct": 0.0
+     },
+     "1980s": {
+      "songs": 39,
+      "beat_f70": 0.7378,
+      "beats_30ms_pct": 52.5157,
+      "beats_15ms_pct": 38.3648,
+      "same_tempo_pct": 89.7436,
+      "no_grid_pct": 0.0
+     },
+     "1990s": {
+      "songs": 71,
+      "beat_f70": 0.9898,
+      "beats_30ms_pct": 92.3188,
+      "beats_15ms_pct": 21.6981,
+      "same_tempo_pct": 84.507,
+      "no_grid_pct": 0.0
+     },
+     "2000s": {
+      "songs": 176,
+      "beat_f70": 0.9962,
+      "beats_30ms_pct": 95.1458,
+      "beats_15ms_pct": 75.6067,
+      "same_tempo_pct": 76.1364,
+      "no_grid_pct": 0.0
+     },
+     "2010s": {
+      "songs": 587,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 97.8814,
+      "beats_15ms_pct": 84.1438,
+      "same_tempo_pct": 79.046,
+      "no_grid_pct": 0.0
+     },
+     "2020s": {
+      "songs": 86,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.0659,
+      "beats_15ms_pct": 90.4946,
+      "same_tempo_pct": 68.6047,
+      "no_grid_pct": 0.0
+     }
+    },
+    "playlist": {
+     "Rock playlist": {
+      "songs": 445,
+      "beat_f70": 0.4348,
+      "beats_30ms_pct": 28.8265,
+      "beats_15ms_pct": 16.2088,
+      "same_tempo_pct": 77.0787,
+      "no_grid_pct": 0.0
+     },
+     "rest of the library": {
+      "songs": 726,
+      "beat_f70": 1.0,
+      "beats_30ms_pct": 99.0993,
+      "beats_15ms_pct": 88.781,
+      "same_tempo_pct": 78.5124,
+      "no_grid_pct": 0.0
+     }
+    }
+   }
+  },
+  "mixxx-variable": {
+   "label": "Mixxx beat map",
+   "how": "Mixxx's Queen Mary beats as a beat map (Assume constant tempo off)",
+   "all": {
+    "songs": 1171,
+    "beat_f70": 0.9275,
+    "beats_30ms_pct": 90.0621,
+    "beats_15ms_pct": 73.8693,
+    "same_tempo_pct": 77.7968,
+    "no_grid_pct": 0.0
+   },
+   "groups": {
+    "genre": {
+     "Drum & bass / jungle": {
+      "songs": 70,
+      "beat_f70": 0.6596,
+      "beats_30ms_pct": 49.7071,
+      "beats_15ms_pct": 47.9957,
+      "same_tempo_pct": 38.5714,
+      "no_grid_pct": 0.0
+     },
+     "Hip hop": {
+      "songs": 118,
+      "beat_f70": 0.9447,
+      "beats_30ms_pct": 93.9492,
+      "beats_15ms_pct": 84.4699,
+      "same_tempo_pct": 76.2712,
+      "no_grid_pct": 0.0
+     },
+     "Soul, funk, jazz, disco": {
+      "songs": 43,
+      "beat_f70": 0.8545,
+      "beats_30ms_pct": 73.3485,
+      "beats_15ms_pct": 40.8421,
+      "same_tempo_pct": 79.0698,
+      "no_grid_pct": 0.0
+     },
+     "Dance / electronic": {
+      "songs": 228,
+      "beat_f70": 0.9615,
+      "beats_30ms_pct": 94.391,
+      "beats_15ms_pct": 86.4388,
+      "same_tempo_pct": 90.3509,
+      "no_grid_pct": 0.0
+     },
+     "Rock & live": {
+      "songs": 471,
+      "beat_f70": 0.9064,
+      "beats_30ms_pct": 85.6913,
+      "beats_15ms_pct": 58.5586,
+      "same_tempo_pct": 76.2208,
+      "no_grid_pct": 0.0
+     },
+     "Pop & other": {
+      "songs": 241,
+      "beat_f70": 0.9434,
+      "beats_30ms_pct": 91.5254,
+      "beats_15ms_pct": 81.4732,
+      "same_tempo_pct": 80.9129,
+      "no_grid_pct": 0.0
+     }
+    },
+    "djay BPM": {
+     "< 90": {
+      "songs": 254,
+      "beat_f70": 0.6502,
+      "beats_30ms_pct": 85.7499,
+      "beats_15ms_pct": 65.8847,
+      "same_tempo_pct": 33.8583,
+      "no_grid_pct": 0.0
+     },
+     "90-110": {
+      "songs": 307,
+      "beat_f70": 0.9518,
+      "beats_30ms_pct": 89.8667,
+      "beats_15ms_pct": 73.0061,
+      "same_tempo_pct": 94.4625,
+      "no_grid_pct": 0.0
+     },
+     "110-120": {
+      "songs": 129,
+      "beat_f70": 0.977,
+      "beats_30ms_pct": 95.1531,
+      "beats_15ms_pct": 82.5949,
+      "same_tempo_pct": 95.3488,
+      "no_grid_pct": 0.0
+     },
+     "120-140": {
+      "songs": 306,
+      "beat_f70": 0.9642,
+      "beats_30ms_pct": 92.4765,
+      "beats_15ms_pct": 81.4385,
+      "same_tempo_pct": 96.732,
+      "no_grid_pct": 0.0
+     },
+     "140-160": {
+      "songs": 110,
+      "beat_f70": 0.9592,
+      "beats_30ms_pct": 91.3329,
+      "beats_15ms_pct": 77.1701,
+      "same_tempo_pct": 91.8182,
+      "no_grid_pct": 0.0
+     },
+     "160+": {
+      "songs": 65,
+      "beat_f70": 0.6558,
+      "beats_30ms_pct": 47.9484,
+      "beats_15ms_pct": 43.6709,
+      "same_tempo_pct": 23.0769,
+      "no_grid_pct": 0.0
+     }
+    },
+    "tempo moves": {
+     "steady (< 1%)": {
+      "songs": 778,
+      "beat_f70": 0.9549,
+      "beats_30ms_pct": 94.1396,
+      "beats_15ms_pct": 83.9743,
+      "same_tempo_pct": 81.8766,
+      "no_grid_pct": 0.0
+     },
+     "1-3%": {
+      "songs": 142,
+      "beat_f70": 0.9442,
+      "beats_30ms_pct": 86.626,
+      "beats_15ms_pct": 58.0418,
+      "same_tempo_pct": 84.507,
+      "no_grid_pct": 0.0
+     },
+     "3-8%": {
+      "songs": 141,
+      "beat_f70": 0.7618,
+      "beats_30ms_pct": 73.7342,
+      "beats_15ms_pct": 43.8859,
+      "same_tempo_pct": 66.6667,
+      "no_grid_pct": 0.0
+     },
+     "> 8%": {
+      "songs": 110,
+      "beat_f70": 0.6837,
+      "beats_30ms_pct": 55.924,
+      "beats_15ms_pct": 29.9987,
+      "same_tempo_pct": 54.5455,
+      "no_grid_pct": 0.0
+     }
+    },
+    "decade": {
+     "before 1970": {
+      "songs": 19,
+      "beat_f70": 0.8785,
+      "beats_30ms_pct": 53.6517,
+      "beats_15ms_pct": 11.8182,
+      "same_tempo_pct": 68.4211,
+      "no_grid_pct": 0.0
+     },
+     "1970s": {
+      "songs": 11,
+      "beat_f70": 0.6472,
+      "beats_30ms_pct": 84.5455,
+      "beats_15ms_pct": 65.942,
+      "same_tempo_pct": 45.4545,
+      "no_grid_pct": 0.0
+     },
+     "1980s": {
+      "songs": 39,
+      "beat_f70": 0.9774,
+      "beats_30ms_pct": 95.8637,
+      "beats_15ms_pct": 81.28,
+      "same_tempo_pct": 92.3077,
+      "no_grid_pct": 0.0
+     },
+     "1990s": {
+      "songs": 71,
+      "beat_f70": 0.9471,
+      "beats_30ms_pct": 92.8166,
+      "beats_15ms_pct": 76.8932,
+      "same_tempo_pct": 85.9155,
+      "no_grid_pct": 0.0
+     },
+     "2000s": {
+      "songs": 176,
+      "beat_f70": 0.927,
+      "beats_30ms_pct": 91.3068,
+      "beats_15ms_pct": 81.2311,
+      "same_tempo_pct": 76.1364,
+      "no_grid_pct": 0.0
+     },
+     "2010s": {
+      "songs": 587,
+      "beat_f70": 0.9323,
+      "beats_30ms_pct": 91.6309,
+      "beats_15ms_pct": 80.2778,
+      "same_tempo_pct": 78.7053,
+      "no_grid_pct": 0.0
+     },
+     "2020s": {
+      "songs": 86,
+      "beat_f70": 0.8123,
+      "beats_30ms_pct": 90.3331,
+      "beats_15ms_pct": 80.8832,
+      "same_tempo_pct": 68.6047,
+      "no_grid_pct": 0.0
+     }
+    },
+    "playlist": {
+     "Rock playlist": {
+      "songs": 445,
+      "beat_f70": 0.9064,
+      "beats_30ms_pct": 84.0108,
+      "beats_15ms_pct": 54.9165,
+      "same_tempo_pct": 76.6292,
+      "no_grid_pct": 0.0
+     },
+     "rest of the library": {
+      "songs": 726,
+      "beat_f70": 0.9362,
+      "beats_30ms_pct": 92.6425,
+      "beats_15ms_pct": 82.7407,
+      "same_tempo_pct": 78.5124,
+      "no_grid_pct": 0.0
+     }
+    }
+   }
+  },
+  "essentia": {
+   "label": "essentia multifeature",
+   "how": "Essentia RhythmExtractor2013, multifeature (AGPL, reference only)",
+   "all": {
+    "songs": 1171,
+    "beat_f70": 0.932,
+    "beats_30ms_pct": 84.8024,
+    "beats_15ms_pct": 28.8732,
+    "same_tempo_pct": 77.9675,
+    "no_grid_pct": 0.26
+   },
+   "groups": {
+    "genre": {
+     "Drum & bass / jungle": {
+      "songs": 70,
+      "beat_f70": 0.655,
+      "beats_30ms_pct": 46.7655,
+      "beats_15ms_pct": 18.5236,
+      "same_tempo_pct": 32.8571,
+      "no_grid_pct": 0.0
+     },
+     "Hip hop": {
+      "songs": 118,
+      "beat_f70": 0.9379,
+      "beats_30ms_pct": 85.8858,
+      "beats_15ms_pct": 28.4666,
+      "same_tempo_pct": 77.1186,
+      "no_grid_pct": 0.0
+     },
+     "Soul, funk, jazz, disco": {
+      "songs": 43,
+      "beat_f70": 0.868,
+      "beats_30ms_pct": 77.0909,
+      "beats_15ms_pct": 31.8182,
+      "same_tempo_pct": 83.7209,
+      "no_grid_pct": 0.0
+     },
+     "Dance / electronic": {
+      "songs": 228,
+      "beat_f70": 0.9471,
+      "beats_30ms_pct": 88.8277,
+      "beats_15ms_pct": 35.2867,
+      "same_tempo_pct": 91.2281,
+      "no_grid_pct": 0.0
+     },
+     "Rock & live": {
+      "songs": 471,
+      "beat_f70": 0.9293,
+      "beats_30ms_pct": 81.5486,
+      "beats_15ms_pct": 25.7143,
+      "same_tempo_pct": 75.7962,
+      "no_grid_pct": 0.0
+     },
+     "Pop & other": {
+      "songs": 241,
+      "beat_f70": 0.9406,
+      "beats_30ms_pct": 85.7143,
+      "beats_15ms_pct": 33.2278,
+      "same_tempo_pct": 82.1577,
+      "no_grid_pct": 1.24
+     }
+    },
+    "djay BPM": {
+     "< 90": {
+      "songs": 254,
+      "beat_f70": 0.6556,
+      "beats_30ms_pct": 82.6333,
+      "beats_15ms_pct": 26.6753,
+      "same_tempo_pct": 37.0079,
+      "no_grid_pct": 0.0
+     },
+     "90-110": {
+      "songs": 307,
+      "beat_f70": 0.9414,
+      "beats_30ms_pct": 82.1109,
+      "beats_15ms_pct": 23.9748,
+      "same_tempo_pct": 93.4853,
+      "no_grid_pct": 0.65
+     },
+     "110-120": {
+      "songs": 129,
+      "beat_f70": 0.9745,
+      "beats_30ms_pct": 86.6795,
+      "beats_15ms_pct": 22.2477,
+      "same_tempo_pct": 96.124,
+      "no_grid_pct": 0.78
+     },
+     "120-140": {
+      "songs": 306,
+      "beat_f70": 0.9635,
+      "beats_30ms_pct": 87.9836,
+      "beats_15ms_pct": 32.3072,
+      "same_tempo_pct": 97.3856,
+      "no_grid_pct": 0.0
+     },
+     "140-160": {
+      "songs": 110,
+      "beat_f70": 0.9631,
+      "beats_30ms_pct": 90.3354,
+      "beats_15ms_pct": 71.4933,
+      "same_tempo_pct": 92.7273,
+      "no_grid_pct": 0.0
+     },
+     "160+": {
+      "songs": 65,
+      "beat_f70": 0.6524,
+      "beats_30ms_pct": 43.9858,
+      "beats_15ms_pct": 18.7447,
+      "same_tempo_pct": 12.3077,
+      "no_grid_pct": 0.0
+     }
+    },
+    "tempo moves": {
+     "steady (< 1%)": {
+      "songs": 778,
+      "beat_f70": 0.9477,
+      "beats_30ms_pct": 87.5739,
+      "beats_15ms_pct": 29.7627,
+      "same_tempo_pct": 81.8766,
+      "no_grid_pct": 0.0
+     },
+     "1-3%": {
+      "songs": 142,
+      "beat_f70": 0.9489,
+      "beats_30ms_pct": 81.7688,
+      "beats_15ms_pct": 27.4819,
+      "same_tempo_pct": 85.2113,
+      "no_grid_pct": 0.0
+     },
+     "3-8%": {
+      "songs": 141,
+      "beat_f70": 0.8186,
+      "beats_30ms_pct": 75.0,
+      "beats_15ms_pct": 27.6451,
+      "same_tempo_pct": 69.5035,
+      "no_grid_pct": 0.0
+     },
+     "> 8%": {
+      "songs": 110,
+      "beat_f70": 0.7067,
+      "beats_30ms_pct": 57.6635,
+      "beats_15ms_pct": 23.5002,
+      "same_tempo_pct": 51.8182,
+      "no_grid_pct": 2.73
+     }
+    },
+    "decade": {
+     "before 1970": {
+      "songs": 19,
+      "beat_f70": 0.8758,
+      "beats_30ms_pct": 43.5374,
+      "beats_15ms_pct": 4.0796,
+      "same_tempo_pct": 68.4211,
+      "no_grid_pct": 0.0
+     },
+     "1970s": {
+      "songs": 11,
+      "beat_f70": 0.6558,
+      "beats_30ms_pct": 80.7642,
+      "beats_15ms_pct": 41.0138,
+      "same_tempo_pct": 36.3636,
+      "no_grid_pct": 0.0
+     },
+     "1980s": {
+      "songs": 39,
+      "beat_f70": 0.9764,
+      "beats_30ms_pct": 92.6282,
+      "beats_15ms_pct": 40.404,
+      "same_tempo_pct": 87.1795,
+      "no_grid_pct": 0.0
+     },
+     "1990s": {
+      "songs": 71,
+      "beat_f70": 0.9511,
+      "beats_30ms_pct": 85.4508,
+      "beats_15ms_pct": 27.3381,
+      "same_tempo_pct": 87.3239,
+      "no_grid_pct": 0.0
+     },
+     "2000s": {
+      "songs": 176,
+      "beat_f70": 0.9279,
+      "beats_30ms_pct": 86.7723,
+      "beats_15ms_pct": 30.0511,
+      "same_tempo_pct": 75.0,
+      "no_grid_pct": 0.0
+     },
+     "2010s": {
+      "songs": 587,
+      "beat_f70": 0.932,
+      "beats_30ms_pct": 85.6655,
+      "beats_15ms_pct": 29.6137,
+      "same_tempo_pct": 78.5349,
+      "no_grid_pct": 0.0
+     },
+     "2020s": {
+      "songs": 86,
+      "beat_f70": 0.9319,
+      "beats_30ms_pct": 85.0238,
+      "beats_15ms_pct": 28.1975,
+      "same_tempo_pct": 74.4186,
+      "no_grid_pct": 0.0
+     }
+    },
+    "playlist": {
+     "Rock playlist": {
+      "songs": 445,
+      "beat_f70": 0.9192,
+      "beats_30ms_pct": 79.0419,
+      "beats_15ms_pct": 26.4516,
+      "same_tempo_pct": 76.1798,
+      "no_grid_pct": 0.0
+     },
+     "rest of the library": {
+      "songs": 726,
+      "beat_f70": 0.9367,
+      "beats_30ms_pct": 86.3727,
+      "beats_15ms_pct": 31.2384,
+      "same_tempo_pct": 79.0634,
+      "no_grid_pct": 0.41
+     }
+    }
+   }
+  },
+  "essentia-degara": {
+   "label": "essentia degara",
+   "how": "Essentia RhythmExtractor2013, degara (AGPL, reference only)",
+   "all": {
+    "songs": 1171,
+    "beat_f70": 0.9238,
+    "beats_30ms_pct": 89.5652,
+    "beats_15ms_pct": 67.1924,
+    "same_tempo_pct": 76.6012,
+    "no_grid_pct": 0.0
+   },
+   "groups": {
+    "genre": {
+     "Drum & bass / jungle": {
+      "songs": 70,
+      "beat_f70": 0.652,
+      "beats_30ms_pct": 48.5882,
+      "beats_15ms_pct": 38.8284,
+      "same_tempo_pct": 30.0,
+      "no_grid_pct": 0.0
+     },
+     "Hip hop": {
+      "songs": 118,
+      "beat_f70": 0.9485,
+      "beats_30ms_pct": 93.3846,
+      "beats_15ms_pct": 72.2906,
+      "same_tempo_pct": 75.4237,
+      "no_grid_pct": 0.0
+     },
+     "Soul, funk, jazz, disco": {
+      "songs": 43,
+      "beat_f70": 0.868,
+      "beats_30ms_pct": 71.8535,
+      "beats_15ms_pct": 33.1924,
+      "same_tempo_pct": 74.4186,
+      "no_grid_pct": 0.0
+     },
+     "Dance / electronic": {
+      "songs": 228,
+      "beat_f70": 0.9466,
+      "beats_30ms_pct": 92.6975,
+      "beats_15ms_pct": 77.5168,
+      "same_tempo_pct": 90.3509,
+      "no_grid_pct": 0.0
+     },
+     "Rock & live": {
+      "songs": 471,
+      "beat_f70": 0.9162,
+      "beats_30ms_pct": 86.8902,
+      "beats_15ms_pct": 50.0,
+      "same_tempo_pct": 75.1592,
+      "no_grid_pct": 0.0
+     },
+     "Pop & other": {
+      "songs": 241,
+      "beat_f70": 0.9381,
+      "beats_30ms_pct": 91.0082,
+      "beats_15ms_pct": 74.4946,
+      "same_tempo_pct": 80.9129,
+      "no_grid_pct": 0.0
+     }
+    },
+    "djay BPM": {
+     "< 90": {
+      "songs": 254,
+      "beat_f70": 0.6521,
+      "beats_30ms_pct": 86.4306,
+      "beats_15ms_pct": 59.0622,
+      "same_tempo_pct": 30.7087,
+      "no_grid_pct": 0.0
+     },
+     "90-110": {
+      "songs": 307,
+      "beat_f70": 0.9412,
+      "beats_30ms_pct": 89.2269,
+      "beats_15ms_pct": 62.5668,
+      "same_tempo_pct": 94.4625,
+      "no_grid_pct": 0.0
+     },
+     "110-120": {
+      "songs": 129,
+      "beat_f70": 0.9703,
+      "beats_30ms_pct": 93.5897,
+      "beats_15ms_pct": 73.3333,
+      "same_tempo_pct": 96.124,
+      "no_grid_pct": 0.0
+     },
+     "120-140": {
+      "songs": 306,
+      "beat_f70": 0.957,
+      "beats_30ms_pct": 91.1837,
+      "beats_15ms_pct": 76.1663,
+      "same_tempo_pct": 96.732,
+      "no_grid_pct": 0.0
+     },
+     "140-160": {
+      "songs": 110,
+      "beat_f70": 0.9615,
+      "beats_30ms_pct": 92.384,
+      "beats_15ms_pct": 76.0237,
+      "same_tempo_pct": 91.8182,
+      "no_grid_pct": 0.0
+     },
+     "160+": {
+      "songs": 65,
+      "beat_f70": 0.6468,
+      "beats_30ms_pct": 46.816,
+      "beats_15ms_pct": 36.2069,
+      "same_tempo_pct": 12.3077,
+      "no_grid_pct": 0.0
+     }
+    },
+    "tempo moves": {
+     "steady (< 1%)": {
+      "songs": 778,
+      "beat_f70": 0.9473,
+      "beats_30ms_pct": 92.4154,
+      "beats_15ms_pct": 74.771,
+      "same_tempo_pct": 80.5913,
+      "no_grid_pct": 0.0
+     },
+     "1-3%": {
+      "songs": 142,
+      "beat_f70": 0.9393,
+      "beats_30ms_pct": 86.737,
+      "beats_15ms_pct": 51.8238,
+      "same_tempo_pct": 82.3944,
+      "no_grid_pct": 0.0
+     },
+     "3-8%": {
+      "songs": 141,
+      "beat_f70": 0.7795,
+      "beats_30ms_pct": 75.7576,
+      "beats_15ms_pct": 43.2432,
+      "same_tempo_pct": 68.0851,
+      "no_grid_pct": 0.0
+     },
+     "> 8%": {
+      "songs": 110,
+      "beat_f70": 0.6791,
+      "beats_30ms_pct": 52.1073,
+      "beats_15ms_pct": 29.1966,
+      "same_tempo_pct": 51.8182,
+      "no_grid_pct": 0.0
+     }
+    },
+    "decade": {
+     "before 1970": {
+      "songs": 19,
+      "beat_f70": 0.9011,
+      "beats_30ms_pct": 43.6816,
+      "beats_15ms_pct": 3.2653,
+      "same_tempo_pct": 68.4211,
+      "no_grid_pct": 0.0
+     },
+     "1970s": {
+      "songs": 11,
+      "beat_f70": 0.6945,
+      "beats_30ms_pct": 86.2408,
+      "beats_15ms_pct": 68.8889,
+      "same_tempo_pct": 45.4545,
+      "no_grid_pct": 0.0
+     },
+     "1980s": {
+      "songs": 39,
+      "beat_f70": 0.975,
+      "beats_30ms_pct": 95.4887,
+      "beats_15ms_pct": 77.0355,
+      "same_tempo_pct": 84.6154,
+      "no_grid_pct": 0.0
+     },
+     "1990s": {
+      "songs": 71,
+      "beat_f70": 0.9611,
+      "beats_30ms_pct": 92.549,
+      "beats_15ms_pct": 73.7968,
+      "same_tempo_pct": 84.507,
+      "no_grid_pct": 0.0
+     },
+     "2000s": {
+      "songs": 176,
+      "beat_f70": 0.9176,
+      "beats_30ms_pct": 91.039,
+      "beats_15ms_pct": 72.337,
+      "same_tempo_pct": 74.4318,
+      "no_grid_pct": 0.0
+     },
+     "2010s": {
+      "songs": 587,
+      "beat_f70": 0.9267,
+      "beats_30ms_pct": 91.0995,
+      "beats_15ms_pct": 73.3871,
+      "same_tempo_pct": 77.6831,
+      "no_grid_pct": 0.0
+     },
+     "2020s": {
+      "songs": 86,
+      "beat_f70": 0.8474,
+      "beats_30ms_pct": 89.3167,
+      "beats_15ms_pct": 71.8417,
+      "same_tempo_pct": 67.4419,
+      "no_grid_pct": 0.0
+     }
+    },
+    "playlist": {
+     "Rock playlist": {
+      "songs": 445,
+      "beat_f70": 0.9073,
+      "beats_30ms_pct": 83.4286,
+      "beats_15ms_pct": 41.7722,
+      "same_tempo_pct": 74.8315,
+      "no_grid_pct": 0.0
+     },
+     "rest of the library": {
+      "songs": 726,
+      "beat_f70": 0.9309,
+      "beats_30ms_pct": 91.4885,
+      "beats_15ms_pct": 74.84,
+      "same_tempo_pct": 77.686,
+      "no_grid_pct": 0.0
+     }
+    }
+   }
+  },
+  "librosa": {
+   "label": "librosa",
+   "how": "librosa beat_track, a simple baseline",
+   "all": {
+    "songs": 1171,
+    "beat_f70": 0.8406,
+    "beats_30ms_pct": 14.4615,
+    "beats_15ms_pct": 1.2407,
+    "same_tempo_pct": 70.111,
+    "downbeats_right_pct": 4.6114,
+    "no_grid_pct": 0.0
+   },
+   "groups": {
+    "genre": {
+     "Drum & bass / jungle": {
+      "songs": 70,
+      "beat_f70": 0.6457,
+      "beats_30ms_pct": 6.8027,
+      "beats_15ms_pct": 0.3589,
+      "same_tempo_pct": 25.7143,
+      "downbeats_right_pct": 0.0,
+      "no_grid_pct": 0.0
+     },
+     "Hip hop": {
+      "songs": 118,
+      "beat_f70": 0.8871,
+      "beats_30ms_pct": 21.8396,
+      "beats_15ms_pct": 1.6877,
+      "same_tempo_pct": 70.339,
+      "downbeats_right_pct": 0.8475,
+      "no_grid_pct": 0.0
+     },
+     "Soul, funk, jazz, disco": {
+      "songs": 43,
+      "beat_f70": 0.7761,
+      "beats_30ms_pct": 12.7907,
+      "beats_15ms_pct": 2.1368,
+      "same_tempo_pct": 81.3953,
+      "downbeats_right_pct": 4.6512,
+      "no_grid_pct": 0.0
+     },
+     "Dance / electronic": {
+      "songs": 228,
+      "beat_f70": 0.8726,
+      "beats_30ms_pct": 15.7777,
+      "beats_15ms_pct": 1.0923,
+      "same_tempo_pct": 79.8246,
+      "downbeats_right_pct": 6.5789,
+      "no_grid_pct": 0.0
+     },
+     "Rock & live": {
+      "songs": 471,
+      "beat_f70": 0.8464,
+      "beats_30ms_pct": 10.2941,
+      "beats_15ms_pct": 1.1429,
+      "same_tempo_pct": 68.3652,
+      "downbeats_right_pct": 5.0955,
+      "no_grid_pct": 0.0
+     },
+     "Pop & other": {
+      "songs": 241,
+      "beat_f70": 0.8701,
+      "beats_30ms_pct": 20.0627,
+      "beats_15ms_pct": 2.0737,
+      "same_tempo_pct": 75.1037,
+      "downbeats_right_pct": 4.9793,
+      "no_grid_pct": 0.0
+     }
+    },
+    "djay BPM": {
+     "< 90": {
+      "songs": 254,
+      "beat_f70": 0.6291,
+      "beats_30ms_pct": 13.4391,
+      "beats_15ms_pct": 1.8913,
+      "same_tempo_pct": 13.7795,
+      "downbeats_right_pct": 1.5748,
+      "no_grid_pct": 0.0
+     },
+     "90-110": {
+      "songs": 307,
+      "beat_f70": 0.8914,
+      "beats_30ms_pct": 14.3162,
+      "beats_15ms_pct": 1.2407,
+      "same_tempo_pct": 86.645,
+      "downbeats_right_pct": 4.886,
+      "no_grid_pct": 0.0
+     },
+     "110-120": {
+      "songs": 129,
+      "beat_f70": 0.9837,
+      "beats_30ms_pct": 17.8495,
+      "beats_15ms_pct": 1.3675,
+      "same_tempo_pct": 96.124,
+      "downbeats_right_pct": 5.4264,
+      "no_grid_pct": 0.0
+     },
+     "120-140": {
+      "songs": 306,
+      "beat_f70": 0.9311,
+      "beats_30ms_pct": 15.9734,
+      "beats_15ms_pct": 1.0879,
+      "same_tempo_pct": 96.732,
+      "downbeats_right_pct": 7.5163,
+      "no_grid_pct": 0.0
+     },
+     "140-160": {
+      "songs": 110,
+      "beat_f70": 0.9518,
+      "beats_30ms_pct": 16.8223,
+      "beats_15ms_pct": 2.0453,
+      "same_tempo_pct": 84.5455,
+      "downbeats_right_pct": 4.5455,
+      "no_grid_pct": 0.0
+     },
+     "160+": {
+      "songs": 65,
+      "beat_f70": 0.6103,
+      "beats_30ms_pct": 5.2562,
+      "beats_15ms_pct": 0.441,
+      "same_tempo_pct": 10.7692,
+      "downbeats_right_pct": 0.0,
+      "no_grid_pct": 0.0
+     }
+    },
+    "tempo moves": {
+     "steady (< 1%)": {
+      "songs": 778,
+      "beat_f70": 0.8903,
+      "beats_30ms_pct": 16.6891,
+      "beats_15ms_pct": 1.0155,
+      "same_tempo_pct": 73.3933,
+      "downbeats_right_pct": 4.1131,
+      "no_grid_pct": 0.0
+     },
+     "1-3%": {
+      "songs": 142,
+      "beat_f70": 0.8673,
+      "beats_30ms_pct": 10.6775,
+      "beats_15ms_pct": 0.9845,
+      "same_tempo_pct": 82.3944,
+      "downbeats_right_pct": 7.0423,
+      "no_grid_pct": 0.0
+     },
+     "3-8%": {
+      "songs": 141,
+      "beat_f70": 0.6655,
+      "beats_30ms_pct": 9.3897,
+      "beats_15ms_pct": 1.8325,
+      "same_tempo_pct": 61.7021,
+      "downbeats_right_pct": 6.383,
+      "no_grid_pct": 0.0
+     },
+     "> 8%": {
+      "songs": 110,
+      "beat_f70": 0.5799,
+      "beats_30ms_pct": 11.9838,
+      "beats_15ms_pct": 2.411,
+      "same_tempo_pct": 41.8182,
+      "downbeats_right_pct": 2.7273,
+      "no_grid_pct": 0.0
+     }
+    },
+    "decade": {
+     "before 1970": {
+      "songs": 19,
+      "beat_f70": 0.5991,
+      "beats_30ms_pct": 2.5641,
+      "beats_15ms_pct": 0.6579,
+      "same_tempo_pct": 57.8947,
+      "downbeats_right_pct": 5.2632,
+      "no_grid_pct": 0.0
+     },
+     "1970s": {
+      "songs": 11,
+      "beat_f70": 0.6051,
+      "beats_30ms_pct": 14.1864,
+      "beats_15ms_pct": 2.2936,
+      "same_tempo_pct": 18.1818,
+      "downbeats_right_pct": 0.0,
+      "no_grid_pct": 0.0
+     },
+     "1980s": {
+      "songs": 39,
+      "beat_f70": 0.9861,
+      "beats_30ms_pct": 15.5556,
+      "beats_15ms_pct": 0.6667,
+      "same_tempo_pct": 87.1795,
+      "downbeats_right_pct": 2.5641,
+      "no_grid_pct": 0.0
+     },
+     "1990s": {
+      "songs": 71,
+      "beat_f70": 0.9253,
+      "beats_30ms_pct": 13.5135,
+      "beats_15ms_pct": 0.7371,
+      "same_tempo_pct": 83.0986,
+      "downbeats_right_pct": 5.6338,
+      "no_grid_pct": 0.0
+     },
+     "2000s": {
+      "songs": 176,
+      "beat_f70": 0.8277,
+      "beats_30ms_pct": 14.4616,
+      "beats_15ms_pct": 1.2598,
+      "same_tempo_pct": 67.0455,
+      "downbeats_right_pct": 2.2727,
+      "no_grid_pct": 0.0
+     },
+     "2010s": {
+      "songs": 587,
+      "beat_f70": 0.8247,
+      "beats_30ms_pct": 17.0543,
+      "beats_15ms_pct": 1.2821,
+      "same_tempo_pct": 70.5281,
+      "downbeats_right_pct": 4.5997,
+      "no_grid_pct": 0.0
+     },
+     "2020s": {
+      "songs": 86,
+      "beat_f70": 0.8145,
+      "beats_30ms_pct": 21.6779,
+      "beats_15ms_pct": 2.757,
+      "same_tempo_pct": 62.7907,
+      "downbeats_right_pct": 5.814,
+      "no_grid_pct": 0.0
+     }
+    },
+    "playlist": {
+     "Rock playlist": {
+      "songs": 445,
+      "beat_f70": 0.8006,
+      "beats_30ms_pct": 8.7302,
+      "beats_15ms_pct": 1.1211,
+      "same_tempo_pct": 68.9888,
+      "downbeats_right_pct": 5.618,
+      "no_grid_pct": 0.0
+     },
+     "rest of the library": {
+      "songs": 726,
+      "beat_f70": 0.8542,
+      "beats_30ms_pct": 17.8956,
+      "beats_15ms_pct": 1.2931,
+      "same_tempo_pct": 70.7989,
+      "downbeats_right_pct": 3.9945,
+      "no_grid_pct": 0.0
+     }
+    }
+   }
+  }
+ }
+}

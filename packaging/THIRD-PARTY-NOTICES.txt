@@ -74,8 +74,17 @@ Mel-Band RoFormer vocal model (vocals_mel_band_roformer) by Kimberley Jensen,
 BS-RoFormer (model_bs_roformer_ep_17_sdr_9.6568), from Music Source Separation Training release v1.0.12,
   https://github.com/ZFTurbo/Music-Source-Separation-Training. Copyright (c) 2024 Roman Solovyev (ZFTurbo).
   MIT License. licenses/bs-roformer-msst.txt
+SCNet small (scnet_checkpoint_musdb18), from Music Source Separation Training release v.1.0.6,
+  https://github.com/ZFTurbo/Music-Source-Separation-Training (MIT License, licenses/bs-roformer-msst.txt); the SCNet
+  model by starrytong, https://github.com/starrytong/SCNet. Copyright (c) 2024 starrytong. MIT License.
+  licenses/scnet.txt
 Beat This! (final0), https://github.com/CPJKU/beat_this. Copyright (c) 2024 Institute of Computational
   Perception, JKU Linz, Austria. MIT License. licenses/beat-this.txt
+beatgrid, https://github.com/tha23rd/beatgrid. Copyright (c) 2026 beatgrid contributors. MIT License or Apache
+  License 2.0, at your option. Its embedded network was distilled from Beat This! (final0, MIT License, above) and
+  trained in part on the Raveform dataset's labels (Kim, Kim, Kim and Nam, TISMIR 2026, CC BY 4.0,
+  https://creativecommons.org/licenses/by/4.0/; modified into training targets; the Raveform authors do not endorse
+  Phrase DJ). licenses/beatgrid.txt
 Stem separation runs through python-audio-separator (Copyright (c) 2023 karaokenerds, MIT License,
   licenses/audio-separator.txt), with code and model data (download_checks.json, mdx_model_data.json,
   vr_model_data.json) from Ultimate Vocal Remover, https://github.com/Anjok07/ultimatevocalremovergui.
@@ -131,6 +140,8 @@ ISC: librosa, resampy
 MIT-CMU: Pillow, with the libraries listed in its LICENSE
 PSF-2.0: typing_extensions, audioop-lts, standard-aifc, standard-chunk, standard-sunau
 zlib: sqlcipher3 (sqlcipher3-wheels 0.5.7, Copyright (c) 2004-2007 Gerhard Häring)
+Unlicense (public domain): yt-dlp 2026.11.23 (Spotify sync finds and downloads each track's audio on YouTube)
+Unlicense, MIT and ISC: yt-dlp-ejs 0.8.0 (yt-dlp's solver for YouTube's player challenges)
 
 * no licence file in the package; the text is in licenses/.
 

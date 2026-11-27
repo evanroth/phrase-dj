@@ -279,7 +279,7 @@ dialog.xstart .go { display: flex; justify-content: flex-end; gap: 8px; margin-t
 
 <script src="/song-drop.js"></script>
 <script src="/no-library.js"></script>
-<script src="/stem-status.js"></script>
+<script src="/activity.js"></script>
 <script src="/library-marks.js"></script>
 <script src="/hw-highlight.js"></script>
 <script src="/controller-lights.js"></script>
@@ -1985,7 +1985,7 @@ function frame() {
 }
 
 [0, 1, 2, 3].forEach(buildDeck); [0, 1].forEach(buildLib);
-if (window.StemStatus) StemStatus.mount($("ss-slot"));
+if (window.Activity) Activity.mount($("ss-slot"));
 $("xlen").innerHTML = [15, 30, 60, 90, 120].map(n => `<option value="${n}"${n === 60 ? " selected" : ""}>${n} min</option>`).join("");
 $("zoom").value = UI.zoom; $("zoom").onchange = () => { UI.zoom = +$("zoom").value; savePrefs(); };
 const gainUI = () => {

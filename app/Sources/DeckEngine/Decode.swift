@@ -15,19 +15,28 @@ public final class PCM: @unchecked Sendable {
     public var isComplete: Bool { done.load(ordering: .acquiring) }
 
     public init(_ samples: [Float]) {
+        live = nil
         frames = samples.count / 2
         data = PCM.zeroed(frames)
         samples.withUnsafeBufferPointer { data.update(from: $0.baseAddress!, count: frames * 2) }
         decoded.store(frames, ordering: .releasing); done.store(true, ordering: .releasing)
     }
     /// Room for `frames`, silent, to decode into (`advance`, then `finish`).
-    init(capacity frames: Int) { self.frames = frames; data = PCM.zeroed(frames) }
+    init(capacity frames: Int) { self.frames = frames; data = PCM.zeroed(frames); live = nil }
+    /// A track inside a song's live stems (their shared memory, which `live` keeps mapped). A stem counts as decoded
+    /// from the start: how much of it is separated yet is the live stems' ready map (`LiveStems.isReady`).
+    init(view: UnsafeMutablePointer<Float>, frames: Int, live: LiveStems, complete: Bool) {
+        self.frames = frames; data = view; self.live = live
+        if complete { decoded.store(frames, ordering: .releasing); done.store(true, ordering: .releasing) }
+    }
+    /// The live stems this track is part of (nil: decoded on its own, or a STEM file's).
+    public let live: LiveStems?
     private static func zeroed(_ frames: Int) -> UnsafeMutablePointer<Float> {
         calloc(max(2, frames * 2), MemoryLayout<Float>.size)!.bindMemory(to: Float.self, capacity: max(2, frames * 2))
     }
     func advance(to f: Int) { decoded.store(min(frames, f), ordering: .releasing) }
     func finish() { done.store(true, ordering: .releasing); if wires.load(ordering: .acquiring) > 0 { lockNow() } }
-    deinit { if locked.load(ordering: .acquiring) && munlock(data, bytes) == 0 { PCM.wiredBytes.subtract(bytes, ordering: .relaxed) }; free(data) }
+    deinit { if locked.load(ordering: .acquiring) && munlock(data, bytes) == 0 { PCM.wiredBytes.subtract(bytes, ordering: .relaxed) }; if live == nil { free(data) } }
 
     /// Kept in RAM while a deck has it (wired: never compressed or swapped out, so the audio thread never waits on the
     /// disk for it however short of memory the Mac gets). Counted: the same song can be on two decks. A song still
@@ -132,7 +141,9 @@ public struct ProgressiveDecode: Sendable {
 /// straight into their PCMs (no copy). Two tracks at a time (as decodeTracks: four readers at once have crashed the
 /// system's converter); one song at a time (the gate is held till the background part is done). The second go starts
 /// at the frame the first ended on (each reader trims to its time range, sample-accurately: `mixcheck --decode`).
-public func decodeTracksProgressive(_ url: URL, only: [Int], head: Double = 12, cancel: DecodeCancel? = nil) async throws -> ProgressiveDecode {
+/// `make`: where a track decodes to, given its length in frames (default: a PCM of its own; live stems: their mix).
+public func decodeTracksProgressive(_ url: URL, only: [Int], head: Double = 12, cancel: DecodeCancel? = nil,
+                                    make: ((Int) throws -> PCM)? = nil) async throws -> ProgressiveDecode {
     await decodeGate.acquire()
     do {
         if cancel?.isCancelled == true { throw CancellationError() }
@@ -144,7 +155,7 @@ public func decodeTracksProgressive(_ url: URL, only: [Int], head: Double = 12, 
         guard duration.isFinite, duration > 0, !todo.isEmpty else { throw DecodeError.noAudio(url) }
         let cap = Int((duration * sampleRate).rounded(.up)) + 4096
         var pcms: [Int: PCM] = [:]
-        for i in todo { pcms[i] = PCM(capacity: cap) }
+        for i in todo { pcms[i] = try make?(cap) ?? PCM(capacity: cap) }
         let pairs = stride(from: 0, to: todo.count, by: 2).map { Array(todo[$0..<min(todo.count, $0 + 2)]) }
         let headEnd = CMTime(value: CMTimeValue((head * sampleRate).rounded()), timescale: CMTimeScale(sampleRate))
         var headFrames: [Int: Int] = [:]

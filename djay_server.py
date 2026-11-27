@@ -113,18 +113,20 @@ class Library:
         def add_row(key, item, paths, own=False):
             title = item.get("title") or item.get("titleID", {}).get("title", "")
             artist = item.get("titleID", {}).get("artist", "")
-            est = ests.get(key) if key not in has_grid or (grids.get(key) or {}).get("baseSource") == "phrase" else None
+            est = ests.get(key) if grid_edits.estimate_wins(key in has_grid, grids.get(key)) else None
             bpm0 = (est or {}).get("bpm") or analyzed.get(key, (None, None))[0] or item.get("bpm")
             djay_key = item.get("musicalKeySignatureIndex") if item.get("musicalKeySignatureIndex") is not None else analyzed.get(key, (None, None))[1]
             self.tracks.append({
                 "uuid": key, "title": title, "artist": artist,
                 "bpm": grid_edits.edited_bpm(bpm0, grids.get(key) or {}),
                 "bpm0": bpm0, "estimated": bool(est) and not est.get("trusted"),   # (trusted: imported from a DJ app)
+                "djay": bool(analyzed.get(key, (None, None))[0]),   # (djay has analysed it: its BPM, grid and key)
                 "key": djay_key if djay_key is not None else (est or {}).get("key"),
                 "keyEstimated": djay_key is None and (est or {}).get("key") is not None and not (est or {}).get("trusted"),
                 "rating": ratings.get(key), "plays": plays.get(key) or 0,
                 "duration": item.get("duration"), "paths": paths, "own": own, "djayShift": key in shifted,
                 "phaseShare": (est or {}).get("phaseShare"), "barsClean": (est or {}).get("barsClean"),
+                "picked": (est or {}).get("picked"), "review": (est or {}).get("review"),
                 "names": {os.path.basename(p).lower() for p in paths},
                 "stems": {norm(os.path.splitext(os.path.basename(p))[0]) for p in paths},
                 "nt": norm(title), "na": norm(artist),   # (djay's: what songs are matched by)
@@ -373,10 +375,10 @@ h1 {{ margin:0; font-size:34px; }} .m {{ color:var(--muted); }} ul {{ margin:0; 
 <div class="box">
   <h1>{e(t['title'] or '')}</h1>
   <div class="m">{e(' · '.join(str(x) for x in [t['artist'], t['album'], t['year']] if x))}</div>
-  {"<p><strong>This song came straight into Phrase DJ,</strong> so its beat grid comes from an estimate. Adding the file to djay and loading it on a deck there gives djay's grid, which is more accurate.</p>" if d.get("own") else """<p><strong>djay hasn't analysed this song yet,</strong> so it has no beat grid. There are two ways to get one:</p>
-  <p><strong>Load it on a deck in djay once,</strong> then open it here again. This is the more accurate way.</p>"""}
+  {"<p><strong>This song came straight into Phrase DJ,</strong> so its beat grid is Phrase DJ's own, worked out from the audio. Adding the file to djay and loading it on a deck there gives djay's grid too, which gets the downbeats right more often.</p>" if d.get("own") else """<p><strong>djay hasn't analysed this song yet,</strong> so it has no beat grid. There are two ways to get one:</p>
+  <p><strong>Load it on a deck in djay once,</strong> then open it here again. That's still the surer way to get the downbeats right.</p>"""}
   <p><button type="button" id="est-go">Estimate a grid</button> <span id="est-note" class="m" role="status"></span></p>
-  <p class="m">Phrase DJ works one out from the audio, usually in under 15 seconds. Expect to check it: on our test library, about half of the estimates had the same downbeats as djay. You can fix it in Grid mode, and djay's grid takes over if djay analyses the song later.</p>
+  <p class="m">Phrase DJ works one out from the audio, usually in under 15 seconds (Settings ▸ Library ▸ Grid estimates says how). On a test library of 1,171 songs, 9 in 10 beats of hip hop, dance and drum &amp; bass landed within 15 ms of djay's, and about 6 in 10 songs had djay's downbeats: check it, and fix it in Grid mode if it's off. If djay analyses the song later, djay's grid takes over, unless Settings ▸ Library prefers Phrase DJ's own grids.</p>
   <script>(() => {{
     const u = {json.dumps(d["uuid"])}, go = document.getElementById("est-go"), note = document.getElementById("est-note");
     let active = false;
@@ -434,6 +436,7 @@ import rekordbox_lib  # noqa: E402  (rekordbox's own library on this Mac: the sa
 import djay_midi_import  # noqa: E402  (djay's controller mappings, for any MIDI controller: Settings ▸ Controller mapping)
 import phrase_cues  # noqa: E402  (your hot cues, kept in Phrase DJ)
 import djay_cues  # noqa: E402  (the one writer to djay's library: hot cues, on request)
+import spotify_sync  # noqa: E402  (Spotify: log in, list playlists, sync them to files through YouTube)
 
 QUEUE_FILE = os.path.join(config.STATE_DIR, "stem_queue.json")
 SHUTTING_DOWN = False  # survives server restarts
@@ -514,31 +517,79 @@ STAGE_SPANS = {"Separating vocals": (8, 50), "Separating drums and bass": (50, 8
 
 
 PAUSE_FILE = os.path.join(config.STATE_DIR, "stem_queue_paused")  # exists = paused (survives restarts)
-# vocal separation quality (stems/separate.py --quality): the Settings page's choice for new jobs; a job can carry
-# its own (re-separating a song or a playlist at another quality). est: time against the song's length
-STEM_QUALITY_FILE = os.path.join(config.STATE_DIR, "stem_quality")
+# offline separation (stems/separate.py --quality), saved as STEM files: Best only since real-time stems (2026-11-25)
+# replaced Fast and High for playing. est: time against the song's length
 # (2026-11-24, BS-RoFormer for drums + bass, M2 Pro 16 GB: a vocal pass ~0.3× the song, drums + bass ~0.75×, writing ~0.07×;
 # Best measured 1.71× and 1.76×)
-QUALITIES = {"fast": {"name": "Fast", "est": 1.15}, "high": {"name": "High", "est": 1.45}, "best": {"name": "Best", "est": 1.75}}
+QUALITIES = {"best": {"name": "Best", "est": 1.75}}
 PIPELINE = 3   # stems/separate.py's "pipeline": stems made before it are worth separating again (2: Demucs, whose weights
 #   can't be sold, and loud songs lost part of each stem to OTHER; 1: more voice left in OTHER)
-QUALITY_RANK = {"fast": 0, "high": 1, "best": 2}
+QUALITY_RANK = {"fast": 0, "high": 1, "best": 2}   # (songs separated at Fast or High before: Best is worth doing)
 
 
 def stem_quality():
+    return "best"
+
+
+# real-time stems (stems/live.py, which the app runs): a song without a STEM file is separated as it plays, by the
+# engine chosen in Settings ▸ Stems. stems/LIVE.md compares them.
+LIVE_FILE = os.path.join(config.STATE_DIR, "live_stems")
+LIVE_COLD_FILE = os.path.join(config.STATE_DIR, "live_stems_cold")   # there: the model loads with the first song, not at launch
+LIVE_ENGINES = {
+    "roformer": {"name": "BS-RoFormer", "note": "The same model as Best's drums and bass, nearly as clean. Stems about a "
+                 "second after a song loads or jumps somewhere new. Uses the GPU, so older Macs may fall behind."},
+    "stemgen": {"name": "StemgenRT", "dev": True, "note": "For comparison only: stems sooner, but far more bleed between them. Its "
+                "model is for non-commercial use (CC BY-NC-SA 4.0), so it isn't part of the app; it shows here when it's downloaded."},
+}
+
+
+def live_engines():
+    """Each engine and whether its model is here."""
+    have = {"roformer": os.path.exists(os.path.join(config.STEM_MODELS, "model_bs_roformer_ep_17_sdr_9.6568.ckpt")),
+            "stemgen": all(os.path.exists(os.path.join(config.STEM_MODELS, "stemgenrt", f"{k}.onnx")) for k in ("drums", "bass", "vocals"))}
+    out = {k: {**v, "available": have[k] and os.path.exists(STEMS_PY)} for k, v in LIVE_ENGINES.items()}
+    return {k: v for k, v in out.items() if v["available"] or not v.get("dev")}   # (a dev-only engine: only once it's here)
+
+
+def live_preload():
+    """Whether the app loads the engine's model at launch (on unless turned off): the first song's stems come ~3 s sooner,
+    at the cost of the model's memory from launch."""
+    return not os.path.exists(LIVE_COLD_FILE)
+
+
+def set_live_preload(on):
+    if on:
+        if os.path.exists(LIVE_COLD_FILE):
+            os.remove(LIVE_COLD_FILE)
+    else:
+        os.makedirs(config.STATE_DIR, exist_ok=True)
+        open(LIVE_COLD_FILE, "w").close()
+
+
+def live_settings():
+    return {"engine": live_engine(), "engines": live_engines(), "preload": live_preload()}
+
+
+def live_engine():
+    """The engine songs without stems play with: the one chosen (BS-RoFormer unless another), if it's here; "off"."""
     try:
-        q = open(STEM_QUALITY_FILE).read().strip()
+        e = open(LIVE_FILE).read().strip()
     except OSError:
-        q = ""
-    return q if q in QUALITIES else "best"
+        e = "roformer"
+    if e == "off":
+        return e
+    avail = live_engines()
+    if avail.get(e, {}).get("available"):
+        return e
+    return next((k for k, v in avail.items() if v["available"]), "off")
 
 
-def set_stem_quality(q):
-    if q not in QUALITIES:
-        raise ValueError("quality must be fast, high or best")
+def set_live_engine(e):
+    if e != "off" and e not in LIVE_ENGINES:
+        raise ValueError("engine must be roformer, stemgen or off")
     os.makedirs(config.STATE_DIR, exist_ok=True)
-    with open(STEM_QUALITY_FILE, "w") as f:
-        f.write(q)
+    with open(LIVE_FILE, "w") as f:
+        f.write(e)
 
 
 def queue_paused():
@@ -574,9 +625,12 @@ def move_to_front(uuid):
         save_queue()
 
 
-# ---- Phrase's estimated grids: only when you ask, for a song with no djay grid, one at a time. It waits for stem jobs
-# and for the queue's pause (paused by you, or by the app while music plays), and can be stopped ----
-EST = {"waiting": [], "current": None, "done": 0, "total": 0, "failed": {}, "finished": set(), "proc": None, "held": None, "stopping": False}
+# ---- Phrase's estimated grids, for a song with no djay grid (or any song, when Settings ▸ Library prefers Phrase DJ's
+# own grids), one at a time, made the way Settings says (config.grids): on their own unless Settings turns that off
+# (estimate_auto), at once for a song loaded on a deck (estimate_now), else when you ask. It waits for stem jobs and for
+# the queue's pause (paused by you, or by the app while music plays), but a song being loaded doesn't wait; it can be
+# stopped ----
+EST = {"waiting": [], "current": None, "done": 0, "total": 0, "failed": {}, "finished": set(), "proc": None, "held": None, "stopping": False, "urgent": set()}
 EST_COND = threading.Condition()
 
 
@@ -676,6 +730,43 @@ def songs_remove(uuids):
     with LOCK:
         LIB.refresh()
     return {"ok": True, "removed": len(uuids)}
+
+
+# ---- Spotify (spotify_sync.py): a synced playlist's downloads come in as dropped songs, and the playlist as one of ours,
+# in a Spotify folder
+
+def spotify_add(path):
+    """A downloaded song into the library: its uuid (the song already here, if it is)."""
+    r = songs_add([path])
+    got = r["added"] + r["existing"]
+    if got:
+        return got[0]["uuid"]
+    with LOCK:
+        LIB.refresh()
+        key = own_songs.same_path(path)
+        t = next((t for t in LIB.tracks if any(own_songs.same_path(p) == key for p in t["paths"])), None)
+    if not t:
+        raise ValueError((r["skipped"] or [{}])[0].get("why") or "couldn't add it to the library")
+    return t["uuid"]
+
+
+def spotify_playlist(pid, name, uuids):
+    """The synced playlist: ours with this id brought up to date (Spotify's order and name), else a new one in the
+    Spotify folder. Its id."""
+    with LOCK:
+        LIB.refresh()
+        cur = sidebar.find(LIB, pid) if pid else None
+        if cur and cur.get("own") and not cur.get("folder"):
+            sidebar.change(LIB, {"op": "remove-tracks", "id": pid, "tracks": cur["tracks"]})
+            sidebar.change(LIB, {"op": "add-tracks", "id": pid, "tracks": uuids})
+            if cur["name"] != name:
+                sidebar.change(LIB, {"op": "rename", "id": pid, "name": name})
+        else:
+            folder = next((n["id"] for n in sidebar.flat(LIB) if n.get("folder") and n.get("own") and n["name"] == "Spotify"), None)
+            folder = folder or sidebar.change(LIB, {"op": "new-folder", "name": "Spotify"})["id"]
+            pid = sidebar.change(LIB, {"op": "new-playlist", "name": name, "tracks": uuids, "parent": folder})["id"]
+        LIB.refresh()
+    return pid
 
 
 # ---- OneLibrary drives (rekordbox's USB format, djay Pro's too: onelibrary.py): import playlists, songs, grids, keys and
@@ -1117,19 +1208,24 @@ def _est_file(t):
 
 
 def estimate_candidates():
-    """The library's songs an estimate could help: a file on this Mac, no analysis from djay, no estimate yet."""
+    """The library's songs an estimate could help: a file on this Mac, and no estimate yet or one made another way than
+    Settings now asks (not one imported from a DJ app). Songs djay has analysed only when Settings prefers Phrase's grids."""
     s = config.load_settings()
     analysed, allowed = _analysed(s["djay"].get("metadata") or config.DJAY_METADATA)
     if not allowed and dx.available():
         return []
-    made = phrase_grids.summaries()
+    if not config.grids().get("useDjay", True):
+        analysed = set()
+    algo = config.grids()["algorithm"]
+    made = {u for u, e in phrase_grids.summaries().items() if e.get("trusted") or e.get("algorithm") == algo}
     with LOCK:
         rows = [t for t in LIB.tracks if t["uuid"] not in analysed and t["uuid"] not in made]
     return [t["uuid"] for t in rows if _est_file(t)]
 
 
-def estimate_request(uuids):
-    """Add songs to the queue. A song with a djay grid is refused here and checked again before saving."""
+def estimate_request(uuids, urgent=False):
+    """Add songs to the queue. A song with a djay grid is refused here, while djay's grids are preferred (Settings), and
+    checked again before saving. urgent: a song being loaded on a deck: first, and not held while music plays."""
     if not config.drive_ready():
         raise ValueError(f"{config.drive_label()} isn't connected, so an estimate can't be saved right now")
     with LOCK:
@@ -1139,8 +1235,8 @@ def estimate_request(uuids):
         t = by_id.get(u)
         if not t:
             raise ValueError("that song isn't in your library")
-        if not _no_djay_grid(u):
-            raise ValueError("that song has djay's grid, which is kept")
+        if config.grids().get("useDjay", True) and not _no_djay_grid(u):
+            raise ValueError("that song has djay's grid, which is kept (Settings ▸ Library can prefer Phrase DJ's own)")
         if not _est_file(t):
             raise ValueError("this song's file isn't on this Mac: is its drive connected?")
         added.append(u)
@@ -1151,11 +1247,48 @@ def estimate_request(uuids):
         for u in new:
             EST["failed"].pop(u, None)
             EST["finished"].discard(u)
+        if urgent:   # (one already waiting in the background, on a deck now: first, and not held while music plays)
+            moved = [u for u in added if u in EST["waiting"]]
+            for u in moved:
+                EST["waiting"].remove(u)
+            EST["waiting"][:0] = moved
+            EST["urgent"].update(moved)
         # one song (asked for from its page) goes first; a whole library goes to the back
-        EST["waiting"][:0 if len(new) == 1 else len(EST["waiting"])] = new
+        EST["waiting"][:0 if len(new) == 1 or urgent else len(EST["waiting"])] = new
+        if urgent:
+            EST["urgent"].update(new)
         EST["total"] += len(new)
         EST_COND.notify_all()
     return estimate_status()
+
+
+def estimate_now(uuid, wait=120):
+    """A song loaded on a deck with no grid at all: estimated ahead of the rest, waited for. True once it has a grid."""
+    if not config.grids().get("auto", True):
+        return False
+    try:
+        estimate_request([uuid], urgent=True)
+    except ValueError:
+        return False
+    end = time.time() + wait
+    with EST_COND:
+        while time.time() < end and (EST["current"] == uuid or uuid in EST["waiting"]):
+            EST_COND.wait(1)
+        return uuid in EST["finished"]
+
+
+def estimate_auto():
+    """Settings ▸ Library ▸ grids estimated on their own (the default): every song without a grid, to the back of the
+    queue (it waits while music plays)."""
+    if not config.grids().get("auto", True):
+        return
+    try:
+        need = estimate_candidates()
+        if need:
+            estimate_request(need)
+            print(f"grid estimates: {len(need)} song(s) without a grid queued", file=sys.stderr, flush=True)
+    except ValueError as e:
+        print(f"grid estimates: not queued ({e})", file=sys.stderr, flush=True)
 
 
 def estimate_stop():
@@ -1165,6 +1298,14 @@ def estimate_stop():
             EST["stopping"] = True
             EST["proc"].kill()
         EST_COND.notify_all()
+    return estimate_status()
+
+
+def estimate_clear():
+    """The last batch's count and failures forgotten (the activity menu's Clear all); nothing while one runs."""
+    with EST_COND:
+        if not EST["waiting"] and not EST["current"]:
+            EST.update(done=0, total=0, failed={}, finished=set())
     return estimate_status()
 
 
@@ -1189,8 +1330,9 @@ def _est_held():
 
 
 def _est_one(p, uuid, t):
-    """One song through the worker: its answer, saved if the song still has no djay grid. False: the worker is gone."""
-    p.stdin.write(json.dumps({"uuid": uuid, "path": _est_file(t)}) + "\n")
+    """One song through the worker: its answer, saved unless djay's grid is preferred and the song has one by now.
+    False: the worker is gone."""
+    p.stdin.write(json.dumps({"uuid": uuid, "path": _est_file(t), "algorithm": config.grids()["algorithm"]}) + "\n")
     p.stdin.flush()
     if not select.select([p.stdout], [], [], 600)[0]:   # (ten minutes is no song's time: something has hung)
         p.kill()
@@ -1200,11 +1342,12 @@ def _est_one(p, uuid, t):
     a = json.loads(line)
     if a.get("error"):
         raise ValueError(a["error"])
-    if not _no_djay_grid(uuid):   # djay analysed it meanwhile: its grid stands, and no estimate is needed
+    if config.grids().get("useDjay", True) and not _no_djay_grid(uuid):   # djay analysed it meanwhile: its grid stands
         return True
     phrase_grids.save(uuid, a["grid"], t.get("title"), t.get("artist"))
     with LOCK:
-        t.update(bpm=a["grid"]["bpm"], bpm0=a["grid"]["bpm"], estimated=True, phaseShare=a["grid"].get("phaseShare"), barsClean=a["grid"].get("barsClean"))
+        t.update(bpm=a["grid"]["bpm"], bpm0=a["grid"]["bpm"], estimated=True, phaseShare=a["grid"].get("phaseShare"), barsClean=a["grid"].get("barsClean"),
+                 picked=a["grid"].get("picked"), review=a["grid"].get("review"))
         if t.get("key") is None:
             t.update(key=a["grid"]["key"], keyEstimated=True)
     return True
@@ -1221,13 +1364,15 @@ def estimate_worker():
                 EST_COND.wait()
         held = _est_held()
         with EST_COND:
-            EST["held"] = held
-            if held:
+            urgent = bool(EST["waiting"]) and EST["waiting"][0] in EST["urgent"]
+            EST["held"] = None if urgent else held
+            if held and not urgent:
                 EST_COND.wait(1)
                 continue
             if not EST["waiting"]:
                 continue
             uuid = EST["current"] = EST["waiting"].pop(0)
+            EST["urgent"].discard(uuid)
         err = None
         try:
             if not p or p.poll() is not None:
@@ -1355,7 +1500,8 @@ def stems_status(uuid):
     t = track_by_id(uuid)
     meta = stempaths.read_meta(uuid)
     out = {"available": os.path.exists(STEMS_PY), "driveReady": config.drive_ready(),
-           "title": (t or {}).get("title"), "artist": (t or {}).get("artist"), "duration": (t or {}).get("duration")}
+           "title": (t or {}).get("title"), "artist": (t or {}).get("artist"), "duration": (t or {}).get("duration"),
+           "live": live_engine()}   # (the app: how to play it without a STEM file)
     job = JOBS.get(uuid)
     if meta and meta.get("file") and os.path.isfile(meta["file"]):
         out.update(state="done", file=meta["file"], bytes=meta.get("bytes"), seconds=meta.get("seconds"),
@@ -1419,11 +1565,12 @@ def cancel_stems(uuid):
 
 
 def upgrade_stems(body):
-    """Separate again, at `quality`, the songs of a playlist (or folder) whose stems were made at a lower one (or
-    `all`: every one of them). Their stems stay until the new ones are written."""
-    q = body.get("quality")
+    """Separate and save, at `quality` (Best), the songs of a playlist (or folder) with no STEM file yet, or one made at
+    a lower quality or by an older pipeline (`all`: every one of them). Stems already there stay till the new ones are
+    written."""
+    q = body.get("quality") or "best"
     if q not in QUALITIES:
-        raise ValueError("quality must be fast, high or best")
+        raise ValueError("quality must be best")
     with LOCK:
         pl = find_playlist(str(body.get("playlist") or ""))
     if not pl:
@@ -1431,9 +1578,8 @@ def upgrade_stems(body):
     queued = skipped = 0
     for u in pl["tracks"]:
         meta = stempaths.read_meta(u) or {}
-        if not (meta.get("file") and os.path.isfile(meta["file"])):
-            continue   # no stems yet: the usual queue makes them (at the setting's quality)
-        if not body.get("all") and (meta.get("pipeline") or 1) >= PIPELINE and QUALITY_RANK.get(meta.get("quality") or "fast", 0) >= QUALITY_RANK[q]:
+        has = meta.get("file") and os.path.isfile(meta["file"])
+        if has and not body.get("all") and (meta.get("pipeline") or 1) >= PIPELINE and QUALITY_RANK.get(meta.get("quality") or "fast", 0) >= QUALITY_RANK[q]:
             skipped += 1
             continue
         if JOBS.get(u, {}).get("state") in ("queued", "running"):
@@ -1442,7 +1588,7 @@ def upgrade_stems(body):
             start_stems(u, {"quality": q})
             queued += 1
         except ValueError:
-            pass
+            pass   # (its file isn't on a connected drive, or it has nowhere to go)
     return {"queued": queued, "already": skipped, **stems_queue()}
 
 
@@ -1621,8 +1767,10 @@ GRIDS_TO_CHECK = "00000000-0000-0000-0000-000000000004"   # a pseudo-playlist: g
 
 
 def grid_check_of(t, edit=None):
-    """Why this song's grid needs a look, or None. The odds are from the benchmark of 1,065 songs, by how much the estimate's
-    downbeats agree with each other (phaseShare, the better predictor): how many had the same downbeats as djay."""
+    """Why this song's grid needs a look, or None. The odds are how many estimates like it had the same downbeats as djay:
+    an estimate made before there was a choice of algorithm, from the benchmark of 1,065 songs by phaseShare (how much
+    Beat This!'s downbeats agree with each other); one made since, from the 1,171-song benchmark (research/beat-grids-2026-11),
+    by whose grid it kept: beatgrid's, where it agreed with Beat This!'s beats, is right about 85% of the time."""
     edit = edit or {}
     if edit.get("confirmed"):
         return None
@@ -1630,12 +1778,20 @@ def grid_check_of(t, edit=None):
         share = t.get("phaseShare") or 0
         fix = ("Fix it by hand in PHRASE EDITOR's Grid mode (or, if you use djay, add it there and load it on a deck)" if t.get("own")
                else "Load it on a deck in djay: that's likely quicker than fixing it by hand")
+        if t.get("picked") == "beatgrid":
+            flagged = "; ".join(t.get("review") or [])
+            if t.get("phaseShare") is not None:   # (the hybrid: beatgrid's grid, checked against Beat This!'s)
+                return {"level": 2, "label": "Likely right", "why": "About 6 in 7 estimates like this had the same downbeats as djay."
+                        + (f" beatgrid says: {flagged}." if flagged else "")}
+            return {"level": 1, "label": "Unsure", "why": f"beatgrid says: {flagged}." if flagged else
+                    "beatgrid's grid, with no second opinion to check it against (Settings ▸ Library ▸ Grid estimates: Best checks it)."}
+        odds = ("1 in 5", "1 in 3", "2 in 3") if t.get("picked") else ("1 in 5", "1 in 3", "3 in 4")
         if share < .5:
-            c = {"level": 0, "label": "Likely wrong", "why": f"About 1 in 5 estimates like this had the same downbeats as djay. {fix}."}
+            c = {"level": 0, "label": "Likely wrong", "why": f"About {odds[0]} estimates like this had the same downbeats as djay. {fix}."}
         elif share < .7:
-            c = {"level": 1, "label": "Unsure", "why": "About 1 in 3 estimates like this had the same downbeats as djay."}
+            c = {"level": 1, "label": "Unsure", "why": f"About {odds[1]} estimates like this had the same downbeats as djay."}
         else:
-            c = {"level": 2, "label": "Likely right", "why": "About 3 in 4 estimates like this had the same downbeats as djay."}
+            c = {"level": 2, "label": "Likely right", "why": f"About {odds[2]} estimates like this had the same downbeats as djay."}
         return c
     if t.get("djayShift"):
         return {"level": 3, "label": "djay edit", "why": "You shifted this grid in djay with an edit Phrase DJ can't read, so here it's djay's automatic grid."}
@@ -1647,7 +1803,7 @@ def grid_checks():
     edits = grid_edits.all_edits()
     rows = [(t, grid_check_of(t, edits.get(t["uuid"]))) for t in LIB.tracks]
     rows = [(t, c) for t, c in rows if c]
-    rows.sort(key=lambda r: (r[1]["level"] == 3, r[0].get("phaseShare") or 0, r[0].get("barsClean") or 0, (r[0].get("title") or "").lower()))
+    rows.sort(key=lambda r: (r[1]["level"], r[0].get("phaseShare") or 0, r[0].get("barsClean") or 0, (r[0].get("title") or "").lower()))
     return [{"uuid": t["uuid"], "title": t["title"], "artist": t["artist"], **c} for t, c in rows]
 
 
@@ -1750,7 +1906,7 @@ def playlist_detail(pid, without=()):
         j = JOBS.get(u) or {}
         items.append({"uuid": u, "n": nums[i] if i < len(nums) else i + 1, "title": t.get("title"), "artist": t.get("artist"), "bpm": t.get("bpm"),
                       "key": t.get("key"), "estimated": t.get("estimated"), "keyEstimated": t.get("keyEstimated"), "own": t.get("own"), "rating": t.get("rating"), "plays": t.get("plays"), "duration": t.get("duration"),
-                      "stem": st.get(u), "pct": j.get("pct") if st.get(u) == "running" else None, "edited": u in ed,
+                      "stem": st.get(u), "pct": j.get("pct") if st.get(u) == "running" else None, "edited": u in ed, "djay": t.get("djay"),
                       **({"mine": t["mine"], "djayInfo": t.get("djayInfo")} if t.get("mine") else {}),
                       "file": next((f for f in t.get("paths") or [] if os.path.isfile(f)), None), **({"check": checks[u]} if u in checks else {})})
     divs, style = sidebar.dividers(p["id"])
@@ -1817,6 +1973,20 @@ def playlist_djay_xml(pid, without=(), only=None):
          f'      <NODE Name={qa(d["name"] or "Playlist")} Type="1" KeyType="0" Entries="{len(keys)}">', *keys, "      </NODE>",
          "    </NODE>", "  </PLAYLISTS>", "</DJ_PLAYLISTS>"]
     return {"name": d["name"], "text": "\n".join(x) + "\n", "songs": len(keys), "skipped": skipped}
+
+
+def activity():
+    """Everything working in the background, for the pages' activity indicator (activity.js): the stem queue, Phrase's
+    grid estimates (with the songs' names) and Spotify's downloads."""
+    est = estimate_status()
+    with EST_COND:
+        failed = list(EST["failed"].items())[-10:]
+    with LOCK:
+        name = {t["uuid"]: (t.get("title"), t.get("artist")) for t in LIB.tracks}
+    named = lambda u: dict(zip(("title", "artist"), name.get(u, (None, None))))
+    est.update(song=named(est["current"]) if est["current"] else None, failedItems=[{"uuid": u, **named(u), "error": e} for u, e in failed])
+    return {"stems": stems_queue(), "grids": est, "spotify": spotify_sync.job()}
+
 
 def stems_queue():
     jobs = sorted(JOBS.values(), key=lambda j: j.get("queuedAt", 0))
@@ -2506,7 +2676,21 @@ def setup_status():
                      "tracks": len(LIB.tracks) if in_use else 0, "playlists": len(LIB.playlists) if in_use else 0},
             "data": {"root": root, "default": config.DEFAULT_DATA_ROOT, "exists": os.path.isdir(root), "writable": _writable(root),
                      "free": free, "driveReady": config.drive_ready(), "inUse": os.path.realpath(root) == os.path.realpath(config.STEMS_ROOT)},
-            "djson": _djson_info(root), "watch": watch_status(), "otherDJs": _other_djs()}
+            "djson": _djson_info(root), "watch": watch_status(), "otherDJs": _other_djs(),
+            "grids": {**s["grids"], "beatgridInstalled": _beatgrid_installed()}}
+
+
+_BEATGRID = {}
+
+
+def _beatgrid_installed():
+    """Whether the estimate worker's Python has beatgrid (without it, every estimate is Beat This!'s). Asked once."""
+    if "ok" not in _BEATGRID:
+        try:
+            _BEATGRID["ok"] = subprocess.run([*config.STEMS_RUN, "-c", "import beatgrid"], capture_output=True, timeout=60).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            _BEATGRID["ok"] = False
+    return _BEATGRID["ok"]
 
 
 def _djson_info(root):
@@ -2586,16 +2770,27 @@ def save_setup(body):
         WATCH["wake"].set()   # (looked at at once)
     if "autoUpdate" in (body.get("djson") or {}):
         s["djson"] = {**(s.get("djson") or {}), "autoUpdate": bool(body["djson"]["autoUpdate"])}
+    grids = dict(s["grids"])   # {useDjay, algorithm, auto}: how songs get their beat grids (config.grids)
+    for k in ("useDjay", "auto"):
+        if k in (body.get("grids") or {}):
+            grids[k] = bool(body["grids"][k])
+    if "algorithm" in (body.get("grids") or {}):
+        if body["grids"]["algorithm"] not in config.GRID_ALGORITHMS:
+            return 400, {"error": f"There's no grid algorithm called {body['grids']['algorithm']}."}
+        grids["algorithm"] = body["grids"]["algorithm"]
+    source_changed = grids["useDjay"] != s["grids"].get("useDjay", True)
+    s["grids"] = grids
     s["djay"] = dj
     config.save_settings(s)
     config.SETTINGS.update(s)
-    if (dx.LIB, dx.META, dx.ENABLED) != (dj["library"], dj["metadata"], dj["enabled"]):
+    if (dx.LIB, dx.META, dx.ENABLED) != (dj["library"], dj["metadata"], dj["enabled"]) or source_changed:
         dx.LIB, dx.META, dx.ENABLED = dj["library"], dj["metadata"], dj["enabled"]
         LIB.stamp = None; LIB.refresh()
         p = AUTODJ["proc"]
         if p is not None and p.poll() is None:
-            p.kill()   # (the Auto-DJ helper reads djay itself: it starts again with the settings)
-    print(f"setup saved: djay {'on' if dj['enabled'] else 'off'} ({dj['library']}), writes {'allowed' if dj['allowCueWrites'] else 'off'}, data {s['dataRoot']}{' (restarting)' if restart else ''}", file=sys.stderr, flush=True)
+            p.kill()   # (the Auto-DJ helper reads djay and the grid settings itself: it starts again with the settings)
+    print(f"setup saved: djay {'on' if dj['enabled'] else 'off'} ({dj['library']}), writes {'allowed' if dj['allowCueWrites'] else 'off'}, "
+          f"grids {'djay first' if grids['useDjay'] else 'Phrase first'} ({grids['algorithm']}), data {s['dataRoot']}{' (restarting)' if restart else ''}", file=sys.stderr, flush=True)
     if restart:
         _restart_server()
     return 200, {"ok": True, "restart": restart, "status": setup_status()}
@@ -2878,6 +3073,8 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/autodj/track/([0-9a-f]{32})", u.path)
         if m:
             out = autodj({"cmd": "track", "uuid": m.group(1)})
+            if out.get("error") == "that track can't be analysed" and estimate_now(m.group(1)):   # (no grid yet: Phrase DJ's own, now)
+                out = autodj({"cmd": "track", "uuid": m.group(1)})
             if "error" not in out:   # (Phrase's estimate is labelled on the deck; its key isn't keyIndex, so nothing matches on it)
                 with LOCK:
                     t = next((t for t in LIB.tracks if t["uuid"] == m.group(1)), {})
@@ -2902,8 +3099,8 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 LIB.refresh()
                 return self.send(200, json.dumps({"items": grid_checks()}))
-        if u.path == "/api/stems/quality":
-            return self.send(200, json.dumps({"quality": stem_quality(), "qualities": QUALITIES}))
+        if u.path == "/api/stems/live":   # real-time stems: the engine chosen, each one's, and whether it loads at launch
+            return self.send(200, json.dumps(live_settings()))
         if u.path == "/api/estimate":   # ?uuid=: how that song is doing; ?candidates=1: how many songs could have one
             q = parse_qs(u.query)
             out = estimate_status((q.get("uuid") or [None])[0])
@@ -2912,6 +3109,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(out))
         if u.path == "/api/stems/queue":
             return self.send(200, json.dumps(stems_queue()))
+        if u.path == "/api/activity":   # what's running in the background: stems, grid estimates, Spotify downloads (activity.js)
+            return self.send(200, json.dumps(activity()))
         if u.path.startswith("/fonts/"):   # Archivo and IBM Plex Mono (fonts/fonts.css), bundled: the pages don't ask Google
             f = os.path.normpath(os.path.join(HERE, u.path.lstrip("/")))
             kind = {".woff2": "font/woff2", ".css": "text/css"}.get(os.path.splitext(f)[1])
@@ -2931,6 +3130,8 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             f = video_model_file(m.group(1), unquote(m.group(2)))
             return self.send_file(f, "model/gltf-binary" if f.endswith(".glb") else "text/plain") if f else self.send(404, json.dumps({"error": "no such model"}))
+        if u.path == "/keyboard-map.js":   # the keyboard layouts, for TWO / FOUR DECK and Settings ▸ Keyboard
+            return self.send(200, open(os.path.join(HERE, "keyboard_map.js")).read(), "application/javascript")
         if u.path == "/section-dice.js":   # the section color dice, for the deck modes
             return self.send(200, open(os.path.join(HERE, "section_dice.js")).read(), "application/javascript")
         if u.path == "/song-drop.js":   # music files dropped on the app: the app's window hands them to the page
@@ -2949,8 +3150,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, open(os.path.join(HERE, "controller_lights.js")).read(), "application/javascript")
         if u.path == "/hw-highlight.js":   # Settings ▸ Controllers: the controls a controller works, highlighted / magnified
             return self.send(200, open(os.path.join(HERE, "hw_highlight.js")).read(), "application/javascript")
-        if u.path == "/stem-status.js":   # the stem queue indicator, shared by the pages
-            return self.send(200, config.with_drive(open(os.path.join(HERE, "stem_status.js")).read()), "application/javascript")
+        if u.path == "/activity.js":   # the background-activity indicator (stems, grids, downloads), shared by the pages
+            return self.send(200, config.with_drive(open(os.path.join(HERE, "activity.js")).read()), "application/javascript")
         if u.path == "/api/library/stems":
             return self.send(200, json.dumps(stems_library()))
         if u.path == "/api/stems/missing":   # every library song without stems: how many could be separated
@@ -2989,6 +3190,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.peaks(u.path.split("/")[3])
         if u.path.startswith("/api/phrasing/"):  # runs in its own process; no lock needed
             return self.send(*phrasing(u.path.split("/")[3]))
+        if u.path == "/api/spotify":   # Settings ▸ Library ▸ Spotify: the login, and the sync running (or last done)
+            return self.send(200, json.dumps(spotify_sync.status()))
+        if u.path in ("/api/spotify/playlists", "/api/spotify/tracks"):   # the account's playlists; ?id=: one's tracks (?fresh=1: read again)
+            try:
+                fresh = bool(q.get("fresh"))
+                if u.path.endswith("playlists"):
+                    return self.send(200, json.dumps({"playlists": spotify_sync.playlists(fresh)}))
+                ts = spotify_sync.with_have(spotify_sync.tracks((q.get("id") or [""])[0], fresh=fresh))
+                with LOCK:   # (a song taken out of the library since: not loadable from here)
+                    by_id = {t["uuid"]: t for t in LIB.tracks}
+                st = stem_states() if config.drive_ready() else {}
+                # (the songs here: their tempo, and how sure it is (djay's analysis or Phrase DJ's estimate), and stems)
+                here = lambda t, L: {**t, "bpm": L.get("bpm"), "estimated": L.get("estimated"), "djay": L.get("djay"), "stem": st.get(t["uuid"])}
+                return self.send(200, json.dumps({"tracks": [here(t, by_id[t["uuid"]]) if t["uuid"] in by_id else {**t, "uuid": None} for t in ts]}))
+            except (ValueError, OSError) as e:
+                return self.send(400, json.dumps({"error": str(e)}))
         with LOCK:
             self.get_locked(u, q)
 
@@ -3109,6 +3326,7 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:   # (the copy is closed and replaced: never while another request reads it)
                     LIB.stamp = None
                     LIB.refresh()
+                estimate_auto()
                 return self.send(200, json.dumps({"ok": True, "tracks": len(LIB.tracks), "playlists": len(LIB.playlists)}))
             except Exception as e:
                 return self.send(500, json.dumps({"error": str(e)}))
@@ -3162,12 +3380,14 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(d, name), "wb") as f:
                 f.write(self.rfile.read(n))
             return self.send(200, json.dumps({"ok": True, "name": name}))
-        if path in ("/api/estimate", "/api/estimate/stop"):   # {uuids: [...]} or {all: true}: only songs with no djay grid
+        if path in ("/api/estimate", "/api/estimate/stop", "/api/estimate/clear"):   # {uuids: [...]} or {all: true}: only songs with no djay grid
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if path.endswith("stop"):
                     return self.send(200, json.dumps(estimate_stop()))
+                if path.endswith("clear"):
+                    return self.send(200, json.dumps(estimate_clear()))
                 return self.send(200, json.dumps(estimate_request(estimate_candidates() if body.get("all") else list(body.get("uuids") or []))))
             except ValueError as e:
                 return self.send(400, json.dumps({"error": str(e)}))
@@ -3241,15 +3461,40 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps(songs_add(list(body.get("paths") or [])) if path.endswith("add") else songs_remove(list(body.get("uuids") or []))))
             except (ValueError, OSError, subprocess.SubprocessError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        if path == "/api/stems/missing/queue":   # queue every library song without stems
-            return self.send(200, json.dumps(missing_stems(queue=True)))
-        if path in ("/api/stems/quality", "/api/stems/upgrade"):
+        if path.startswith("/api/spotify/"):   # login, logout {user?}, switch {user}, client {clientId, redirectUri?}, sync {id, name, tracks?}, stop
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 body = json.loads(self.rfile.read(n) or b"{}")
-                if path == "/api/stems/quality":
-                    set_stem_quality(body.get("quality"))
-                    return self.send(200, json.dumps({"quality": stem_quality()}))
+                act = path.rpartition("/")[2]
+                if act == "sync":
+                    ids = body.get("tracks")
+                    out = spotify_sync.start(str(body.get("id") or ""), str(body.get("name") or "Spotify playlist").strip()[:200],
+                                             [str(i) for i in ids] if isinstance(ids, list) else None)
+                elif act == "client":
+                    out = spotify_sync.set_client(body.get("clientId"), body.get("redirectUri"))
+                elif act == "youtube":   # {cookies}: the app signed in to YouTube (YouTubeSignIn.swift); {}: signed out
+                    out = spotify_sync.set_youtube(body.get("cookies"))
+                elif act in ("logout", "switch"):
+                    out = getattr(spotify_sync, act)(str(body.get("user") or "") or None)
+                elif act in ("login", "stop", "clear"):
+                    out = getattr(spotify_sync, act)()
+                else:
+                    return self.send(404, json.dumps({"error": "not found"}))
+                return self.send(200, json.dumps(out))
+            except (ValueError, OSError) as e:
+                return self.send(400, json.dumps({"error": str(e)}))
+        if path == "/api/stems/missing/queue":   # queue every library song without stems
+            return self.send(200, json.dumps(missing_stems(queue=True)))
+        if path in ("/api/stems/live", "/api/stems/upgrade"):
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                body = json.loads(self.rfile.read(n) or b"{}")
+                if path == "/api/stems/live":   # {"engine"} and / or {"preload"}
+                    if "engine" in body:
+                        set_live_engine(body["engine"])
+                    if "preload" in body:
+                        set_live_preload(bool(body["preload"]))
+                    return self.send(200, json.dumps(live_settings()))
                 return self.send(200, json.dumps(upgrade_stems(body)))
             except (ValueError, KeyError, TypeError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
@@ -3501,6 +3746,8 @@ def main():
         server_log.write_pid(args.port)
         resumed = restore_queue()
         threading.Thread(target=warm_autodj, daemon=True).start()
+        spotify_sync.attach(spotify_add, spotify_playlist)   # (Spotify syncs: how they reach the library; any a restart cut short go on)
+        threading.Thread(target=lambda: (time.sleep(20), estimate_auto()), daemon=True).start()   # (grids for songs without one: once the server's settled)
         threading.Thread(target=stems_worker, daemon=True).start()
         threading.Thread(target=estimate_worker, daemon=True).start()
         threading.Thread(target=_watch_loop, daemon=True).start()   # (watched music folders: Settings ▸ Library)

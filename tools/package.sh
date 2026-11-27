@@ -26,11 +26,12 @@ APP="$DIST/Phrase DJ.app"
 RES="$APP/Contents/Resources"
 PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10%2B20261026-aarch64-apple-darwin-install_only.tar.gz"
 PY_SHA=30a18bcb9ab75e485b4bf4e5d783dde165571e7e42c56dff47a2d2c5345183a4
-# the stem models the separation uses (stems/separate.py: VOCAL_MODEL, DRUMS_BASS_MODEL and its .yaml), and the lists
-# audio-separator would otherwise download on first use. No Demucs (htdemucs) since 2026-11-24: its weights aren't
-# licensed for sale (NOTES/licence-audit-2026-11-23.md)
+# the stem models the separation uses (stems/separate.py: VOCAL_MODEL, DRUMS_BASS_MODEL and its .yaml, SCNet's bass:
+# stems/scnet), and the lists audio-separator would otherwise download on first use. No Demucs (htdemucs) since
+# 2026-11-24: its weights aren't licensed for sale (NOTES/licence-audit-2026-11-23.md)
 MODELS=(beat_this-final0.ckpt vocals_mel_band_roformer.ckpt vocals_mel_band_roformer.yaml
         model_bs_roformer_ep_17_sdr_9.6568.ckpt model_bs_roformer_ep_17_sdr_9.6568.yaml
+        scnet_checkpoint_musdb18.ckpt scnet_checkpoint_musdb18.yaml
         download_checks.json vr_model_data.json mdx_model_data.json)
 
 step() { print -P "%B==> $1%b"; }

@@ -664,7 +664,7 @@ button.join { font-size: 12px; padding: 3px 8px; }
 addEventListener("error", e => { try { webkit.messageHandlers.engine.postMessage({ cmd: "log", msg: `page error: ${e.message} (line ${e.lineno})` }); } catch (_) {} });
 </script>
 <script src="/song-drop.js"></script>
-<script src="/stem-status.js"></script>
+<script src="/activity.js"></script>
 <script src="/library-marks.js"></script>
 <script src="/library-panel.js"></script>
 <script>
@@ -793,7 +793,7 @@ function renderBig() {
   const k = keyOf(D.key && D.key.keyIndex), mineK = !!(D.key && D.key.mine);
   const ke = !mineK && D.key && D.key.estimated;   // (Phrase's estimate: about half match djay's key, and nothing matches on it)
   const what = !k ? "No key found" : mineK ? `${k.long} · yours` : ke ? `${k.long} · Phrase's estimate` : D.key.keyConfidence == null ? k.long : `${k.long} · ${Math.round(D.key.keyConfidence * 100)}% confidence`;
-  $("big").innerHTML = `<div title="${G.estimate ? "Phrase's estimate: djay hasn't analysed this song" : IMPORTED ? `The tempo from ${IMPORTED}` : "djay's tempo for this track"}"><span class="l">Tempo</span><span class="v">${esc(BPM(G.bpm))}<small>BPM</small></span></div>` +
+  $("big").innerHTML = `<div title="${G.estimate ? "Phrase DJ's own grid, worked out from the audio" : IMPORTED ? `The tempo from ${IMPORTED}` : "djay's tempo for this track"}"><span class="l">Tempo</span><span class="v">${esc(BPM(G.bpm))}<small>BPM</small></span></div>` +
     `<button type="button" class="keyv${mineK ? " mine" : ""}" id="key-btn" aria-haspopup="dialog" aria-expanded="false" title="${esc(what)}${EMPTY ? "" : ": click to set the key by hand"}"${EMPTY ? " disabled" : ""}>` +
     `<span class="l">Key${mineK ? " · yours" : ""}</span><span class="v">${k ? `${ke ? "~" : ""}${esc(k.name)}<small>${k.camelot}</small>` : "–"}</span></button>`;
   if (!EMPTY) $("key-btn").onclick = e => { e.stopPropagation(); keyPicker(); };
@@ -1783,7 +1783,7 @@ const facts = [
     (D.key.keyConfidence == null ? "" : `, ${Math.round(D.key.keyConfidence * 100)}% confidence, tuned to ${D.key.keyReferenceTuning} Hz`) : "–"],
   ["Detected hits", `${D.transients.length} onsets with energy`],
   ["Gain", D.gain ? `Auto gain ${D.gain.autoGainDb.toFixed(2)} dB, manual gain ${U.manualGain ?? 0} dB` : "–"],
-  ["Grid edits", G.estimate ? "Phrase's estimate, worked out from the audio: djay hasn't analysed this song." : IMPORTED ? `Imported from ${IMPORTED}: the grid that app made.` : U.beatGridEdits ? "Edited by hand in djay" : "None. This is djay's automatic grid."],
+  ["Grid edits", G.estimate ? "Phrase DJ's own grid, worked out from the audio (djay hasn't analysed this song, or Settings ▸ Library prefers Phrase DJ's grids)." : IMPORTED ? `Imported from ${IMPORTED}: the grid that app made.` : U.beatGridEdits ? "Edited by hand in djay" : "None. This is djay's automatic grid."],
   ["Downbeat", G.djayFirstDownBeatIndex != null
     ? `Yours: beat 1 starts at ${mmss(beats[FD], 2)} (djay's was ${mmss(beats[G.djayFirstDownBeatIndex], 2)}). Right-click the playhead to change it.`
     : `djay's: beat 1 starts at ${mmss(beats[FD] ?? 0, 2)}. Right-click the playhead to move it.`],
@@ -2923,10 +2923,10 @@ gcLoad().then(() => { let run = false; try { run = !!sessionStorage.getItem("dja
 const gb1 = n => (n / 1024 ** 3).toFixed(1);
 const decodeB64 = b64 => { const s2 = atob(b64), a = new Uint8Array(s2.length); for (let i = 0; i < s2.length; i++) a[i] = s2.charCodeAt(i); return a; };
 let stemPoll = 0, stemBusy = false, stemAgain = false;
-// separation quality: the Settings page's (new separations use it); a song made at a lower one can be separated again
+// separation quality: offline separation is Best now (Fast and High were the others until real-time stems took over
+// playing songs without a STEM file); a song made at one of those can be separated again
 const SQ_NAME = { fast: "Fast", high: "High", best: "Best" }, SQ_RANK = { fast: 0, high: 1, best: 2 };
-let SQ_SETTING = "best";
-fetch("/api/stems/quality").then(r => r.json()).then(j => { if (j.quality) SQ_SETTING = j.quality; }).catch(() => {});
+const SQ_SETTING = "best";
 function loadStemPeaks() {
   return fetch(`/api/stems/${D.uuid}/peaks`).then(r => (r.ok ? r.json() : null)).then(p => {
     if (!p) return;
@@ -3122,10 +3122,8 @@ function initStems() {
 
 /* ---------- stem library (tracks with a saved STEM file; served by djay_server.py) ---------- */
 // the library (library_panel.js, shared with TWO DECK and FOUR DECK): what's particular to this page
-const libStem = it => it.stem === "done" ? "✓ STEM file" : it.stem === "running" ? `Separating${it.pct ? ` ${Math.round(it.pct)}%` : ""}`
-  : it.stem === "queued" ? "Waiting" : it.stem === "error" ? "Failed" : "–";
 const PANEL = LibPanel.create({ esc, keyOf, refBpm: () => null, isCurrent: u => u === D.uuid,
-  stemCell: it => `<span class="tag">${libStem(it)}</span>`, lastHead: "", lastCell: () => "",
+  lastHead: "", lastCell: () => "",
   wireRow: tr => {   // a click opens the song here (⌘ and shift select, as in the decks' list)
     tr.tabIndex = 0;
     // (from Grids to check, the song opens in Grid mode, ready to check)
@@ -3138,6 +3136,12 @@ const { LIB, SIDE, loadList, renderLib, loadPlaylists: loadSide, pickSide } = PA
 // the current list, for the buttons and the note above it
 function libShown() {
   if (!LOWER.libOk) { LOWER.libOk = true; syncLower(); }
+  const src = (document.querySelector('.stabs .stab[aria-selected="true"]') || {}).dataset;
+  if (src && src.src !== "library") {   // (another source, like Spotify: its own tools; the stems buttons are the library's)
+    for (const id of ["lib-sep", "lib-all"]) $(id).hidden = true;
+    $("lib-plnote").textContent = ""; $("lib-note").textContent = "Click a song that's here (✓) to open it";
+    return;
+  }
   const items = LIB.items || [], side = SIDE.by.get(LIB.pl), PL = !!side && !side.fixed;
   const done = items.filter(it => it.stem === "done").length, busy = items.filter(it => it.stem === "queued" || it.stem === "running").length;
   const missing = PL ? items.filter(it => !it.stem || it.stem === "error").length : 0;
@@ -3407,7 +3411,7 @@ $("lib-big").onclick = () => setLibBig(!LOWER.big);
 addEventListener("keydown", e => { if (e.key === "Escape" && LOWER.big) setLibBig(false); });
 syncLower();
 try { if (EDITABLE) localStorage.setItem("djay.lastTrack", D.uuid); } catch (_) {}   // where the Auto-DJ's Stop comes back to
-if (window.StemStatus) StemStatus.mount($("ss-slot"));   // what's being separated (served by djay_server.py)
+if (window.Activity) Activity.mount($("ss-slot"));   // what's being separated (served by djay_server.py)
 setBar(Math.max(1, barOf(nearestBeat(cues.length ? cues[0].time : 0))));
 drawAll();
 let rt; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(drawAll, 60); });

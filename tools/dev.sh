@@ -25,10 +25,11 @@ venv() {   # venv <dir> <requirements>
     arch -arm64 python3 -m venv $1/.venv
     arch -arm64 $1/.venv/bin/python -m pip install -q -r $2
   fi
-  # what the requirements file says to install by hand (its "#   arch -arm64 stems/.venv/bin/python -m pip install …" lines)
+  # what the requirements file says to install by hand (its "#   arch -arm64 stems/.venv/bin/python -m pip install …"
+  # lines). One that fails (beatgrid needs a Rust toolchain) is reported, not fatal: the app manages without it
   sed -n 's/^#   arch -arm64 [a-z]*\/.venv\/bin\/python -m pip install //p' $2 | while read -r line; do
     if (( $+commands[uv] )); then eval "VIRTUAL_ENV=$ROOT/$1/.venv uv pip install -q $line"
-    else eval "arch -arm64 $1/.venv/bin/python -m pip install -q $line"; fi
+    else eval "arch -arm64 $1/.venv/bin/python -m pip install -q $line"; fi || say "couldn't install, skipped: $line (see $2)"
   done
 }
 venv phrasing phrasing/requirements.txt
@@ -41,6 +42,13 @@ for src in "$MAIN/stems/models" "$MAIN"/dist/*.app/Contents/Resources/models(N) 
   [[ -d $src && ${src:A} != ${ROOT}/stems/models ]] || continue
   for f in $src/*(N); do [[ -e stems/models/${f:t} ]] || { ln -s $f stems/models/${f:t}; say "linked stems/models/${f:t}"; }; done
 done
+
+# SCNet's bass model (Best, since 2026-11-26: stems/scnet), downloaded if no copy above had it
+if [[ ! -e stems/models/scnet_checkpoint_musdb18.ckpt ]]; then
+  r=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v.1.0.6
+  curl -fsSL -o stems/models/scnet_checkpoint_musdb18.ckpt $r/scnet_checkpoint_musdb18.ckpt &&
+    curl -fsSL -o stems/models/scnet_checkpoint_musdb18.yaml $r/config_musdb18_scnet.yaml && say "downloaded SCNet's bass model"
+fi
 
 # djay's analysis lives in another app's folder: without access to it (System Settings ▸ Privacy & Security ▸ Full Disk
 # Access for this terminal), songs say "djay hasn't analysed this song yet"

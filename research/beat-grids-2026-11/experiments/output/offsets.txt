@@ -1,0 +1,5 @@
+phrase             songs 1121  median offset +7.6 ms  middle half +3.8 to +13.3 ms
+beatgrid-variable  songs 1114  median offset -0.3 ms  middle half -2.5 to +3.2 ms
+mixxx              songs 1009  median offset +1.5 ms  middle half -1.1 to +5.6 ms
+mixxx-variable     songs 1073  median offset +1.9 ms  middle half -0.7 to +7.4 ms
+essentia-degara    songs 1088  median offset +7.7 ms  middle half +5.2 to +11.2 ms

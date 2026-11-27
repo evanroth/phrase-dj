@@ -118,7 +118,7 @@ struct Strip {
 /// A flag the audio thread raises for the length of a callback (see Deck.mixerBusy)
 final class RenderFlag: Sendable { let on = Atomic<Bool>(false) }
 
-public final class Deck: @unchecked Sendable {
+public final class Deck: @unchecked Sendable, LivePlayhead {
     // ---- set up off the audio thread (load), read by the audio thread afterwards
     public private(set) var frames = 0
     public private(set) var beatFrames: [Double] = []   // this deck's grid, in frames
@@ -127,6 +127,12 @@ public final class Deck: @unchecked Sendable {
     var stem: (UnsafeMutablePointer<Float>?, UnsafeMutablePointer<Float>?, UnsafeMutablePointer<Float>?, UnsafeMutablePointer<Float>?) = (nil, nil, nil, nil)
     var mix: UnsafeMutablePointer<Float>?
     var stemEnd = 0, mixEnd = 0, hasStems = false
+    /// Live stems (LiveStems.swift): ready a block at a time. Where a block isn't, the mix plays (on the other lane, as a
+    /// song without stems), cross-faded in ~5 ms either way (`liveBlend`, audio thread). nil: a STEM file's, all ready.
+    var liveReady: UnsafeMutablePointer<Atomic<UInt8>>?
+    var liveBlend: Float = 0, liveNext = Int.min                 // (and the frame it expects next: another means a jump)
+    /// The song's live stems, if that's what it has (main thread).
+    public private(set) var live: LiveStems?
     private var keep: [PCM] = []
     /// The track's audio as loaded (shared with another deck or the single player when a song moves between modes).
     public private(set) var audio: (mix: PCM?, stems: [PCM]?) = (nil, nil)
@@ -287,6 +293,10 @@ public final class Deck: @unchecked Sendable {
     var jfPos = 0, jfLen = 0
     let jfTail: UnsafeMutablePointer<Float> = { let b = UnsafeMutablePointer<Float>.allocate(capacity: 8); b.initialize(repeating: 0, count: 8); return b }()
     let jfLast: UnsafeMutablePointer<Float> = { let b = UnsafeMutablePointer<Float>.allocate(capacity: 8); b.initialize(repeating: 0, count: 8); return b }()
+    // while the stretchers are primed (a jump, a loop roll, play): which lanes have sound of their own there, not counting
+    // the jump's tail (outputSeek primes only those: a stem not separated yet, or turned off, is silence)
+    var primingLanes = false
+    let laneSound: UnsafeMutablePointer<Bool> = { let b = UnsafeMutablePointer<Bool>.allocate(capacity: 4); b.initialize(repeating: false, count: 4); return b }()
     var echoBuf: UnsafeMutablePointer<Float>                 // per group (vocals, drums, other+bass): a stereo ring of its recent audio
     let echoCap = 2 * 44100 * 2                              // floats per group: 2 s, stereo
     var echoWrite = 0
@@ -325,10 +335,18 @@ public final class Deck: @unchecked Sendable {
         chL = .allocate(capacity: srcCap); chR = .allocate(capacity: srcCap)
         preL = .allocate(capacity: srcCap); preR = .allocate(capacity: srcCap)
         preL.initialize(repeating: 0, count: srcCap); preR.initialize(repeating: 0, count: srcCap)
+        chL.initialize(repeating: 0, count: srcCap); chR.initialize(repeating: 0, count: srcCap)
+        // each stretcher run once here, on silence: their first run touches their buffers (page faults), which on the
+        // audio thread made the first play's first render take ~7 ms of its 5.8 (livecheck)
+        let warm = min(16384, Int(cstretch_output_seek_length(stretches[0], 1)))
+        withUnsafeTemporaryAllocation(of: UnsafeMutablePointer<Float>?.self, capacity: 2) { ins in
+            ins[0] = srcs[0]; ins[1] = srcs[1]
+            for st in stretches { cstretch_output_seek(st, ins.baseAddress!, Int32(warm)); cstretch_reset(st) }
+        }
     }
     deinit { handT.deallocate(); handF.deallocate(); stretches.forEach { cstretch_destroy($0) }; echoBuf.deallocate(); fx.deallocate()
              (srcs + lane + grp).forEach { $0.deallocate() }; volBuf.deallocate(); sig.deallocate(); retL.deallocate(); retR.deallocate()
-             chL.deallocate(); chR.deallocate(); preL.deallocate(); preR.deallocate() }
+             chL.deallocate(); chR.deallocate(); preL.deallocate(); preR.deallocate(); jfTail.deallocate(); jfLast.deallocate(); laneSound.deallocate() }
 
     // MARK: main thread
 
@@ -351,6 +369,10 @@ public final class Deck: @unchecked Sendable {
         stemEnd = hasStems ? st.map(\.frames).min()! : 0
         mix = m?.data; mixEnd = m?.frames ?? 0
         frames = max(stemEnd, mixEnd)
+        live?.detach(self)
+        live = hasStems ? st[0].live : nil
+        liveReady = live?.ready; liveBlend = 0
+        live?.attach(self)
         let was = keep
         keep = [m].compactMap { $0 } + st; audio = (m, s)
         keep.forEach { $0.wire() }; was.forEach { $0.unwire() }
@@ -562,6 +584,11 @@ public final class Deck: @unchecked Sendable {
     /// Playing, or coasting on into play after a throw (what the page shows)
     public var isPlayingOrCoasting: Bool { playing.load(ordering: .relaxed) || coastingOn.load(ordering: .relaxed) }
     public var isReady: Bool { ready.load(ordering: .relaxed) }
+    // (the live separator's view of it: LiveStems.swift)
+    public var liveFrame: Int { pos.load(ordering: .relaxed) }
+    public var livePlaying: Bool { isPlayingOrCoasting }
+    /// Live stems: seconds of stems ready from where it plays (nil: not live stems).
+    public var liveAhead: Double? { live.map { $0.secondsReady(from: position) } }
 
     // MARK: grid helpers (pure)
 
@@ -795,7 +822,8 @@ public final class Deck: @unchecked Sendable {
         @inline(__always) func put(_ l: Int, _ a: Float, _ b: Float, _ c: Float, _ d: Float) {   // (L at f, f+1; R at f, f+1)
             lane[2 * l][i] = (a + (b - a) * t) * tr; lane[2 * l + 1][i] = (c + (d - c) * t) * tr
         }
-        if hasStems && f >= 0 && f + 1 < stemEnd {   // (before the song's start: silence)
+        // (before the song's start: silence; live stems not separated there yet: the mix, below)
+        if hasStems && f >= 0 && f + 1 < stemEnd && (liveReady.map { $0[(f + 1) >> LiveStems.shift].load(ordering: .acquiring) != 0 && $0[f >> LiveStems.shift].load(ordering: .acquiring) != 0 } ?? true) {
             let k = 2 * f, s0 = stem.0!, s1 = stem.1!, s2 = stem.2!, s3 = stem.3!
             put(0, s0[k] * gD, s0[k + 2] * gD, s0[k + 1] * gD, s0[k + 3] * gD)
             put(1, s1[k] * bassNow * gO, s1[k + 2] * bassNow * gO, s1[k + 1] * bassNow * gO, s1[k + 3] * bassNow * gO)
@@ -835,7 +863,7 @@ public final class Deck: @unchecked Sendable {
         let p = Int(scratchPos.rounded(.down)), len = Int(cstretch_output_seek_length(stretch, rate))
         if coastPlay && !atEdge && len > 0 && len <= srcCap && p + len < frames {
             // playing on: the stretcher primed with the audio from here, so its next output starts exactly here
-            mixChunk(from: p, count: len, into: 0)
+            beginPriming(); mixChunk(from: p, count: len, into: 0)
             outputSeek(len)
             pos.store(p + len, ordering: .releasing); primeOnPlay.store(false, ordering: .releasing); primeScratch.store(false, ordering: .releasing)
             playing.store(true, ordering: .releasing)
@@ -845,11 +873,24 @@ public final class Deck: @unchecked Sendable {
     }
 
     private func resetStretchers() { for st in stretches { cstretch_reset(st) } }
-    /// Each lane's stretcher primed with `len` source frames (srcs, from 0): its next output starts there
+    private func beginPriming() { primingLanes = true; laneSound.update(repeating: false, count: 4) }
+    /// Each lane's stretcher primed with `len` source frames (srcs, from 0): its next output starts there. A lane with no
+    /// sound of its own (live stems not ready there yet: three of the four lanes, after a jump) is only reset, as one
+    /// that's been silent for a while: priming a lane is ~0.5 ms of the audio thread's 5.8, more with the GPU busy
+    /// separating (a jump went over: stembench/report.html). The jump's tail on it goes to the other lane instead.
     private func outputSeek(_ len: Int) {
         withUnsafeTemporaryAllocation(of: UnsafeMutablePointer<Float>?.self, capacity: 2) { ins in
-            for l in 0..<4 { ins[0] = srcs[2 * l]; ins[1] = srcs[2 * l + 1]; cstretch_output_seek(stretches[l], ins.baseAddress!, Int32(len)) }
+            for l in 0..<4 {
+                ins[0] = srcs[2 * l]; ins[1] = srcs[2 * l + 1]
+                if primingLanes && l != 2 && !laneSound[l] {
+                    for c in 0..<2 { let s = srcs[2 * l + c], o = srcs[4 + c]; for i in 0..<len { o[i] += s[i]; s[i] = 0 } }
+                    cstretch_output_seek_silent(stretches[l], ins.baseAddress!, Int32(len))
+                } else {
+                    cstretch_output_seek(stretches[l], ins.baseAddress!, Int32(len))
+                }
+            }
         }
+        primingLanes = false
     }
 
     /// Fill the stretchers with the audio from position - `lead` on, so the next output starts there (lead inputLatency:
@@ -858,7 +899,7 @@ public final class Deck: @unchecked Sendable {
         let h = max(-Deck.preroll, pos.load(ordering: .acquiring) - lead), len = Int(cstretch_output_seek_length(stretch, max(0.05, rate)))
         guard len > 0, len <= srcCap, h + len < frames else { return }
         resetStretchers(); inFrac = 0
-        mixChunk(from: h, count: len, into: 0)
+        beginPriming(); mixChunk(from: h, count: len, into: 0)
         outputSeek(len)
         pos.store(h + len, ordering: .releasing)
     }
@@ -873,6 +914,7 @@ public final class Deck: @unchecked Sendable {
         while done < len {
             let c = min(len - done, looped ? loopEnd - h : len, frames - h)
             guard c > 0 else { return }
+            if done == 0 { beginPriming() }
             mixChunk(from: h, count: c, into: done)
             h += c; done += c
             if looped && h == loopEnd { h = loopStart }
@@ -1159,17 +1201,34 @@ public final class Deck: @unchecked Sendable {
             var vl: Float = 0, vr: Float = 0, dl: Float = 0, dr: Float = 0, ol: Float = 0, or_: Float = 0
             var pbl: Float = 0, pbr: Float = 0, ptl: Float = 0, ptr: Float = 0   // bass's and other's own echoes (4 stems)
             var bsl: Float = 0, bsr: Float = 0, otl: Float = 0, otr: Float = 0   // bass and other at their levels (their lanes)
-            if hasStems && f >= 0 && f < stemEnd {   // (before the song's start: silence)
+            var useStems = hasStems && f >= 0 && f < stemEnd   // (before the song's start: silence)
+            var lb: Float = 1                                   // live stems: their share against the mix (5 ms either way)
+            if useStems, let r = liveReady {
+                // the fade's 5 ms ahead ready too: going on into a part not separated yet, the fade to the mix is over
+                // before it (the stems there are still silence); after a jump (or a seek) it's straight to what's there,
+                // the deck's own fade covers it
+                let n = Int(0.005 * sampleRate), want = r[f >> LiveStems.shift].load(ordering: .acquiring) != 0 &&
+                    (f + n >= stemEnd || r[(f + n) >> LiveStems.shift].load(ordering: .acquiring) != 0)
+                if f != liveNext { liveBlend = want ? 1 : 0 }
+                else { let step = 1 / Float(n); liveBlend = want ? min(1, liveBlend + step) : max(0, liveBlend - step) }
+                liveNext = f + 1
+                lb = liveBlend; useStems = lb > 0
+            }
+            if useStems {
                 let k = 2 * f
                 dl = stem.0![k]; dr = stem.0![k + 1]
                 bassNow += (tb - bassNow) * pglide; otherNow += (tO - otherNow) * pglide
                 // bass and other each through their own echo (recorded before their level, played after), then together
                 var bl = stem.1![k], br = stem.1![k + 1], tl = stem.2![k], tr2 = stem.2![k + 1]
+                vl = stem.3![k]; vr = stem.3![k + 1]
+                if lb < 1, let m = mix {   // (fading between the mix, on other's lane, and the stems: the sum stays the song)
+                    dl *= lb; dr *= lb; bl *= lb; br *= lb; vl *= lb; vr *= lb
+                    tl = tl * lb + m[k] * (1 - lb); tr2 = tr2 * lb + m[k + 1] * (1 - lb)
+                }
                 let w2 = 2 * echoWrite
                 (pbl, pbr) = groupFX(3, &bl, &br, w2); (ptl, ptr) = groupFX(4, &tl, &tr2, w2)
                 bsl = bl * bassNow; bsr = br * bassNow; otl = tl * otherNow; otr = tr2 * otherNow
                 ol = bsl + otl; or_ = bsr + otr
-                vl = stem.3![k]; vr = stem.3![k + 1]
             } else if let m = mix, f >= 0, f < mixEnd {
                 ol = m[2 * f]; or_ = m[2 * f + 1]; otl = ol; otr = or_  // no stems: the whole mix rides on other+bass (the other lane)
             }
@@ -1186,6 +1245,7 @@ public final class Deck: @unchecked Sendable {
             srcs[2][off + i] = (bsl * gainNow.2 + pbl) * tr; srcs[3][off + i] = (bsr * gainNow.2 + pbr) * tr
             srcs[4][off + i] = ((otl + ol - ol0) * gainNow.2 + eol + ptl) * tr; srcs[5][off + i] = ((otr + or_ - or0) * gainNow.2 + eor + ptr) * tr
             srcs[6][off + i] = (vl * gainNow.0 + evl) * tr; srcs[7][off + i] = (vr * gainNow.0 + evr) * tr
+            if primingLanes { for l in 0..<4 where srcs[2 * l][off + i] != 0 || srcs[2 * l + 1][off + i] != 0 { laneSound[l] = true } }
             if jfLen > 0 {   // a jump's fade-in, and the tail of what it cut decaying under it
                 let x = Float(jfPos) / Float(jfLen), e = 0.5 - 0.5 * cos(Float.pi * x)
                 for l in 0..<8 { srcs[l][off + i] = srcs[l][off + i] * e + jfTail[l]; jfTail[l] *= 0.985 }
