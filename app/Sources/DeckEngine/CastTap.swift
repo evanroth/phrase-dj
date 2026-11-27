@@ -1,4 +1,3 @@
-import Synchronization
 
 /// BROADCAST: a copy of what an output plays (the mixer's master, or the single player's), on its way from the audio
 /// thread (the writer) to the broadcast encoder (the reader, a background thread every ~20 ms). Single producer /

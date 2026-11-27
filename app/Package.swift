@@ -5,15 +5,17 @@ import PackageDescription
 
 let package = Package(
     name: "DJDeck",
-    platforms: [.macOS(.v15)],  // Synchronization.Atomic
+    platforms: [.macOS(.v14)],  // macOS 14 Sonoma (DeckEngine/AtomicCompat.swift stands in for macOS 15's Atomic)
     // Sparkle (MIT): updates from the feed (Updates.swift). Pinned; app/build.sh copies its framework into the app
-    dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")],
+    // swift-atomics (Apache 2.0): lock-free atomics on macOS 14 (DeckEngine/AtomicCompat.swift). Pinned
+    dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
+                   .package(url: "https://github.com/apple/swift-atomics", exact: "1.3.1")],
     targets: [
         // Signalsmith Stretch (MIT): time-stretch with keylock, behind a small C interface
         .target(name: "CStretch", path: "Sources/CStretch", sources: ["cstretch.cpp"],
                 cxxSettings: [.headerSearchPath("vendor"), .unsafeFlags(["-O3", "-std=c++17"])],
                 linkerSettings: [.linkedFramework("Accelerate")]),
-        .target(name: "DeckEngine", dependencies: ["CStretch"]),
+        .target(name: "DeckEngine", dependencies: ["CStretch", .product(name: "Atomics", package: "swift-atomics")]),
         .executableTarget(name: "DJDeck", dependencies: ["DeckEngine", .product(name: "Sparkle", package: "Sparkle")],
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .executableTarget(name: "deckcheck", dependencies: ["DeckEngine"]),

@@ -1,5 +1,4 @@
 import AVFoundation
-import Synchronization
 
 public let sampleRate = 44100.0
 
