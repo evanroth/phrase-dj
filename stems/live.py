@@ -300,9 +300,19 @@ class SCNetSmall(RoFormer):
         self.model, cfg = scnet.load(models_dir(), self.device)
         self.order = cfg["model"]["sources"]                  # drums, bass, other, vocals
         self.hop = cfg["model"]["hop_size"]
-        n = 4 * SR + (-4 * SR) % self.hop + self.hop          # (one run now: the GPU's first is slower)
+        # one run now (the GPU's first is slower), then two timed, the quicker kept: how fast this Mac runs it (as
+        # BS-RoFormer's: the app plans its jobs by it and Settings says it)
+        n = 4 * SR + (-4 * SR) % self.hop + self.hop
+        x = torch.from_numpy(np.random.default_rng(0).normal(0, .01, (1, 2, n)).astype(np.float32)).to(self.device)
+        took = []
         with torch.inference_mode():
-            self.model(torch.from_numpy(np.random.default_rng(0).normal(0, .01, (1, 2, n)).astype(np.float32)).to(self.device))
+            self.model(x).cpu()
+            for _ in range(2):
+                t0 = time.time()
+                self.model(x).cpu()
+                drag(t0)
+                took.append(time.time() - t0)
+        self.per_second = min(took) / (n / SR)
         self.last = n
 
     def separate(self, song, a, b, fade_in, fade_out):
