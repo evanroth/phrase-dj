@@ -1428,8 +1428,9 @@ public final class Mixer: @unchecked Sendable {
     @discardableResult
     public func align(_ i: Int, to j: Int, ratio: Double = 1, bars: Bool = false, lead: Int = 0, within: Double = 0) -> Double {
         guard i != j else { return 0 }
-        let dj = decks[j], di = decks[i]
-        let (at, d) = lineUp(di, at: Double(di.position - di.inputLatency), with: dj, at: Double(dj.position - dj.inputLatency), ratio: ratio, bars: bars)
+        let dj = decks[j], di = decks[i], fj = Double(dj.position - dj.inputLatency)
+        let (at, d) = lineUp(di, at: Double(di.position - di.inputLatency), with: dj, at: fj, ratio: ratio, bars: bars)
+        if isSynced(i) && j == masterIndex { keepFrac(di, at: at, partner: dj, at: fj, ratio: ratio) }
         if abs(d) < within { return 0 }
         let to = at + di.inputLatency
         // (held: its place reads as the scratch's, the heard frame `heardLag` behind, as `hold(at:)` sets it at once)
@@ -1458,6 +1459,12 @@ public final class Mixer: @unchecked Sendable {
         while to + di.inputLatency < 0 { d += step; to = Int(di.frameAt(beat: bi + d).rounded()) }
         return (to, d)
     }
+    /// The lock holds a synced deck where a line-up put it against the master: with bars at a beat multiple under 1, that
+    /// can be the master's odd beat (½), not a whole beat (the lock pulled it half a beat away again, at its 10% limit)
+    private func keepFrac(_ di: Deck, at f: Int, partner dj: Deck, at fj: Double, ratio: Double) {
+        let x = di.beatAt(frame: Double(f)) - ratio * dj.beatAt(frame: fj)
+        di.followFracBits.store((x - x.rounded()).bitPattern, ordering: .releasing)
+    }
     /// The deck deck `i` lines up with as it starts (or is let go): the master, if `i` is synced and the master plays;
     /// `i` being the master, the first other playing deck with sync on (`ratio`: i's beats per its beat). nil: none.
     public func alignPartner(_ i: Int) -> (j: Int, ratio: Double)? {
@@ -1482,8 +1489,10 @@ public final class Mixer: @unchecked Sendable {
         guard let p = alignPartner(i), p.j < blockPos.count else { return nil }
         let di = decks[i], dj = decks[p.j]
         // (playing on once let go, its place reads its output delay ahead of what's heard, as the partner's does)
-        let (to, d) = lineUp(di, at: h + Double(di.outputLatency), with: dj, at: Double(blockPos[p.j] - dj.inputLatency), ratio: p.ratio, bars: bars)
+        let fj = Double(blockPos[p.j] - dj.inputLatency)
+        let (to, d) = lineUp(di, at: h + Double(di.outputLatency), with: dj, at: fj, ratio: p.ratio, bars: bars)
         let move = abs(d) < 1.0 / 16 ? 0 : d
+        if move != 0 && isSynced(i) && p.j == masterIndex { keepFrac(di, at: to, partner: dj, at: fj, ratio: p.ratio) }
         di.letGoMoved.store(move.bitPattern, ordering: .relaxed); di.letGoAligns.add(1, ordering: .releasing)
         return move == 0 ? nil : Double(to - di.outputLatency)
     }

@@ -815,9 +815,6 @@ const post = m => {
   if (m && (m.cmd === "dd.beatJump" || m.cmd === "dd.jumpInPhase" || (m.cmd === "dd.loop" && !m.off) || (m.cmd === "dd.sync" && m.on)) && noGrid(m.deck)) return;
   window.webkit.messageHandlers.engine.postMessage(m);
 };
-// script errors go to the app's log (log show --predicate 'process == "DJDeck"')
-addEventListener("error", e => post({ cmd: "log", msg: `twodeck: ${e.message} @${e.lineno}` }));
-addEventListener("unhandledrejection", e => post({ cmd: "log", msg: `twodeck: ${(e.reason && e.reason.stack) || e.reason}` }));
 // every press on the page: where it was and what it landed on (to find presses that don't reach their button)
 const describe = el => { if (!el || !el.closest) return "?"; const b = el.closest("button, canvas, input, .knob, a, tr") || el;
   const deck = el.closest(".deck, .wv, .ch"); return `${b.tagName.toLowerCase()}${b.className ? "." + String(b.className).split(" ").join(".") : ""}${b.dataset && b.dataset.n ? "#" + b.dataset.n : ""}${b.getAttribute && b.getAttribute("aria-label") ? ` "${b.getAttribute("aria-label")}"` : ""}${deck ? ` in ${deck.id || deck.className}` : ""}`; };
@@ -3615,12 +3612,13 @@ if (q.get("selftest") === "flow") setTimeout(async () => {
   await press("Alt+S"); check("loop ÷ 2 (⌥S)", !!D[A].loop && Math.abs(D[A].loop.b - D[A].loop.a - 2) < 0.01, `${D[A].loopN} beats`);
   await press("Alt+D"); await press("Alt+D"); check("loop × 2 twice (⌥D)", !!D[A].loop && Math.abs(D[A].loop.b - D[A].loop.a - 8) < 0.01, `${D[A].loopN} beats`);
   await press("A"); check("loop off (A)", !D[A].loop);
-  await press("S"); await wait(60 / (bpmOf(A) * D[A].rate) * 2 * 1000); await press("D");
+  await press("S"); { const bIn = D[A].loopInAt; await until(() => beatNow(A) >= bIn + 2, 5000); } await press("D");   // (2 beats from the loop in, however late the timers run)
   check("loop in, 2 beats later loop out (S, D)", !!D[A].loop && Math.abs(D[A].loopN - 2) <= 0.5, D[A].loop ? `${D[A].loopN} beats` : "none");
   await press("A"); check("loop off again", !D[A].loop);
   { const p0 = D[A].pitch; await press("Ctrl+Alt+4"); const up = D[A].pitch; await press("Ctrl+Alt+3");
     check("tempo +0.1 BPM and back (⌃⌥4, ⌃⌥3)", Math.abs((up - p0) / 100 * bpmOf(A) - 0.1) < 0.01 && Math.abs(D[A].pitch - p0) < 1e-6, `${f2(bpmOf(A) * (1 + up / 100))} BPM`); }
-  { await press("Shift+2"); const on = D[A].ksync; await press("Shift+2");
+  if (D[A].info.keyIndex == null || D[B].info.keyIndex == null) log("key sync skipped: a song has no key (djay's; the estimate isn't used)");
+  else { await press("Shift+2"); const on = D[A].ksync; await press("Shift+2");
     check("key sync on / off (⇧2)", on && !D[A].ksync); }
   { const n = [1, 2, 3, 4].find(i => !cuesOf(A).has(i));
     if (n) { await press(`Alt+${"WERT"[n - 1]}`); check(`set hot cue ${n} here (⌥${"WERT"[n - 1]})`, cuesOf(A).has(n)); clearCue(A, n); } }
@@ -3633,7 +3631,9 @@ if (q.get("selftest") === "flow") setTimeout(async () => {
   const phase = () => { const d = ((beatNow(A) - beatNow(B) * mulOf(B)) % 1 + 1) % 1; return Math.min(d, 1 - d); };
   D[B].fader = 0; applyVol(B); mixUI(B);
   await press("X"); await press("."); await press(","); await wait(3000);
-  check("B synced: the same tempo as A", Math.abs(bpmNow(B) * mulOf(B) - bpmNow(A)) < 0.05, `${f2(bpmNow(A))} / ${f2(bpmNow(B))} BPM, ×${mulOf(B)}`);
+  // (beats counted over 2 s: one beat's length wobbles on an estimated grid, and the lock's speed follows it)
+  { const a0 = beatNow(A), b0 = beatNow(B); await wait(2000); const dA = beatNow(A) - a0, dB = (beatNow(B) - b0) * mulOf(B);
+    check("B synced: the same tempo as A", Math.abs(dB / dA - 1) < 0.005, `${f2(dA)} / ${f2(dB)} beats in 2 s, ×${mulOf(B)}`); }
   check("B synced: on A's beat", phase() < 0.04, `${f2(phase())} beat apart`);
   await press(".");   // (sync off: the nudge is heard)
   { const r0 = D[B].rate, before = phase();
@@ -3950,11 +3950,12 @@ if (q.get("selftest") === "loop") {
 if (q.get("selftest") === "keysync") {
   const log = m => post({ cmd: "log", msg: `selftest keysync: ${m}` });
   const cam = k => { const kk = keyOf(keyShift(D[k].info.keyIndex, D[k].key)); return kk ? `${kk.name} ${kk.camelot} (${semis(D[k].key) || "0"})` : "–"; };
-  const num = k => keyOf(keyShift(D[k].info.keyIndex, D[k].key)).camelot.slice(0, -1);
+  const num = k => { const kk = keyOf(keyShift(D[k].info.keyIndex, D[k].key)); return kk ? kk.camelot.slice(0, -1) : null; };
   const st = setInterval(() => {
     if (!(D[0].info && D[1].info && !D[0].loading && !D[1].loading)) return;
     clearInterval(st);
     log(`before: deck 1 ${cam(0)}, deck 2 ${cam(1)}`);
+    if (num(0) == null || num(1) == null) { log("a deck's song has no key: give two songs with keys (nothing tested)"); return; }
     setKeySync(1, true); log(`deck 2 KEY SYNC on: deck 2 ${cam(1)} → ${num(0) === num(1) ? "OK" : "CHECK"}`);
     key(0, 2); log(`deck 1 +2: deck 1 ${cam(0)}, deck 2 ${cam(1)} → ${num(0) === num(1) && D[1].ksync ? "OK (followed)" : "CHECK"}`);
     key(1, D[1].key + 1); log(`deck 2 ♯ by hand: key sync ${D[1].ksync ? "still on → CHECK" : "off → OK"}, deck 2 ${cam(1)}`);
@@ -3965,7 +3966,8 @@ if (q.get("selftest") === "keysync") {
 // tempo fader moves everyone; SYNC on the master hands the crown on; crossfader sides; key sync on deck 4
 if (q.get("selftest") === "four" && FOUR) {
   const log = m => post({ cmd: "log", msg: `selftest four: ${m}` });
-  const ph = j => { const o = LEAD, d = beatIndexAt(D[j].info, D[j].t) - mulOf(j) * beatIndexAt(D[o].info, D[o].t); return d - Math.round(d); };
+  // (off the lead's beat, less whole beats; at a multiple under 1, less half beats too: it may sit on the lead's odd beat)
+  const ph = j => { const o = LEAD, d = beatIndexAt(D[j].info, D[j].t) - mulOf(j) * beatIndexAt(D[o].info, D[o].t), u = Math.min(1, mulOf(j)); return d - u * Math.round(d / u); };
   const bpm = j => (D[j].info.bpm * D[j].rate).toFixed(2);
   const st = setInterval(() => {
     if (!D.every(d => d.info && !d.loading)) return;

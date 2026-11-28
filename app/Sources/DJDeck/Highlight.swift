@@ -550,8 +550,10 @@ extension AppDelegate {
           if (t.was) localStorage.setItem("djay.theme", t.was); else localStorage.removeItem("djay.theme");
         }, 4000);
       }
-      // a script error on any page, to the app's log (its message, file and line)
+      // a script error or unhandled rejection on any page, to the app's log (its message, file and line; tools/selftests.py
+      // fails a run on these)
       addEventListener("error", e => { try { window.webkit.messageHandlers.engine.postMessage({ cmd: "log", msg: `page error ${location.pathname}: ${e.message} (${String(e.filename || "").split("/").pop()}:${e.lineno})` }); } catch (_) {} });
+      addEventListener("unhandledrejection", e => { try { window.webkit.messageHandlers.engine.postMessage({ cmd: "log", msg: `page error ${location.pathname}: unhandled ${String((e.reason && e.reason.stack) || e.reason).slice(0, 400)}` }); } catch (_) {} });
       // every write of the theme to the app's log, with where it came from (the theme coming back after Settings closes:
       // which page, which code, wrote it)
       try {

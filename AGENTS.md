@@ -45,8 +45,9 @@ analysis (dev.sh warns).
 
 ## Check your change
 
-There's no single test suite. CI (`.github/workflows/ci.yml`) lints, runs the self-contained Python checks and builds
-the app on every PR; the rest need djay's library, venvs or audio, so run the checks for what you touched:
+There's no single test suite. CI (`.github/workflows/ci.yml`) lints, checks every page's scripts, runs the
+self-contained Python checks, and builds the app and runs `mixcheck` and `mapcheck` when it changes. The rest need
+djay's library, venvs or audio, so run the checks for what you touched:
 
 - Swift: `app/build.sh` must build cleanly. `deckcheck`, `mixcheck`, `mapcheck`, `reccheck` and `livecheck` (built
   beside the app; `swift build --show-bin-path` says where) measure the engine, the mixer, the controller mapping, the
@@ -60,7 +61,12 @@ the app on every PR; the rest need djay's library, venvs or audio, so run the ch
 - Stems, live and saved: `stembench/run_bench.py` measures every engine (quality on real studio stems and on our music,
   waits, clicks, speed) into `work/stem-bench/`, and `stembench/stem_report.py` draws `stembench/report.html`. Hours on
   the GPU: keep the Mac otherwise idle, or the timings mean little.
-- Page logic: `node tools/check_lights.js` and `node tools/autodj_drawcheck.js`.
+- Page logic: `node tools/check_pages.js` (every page's scripts parse, alone and together), `node tools/check_lights.js`
+  and `node tools/autodj_drawcheck.js`.
+- The whole app: `tools/selftests.py` runs the pages' self-tests one by one in the real app (silent, behind your
+  windows, about 40 min) against a server already running from this folder, and fails any that crashes, logs a page
+  error, FAIL or a frozen window, or makes the audio late. Each line also has the worst render, longest main-thread
+  hold-up and peak memory; `--json` saves them to compare two branches. `--only` runs a few.
 - Sound: `tools/audio_report.py` (stems venv) draws WAVs (waveform, spectrogram, level) as a PNG and finds clicks.
 - UI changes: run the app and look. For an agent, without a person: `DJDeck --silent --always-draw --quit-after 30
   --page "/twodeck?a=<uuid>&selftest=live&theme=light" --shot out.png --shot-after 18` plays to no one, draws though
