@@ -19,7 +19,9 @@ ROOT=${0:A:h:h}
 cd "$ROOT"
 
 VERSION=$(cat VERSION)
-BUILD=$(git rev-list --count HEAD)
+# the build number (CFBundleVersion), which Sparkle compares: it must only go up. The commit count plus 1000: the
+# repo was unified on 2026-11-28 from one with more commits (beta 6 was 331; this repo had 115)
+BUILD=$(( $(git rev-list --count HEAD) + 1000 ))
 CACHE=~/Library/Caches/PhraseDJ-build
 DIST=$ROOT/dist
 APP="$DIST/Phrase DJ.app"
