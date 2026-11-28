@@ -50,11 +50,19 @@ STEMGEN_FILES = {
 HOP = 128
 WARM = 44100                   # frames run before a cold start (a jump), discarded
 TAIL = 4096                    # frames of a job's output kept for the next (> 2 FADE + HOP: what it reaches back for)
+# for the checks: PHRASEDJ_LIVE_SLOW=2.5 makes every model run take that many times as long (a sleep after it), as on a
+# slower Mac (the app and livecheck pass their environment on)
+SLOW = max(1.0, float(os.environ.get("PHRASEDJ_LIVE_SLOW") or 1))
 
 
 def models_dir():
     bundle = os.environ.get("PHRASEDJ_BUNDLE")
     return os.path.join(bundle, "models") if bundle else os.path.join(HERE, "models")
+
+
+def drag(t0):
+    if SLOW > 1:
+        time.sleep((time.time() - t0) * (SLOW - 1))
 
 
 def log(msg):   # (into the server's log, as its lines are: time-stamped)
@@ -137,6 +145,12 @@ class StemgenRT:
             o.add_session_config_entry("session.intra_op.allow_spinning", "0")
             self.sessions[k] = ort.InferenceSession(path, o, providers=["CPUExecutionProvider"])
         self.pool = ThreadPoolExecutor(3)   # the three models at once (onnxruntime lets go of the GIL)
+        # how fast it runs on this Mac: a second of noise through the three, timed (the app plans its jobs by it)
+        x, st, t0 = np.zeros((2, SR // HOP * HOP), np.float32), self.fresh(), time.time()
+        for f in [self.pool.submit(self._branch, k, st[k], x) for k in self.sessions]:
+            f.result()
+        drag(t0)
+        self.per_second, self.device = (time.time() - t0) / (x.shape[1] / SR), "cpu"
 
     def fresh(self):
         out = {}
@@ -221,10 +235,20 @@ class RoFormer:
         self.model = r.model.to(self.device).eval()
         self.order = cfg["training"]["instruments"]          # drums, bass, other, vocals
         self.hop = cfg["model"]["stft_hop_length"]
-        # one small run now, while it loads: the GPU's first run is ~0.7 s slower (the first song's stems came that late)
-        n = 4 * SR + (-4 * SR) % self.hop + self.hop
+        # small runs now, while it loads. The GPU's first run is ~0.7 s slower (the first song's stems came that late);
+        # the next two are timed, and the quicker kept (the Mac is busy at launch): how fast this Mac runs it, which the
+        # app plans its jobs by and tells you (Settings)
+        n = 3 * SR + (-3 * SR) % self.hop + self.hop
+        x = torch.from_numpy(np.random.default_rng(0).normal(0, .01, (1, 2, n)).astype(np.float32)).to(self.device)
+        took = []
         with torch.inference_mode():
-            self.model(torch.from_numpy(np.random.default_rng(0).normal(0, .01, (1, 2, n)).astype(np.float32)).to(self.device))
+            self.model(x).cpu()
+            for _ in range(2):
+                t0 = time.time()
+                self.model(x).cpu()
+                drag(t0)
+                took.append(time.time() - t0)
+        self.per_second = min(took) / (n / SR)
 
     def separate(self, song, a, b, fade_in, fade_out):
         torch = self.torch
@@ -262,7 +286,8 @@ def main():
             t0 = time.time()
             try:
                 engines[name] = ENGINES[name]()
-                log(f"{name} loaded in {time.time() - t0:.2f} s")
+                e = engines[name]
+                log(f"{name} loaded in {time.time() - t0:.2f} s: {e.per_second:.3f} s a second of music on the {e.device}")
             except Exception as e:
                 engines[name] = e
                 log(f"{name} didn't load: {type(e).__name__}: {e}")
@@ -293,7 +318,9 @@ def main():
                 t0 = time.time()
                 e = load(m["engine"])
                 ok = not isinstance(e, Exception)
-                send(op="loaded", engine=m["engine"], ok=ok, seconds=round(time.time() - t0, 2), **({} if ok else {"message": f"{type(e).__name__}: {e}"}))
+                send(op="loaded", engine=m["engine"], ok=ok, seconds=round(time.time() - t0, 2),
+                     **({"perSecond": round(e.per_second, 4), "device": "gpu" if e.device == "mps" else "cpu"} if ok
+                        else {"message": f"{type(e).__name__}: {e}"}))
             elif op == "sep":
                 s = songs[sid]
                 a, b, name = int(m["start"]), int(m["end"]), m["engine"]
@@ -301,6 +328,7 @@ def main():
                 t0 = time.time()
                 est = e.separate(s, a, b, bool(m.get("fadeIn")), bool(m.get("fadeOut")))
                 s.write(est, a, b, bool(m.get("fadeIn")), bool(m.get("fadeOut")))
+                drag(t0)
                 send(op="done", id=sid, start=a, end=b, engine=name, seconds=round(time.time() - t0, 4))
         except Exception as e:   # (a job that fails says so; the app shows it and stops asking for that song)
             log(f"{op} {sid}: {type(e).__name__}: {e}")

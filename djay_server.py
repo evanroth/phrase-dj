@@ -557,8 +557,61 @@ def set_live_preload(on):
         open(LIVE_COLD_FILE, "w").close()
 
 
+# how fast this Mac separates in real time: the app measures it as an engine's model loads (LiveStems.swift) and says so
+# here. {engine: {x: times faster than the music, device: gpu / cpu, mac, ramGB}, "advised": the verdict last shown}
+LIVE_MEASURED_FILE = os.path.join(config.STATE_DIR, "live_stems_measured.json")
+
+
+def live_measured():
+    try:
+        with open(LIVE_MEASURED_FILE) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def set_live_measured(m=None, advised=None):
+    d = live_measured()
+    if m:
+        if m.get("engine") not in LIVE_ENGINES or not float(m["x"]) > 0:
+            raise ValueError("measured needs an engine and x")
+        # (the fastest it's been seen: a load while the Mac was busy says less about the Mac than a quiet one)
+        d[m["engine"]] = {"x": max(round(float(m["x"]), 2), (d.get(m["engine"]) or {}).get("x") or 0), "device": str(m.get("device") or ""), "mac": str(m.get("mac") or "")[:80],
+                          "ramGB": int(m.get("ramGB") or 0)}
+    if advised:
+        d["advised"] = live_advice(d).get("verdict")
+    os.makedirs(config.STATE_DIR, exist_ok=True)
+    tmp = LIVE_MEASURED_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(d, f)
+    os.replace(tmp, LIVE_MEASURED_FILE)
+
+
+def live_advice(measured=None):
+    """What to do about real-time stems on this Mac, from BS-RoFormer's measured speed: fast (two decks at once need 2x
+    and room to catch up after a jump), ok (one deck) or slow (it can't keep up: turn it off and save stems instead).
+    pending: not yet shown, and worth a dialog (activity.js shows it once; Settings and the onboarding always say it)."""
+    d = live_measured() if measured is None else measured
+    m = d.get("roformer")
+    if not m:
+        return {}
+    x = m["x"]
+    verdict = "fast" if x >= 3 else "ok" if x >= 1.5 else "slow"
+    speed = f"{x:.1f}×" if x < 10 else f"{x:.0f}×"
+    save = "Settings ▸ Stems ▸ Separate and save does a whole playlist, and a song's menu in the library does one. Saved stems are the cleanest, and cost nothing while you play."
+    text = {"fast": f"This Mac separates {speed} faster than the music plays: enough for two decks at once.",
+            "ok": f"This Mac separates {speed} faster than the music plays: enough for one deck. With two songs without saved stems "
+                  f"playing at once, their stems can fall behind (a song plays whole where its stems aren't ready). Saving stems "
+                  f"for the songs you play most avoids that. {save}",
+            "slow": f"This Mac separates only {speed} as fast as the music plays, so real-time stems can't keep up: songs would mostly "
+                    f"play whole, and the work heats the Mac. Better here: turn real-time stems off and save stems ahead of time. {save}"}[verdict]
+    return {"verdict": verdict, "x": x, "device": m.get("device"), "suggest": "off" if verdict == "slow" else "roformer", "text": text,
+            "pending": verdict != "fast" and d.get("advised") != verdict and live_engine() == "roformer"}
+
+
 def live_settings():
-    return {"engine": live_engine(), "engines": live_engines(), "preload": live_preload()}
+    return {"engine": live_engine(), "engines": live_engines(), "preload": live_preload(), "measured": live_measured(), "advice": live_advice()}
 
 
 def live_engine():
@@ -2055,7 +2108,7 @@ def activity():
         by_id = LIB.by_id
     named = lambda u: {k: (by_id.get(u) or {}).get(k) for k in ("title", "artist")}
     est.update(song=named(est["current"]) if est["current"] else None, failedItems=[{"uuid": u, **named(u), "error": e} for u, e in failed])
-    return {"stems": stems_queue(), "grids": est, "spotify": spotify_sync.job()}
+    return {"stems": stems_queue(), "grids": est, "spotify": spotify_sync.job(), "liveAdvice": live_advice()}
 
 
 def stems_queue():
@@ -3574,11 +3627,13 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/stems/live", "/api/stems/upgrade"):
             try:
                 body = self.json_body()
-                if path == "/api/stems/live":   # {"engine"} and / or {"preload"}
+                if path == "/api/stems/live":   # {"engine"}, {"preload"}, {"measured"} (the app) and / or {"advised"} (the advice was shown)
                     if "engine" in body:
                         set_live_engine(body["engine"])
                     if "preload" in body:
                         set_live_preload(bool(body["preload"]))
+                    if body.get("measured") or body.get("advised"):
+                        set_live_measured(body.get("measured"), body.get("advised"))
                     return self.send(200, json.dumps(live_settings()))
                 return self.send(200, json.dumps(upgrade_stems(body)))
             except (ValueError, KeyError, TypeError) as e:

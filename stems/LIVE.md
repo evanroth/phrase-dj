@@ -34,7 +34,7 @@ once its model is downloaded (below). `stembench/report.html` compares them, Bes
 | | BS-RoFormer (default) | StemgenRT (dev only) |
 |---|---|---|
 | Model | the same 4-stem model as Best's drums and bass | [StemgenRT](https://github.com/sweetspotsoundsystem/stemgen-rt) 0.8.0, three causal ONNX models |
-| Runs on | GPU (MPS): ~2 s pieces after a jump, ~9 s while a deck catches up, ~3 s once every deck is 20 s ahead; 1 s of context either side | CPU, 3 threads, 128-sample hops |
+| Runs on | GPU (MPS): 1–2 s pieces after a jump, ~9 s while a deck catches up (~5 s with under 24 GB of memory), 3–5 s once every deck is 20 s ahead; 1 s of context either side | CPU, 3 threads, 128-sample hops |
 | Speed (M3 Max) | 4.5× real time catching up | 4.6–5.0× real time |
 | Stems after a load | 0.6–1.5 s (the model loads at launch) | 0.8–0.9 s |
 | Stems after a jump ahead | ~2 s (0.8–4.5) | 0.7–1.3 s |
@@ -43,6 +43,37 @@ once its model is downloaded (below). `stembench/report.html` compares them, Bes
 
 Load at launch (Settings ▸ Stems, on unless turned off): the app loads the model and runs it once when it opens, so the
 first song's stems come ~3 s sooner. Off, its memory is free until the first song without stems.
+
+## Different Macs
+
+BS-RoFormer's speed follows the GPU, which varies a lot between Macs. StemgenRT's follows one CPU core, which doesn't:
+a Mac with a small GPU can run StemgenRT faster than BS-RoFormer, though it sounds far worse.
+
+- **Measured as the model loads.** The helper times two short runs and tells the app (`loaded`: `perSecond`). The
+  scheduler plans its jobs by that from the first one, and the server keeps the best seen
+  (`live_stems_measured.json`).
+- **What you're told** (`live_advice` in `djay_server.py`): 3× real time or more is enough for two decks. From 1.5×,
+  one deck. Under that it can't keep up, and the app suggests turning it off and saving stems instead. Settings ▸
+  Stems and the onboarding's last step always say it. The deck pages say it once in a dialog (`activity.js`) when it
+  isn't "fast".
+- **Memory.** Longer pieces take more of the GPU's memory, so a Mac with under 24 GB runs ~5 s pieces, not ~9 s.
+- **The CPU isn't a way out.** BS-RoFormer on the CPU runs at about the music's own speed even on an M3 Max.
+- **Trying it:** `PHRASEDJ_LIVE_SLOW=2.5` in the environment of the app or `livecheck` makes every model run take 2.5
+  times as long, as a slower Mac would.
+
+Measured 2026-11-27 on an M3 Max (30-core GPU, 36 GB), with other work on the GPU, so speeds run a little low:
+
+| A piece and its context | Takes | × real time | GPU memory |
+|---|---:|---:|---:|
+| 1 s + 2 s | 0.43 s | 2.3 | 1.8 GB |
+| 2 s + 2 s | 0.56 s | 3.6 | 1.8 GB |
+| 5 s + 2 s | 1.15 s | 4.3 | 2.9 GB |
+| 9 s + 2 s | 1.9–2.0 s | 4.5–4.7 | 4.1 GB |
+
+- Half precision on the GPU: 5 % faster, not worth it.
+- On the CPU, a 2 s piece: 0.8× real time with 2 threads, 1.3× with 8.
+- Shorter pieces sound worse. SDR against Best, averaged over three songs (drums / vocals, dB): 9 s 19.6 / 17.3, 5 s
+  19.1 / 16.7, 2 s 17.1 / 16.1, 1 s 15.4 / 15.7. Half the context (0.5 s) costs another 1–2 dB on short pieces.
 
 StemgenRT's model files go in `stems/models/stemgenrt/`. `live.py` checks their sha256 before using them:
 

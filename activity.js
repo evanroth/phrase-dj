@@ -80,6 +80,24 @@
     d.showModal();
   }
 
+  // Real-time stems on a Mac that can't quite keep up (the server's live_advice, from the speed the app measured as the
+  // model loaded): said once, with saved stems as the way round it, and Off offered where they can't keep up at all
+  let liveAsked = false;
+  function askLive(a) {
+    if (liveAsked || document.querySelector(".ss-ask")) return;
+    liveAsked = true;
+    const set = body => fetch("/api/stems/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
+    const slow = a.verdict === "slow", d = document.createElement("dialog");
+    d.className = "ss-ask"; d.setAttribute("aria-labelledby", "ss-ask-h");
+    d.innerHTML = `<h3 id="ss-ask-h">${slow ? "Real-time stems can't keep up on this Mac" : "Real-time stems on this Mac"}</h3><p>${esc(a.text)}</p>` +
+      `<div class="ss-btns">${slow ? `<button type="button" value="keep">Keep them on</button><button type="button" class="primary" value="off" autofocus>Turn real-time stems off</button>`
+        : `<button type="button" class="primary" value="ok" autofocus>OK</button>`}</div>`;
+    d.querySelectorAll("button").forEach(b => b.onclick = () => d.close(b.value));
+    d.addEventListener("close", () => { set(d.returnValue === "off" ? { advised: true, engine: "off" } : { advised: true }); d.remove(); });   // (Esc too: said once)
+    document.body.appendChild(d);
+    d.showModal();
+  }
+
   let Q = null, G = null, S = null, chip = null, pop = null, timer = 0, seq = 0;   // (the stem queue, the grid estimates, Spotify's downloads)
 
   function mount(container) {
@@ -115,6 +133,7 @@
       if (!a || n !== seq) return;
       Q = a.stems; G = a.grids; S = a.spotify; renderChip(); if (!pop.hidden) renderPop();
       if (S && S.needsYouTube && !S.running) askYouTube();
+      if (a.liveAdvice && a.liveAdvice.pending) askLive(a.liveAdvice);
     })
       .catch(() => {}).finally(() => {
         if (n !== seq) return;
