@@ -344,6 +344,7 @@ dialog.xstart .go { display: flex; justify-content: flex-end; gap: 8px; margin-t
 <script src="/hw-highlight.js"></script>
 <script src="/controller-lights.js"></script>
 <script src="/section-dice.js"></script>
+<script src="/set-log.js"></script>
 <script>
 (() => {
 const $ = id => document.getElementById(id);
@@ -588,6 +589,7 @@ async function start() {
   post({ cmd: "adj.start", deck: 0, frame: frameOfBar(D[0].info, entry) });
   recordPlay(r.next, entry, 0);
   logTrack(0, D[0].info, 0);
+  log(`set starts: ${songLog(D[0].info)} from bar ${entry + 1} · ${r.playlist || "playlist"}, ${r.ready} songs ready`);
   // the next song is chosen from tick(), once the engine reports this one playing
 }
 
@@ -620,10 +622,12 @@ async function prepareNext() {
   // the end of the set; ask again soon, a little later each time (the silence watchdog covers the song running out)
   if (!r.next || !r.plan) {
     S.fails = (S.fails || 0) + 1; S.holdUntil = performance.now() + Math.min(10000, 1500 * S.fails);
+    if (S.fails === 1 || r.error !== S.failWhy) log(`no next song after ${cur.info.title}: ${r.error || "nothing fits"} (${r.ready ?? "?"} songs ready in ${r.playlist || "the playlist"})`);
+    S.failWhy = r.error;
     say(`No next song yet after <b>${esc(cur.info.title)}</b> (${esc(r.error || "nothing fits")}); trying again…`);
     S.hurry = false; $("next").classList.remove("hurry"); return;
   }
-  S.fails = 0;
+  S.fails = 0; S.failWhy = null;
   // the old song still rings out on that deck: the plan now (this song's way out drawn from here), the load once it
   // has stopped (the engine refuses a load onto a playing deck)
   if (D[o].playing && D[o].uuid !== r.next) {
@@ -659,6 +663,10 @@ async function prepareNext() {
   if (cur.t * SR > cueAt - SR) { S.plan = null; say("Too late for that transition; planning again…"); return; }
   delete r.plan.early;
   S.plan = r.plan; S.hurry = false; S.forceNext = null; $("next").classList.remove("hurry");
+  { const pl = r.plan, t = pl.tempo || {}, ks = pl.key || {};
+    log(`next: ${songLog(D[o].info)} · in at bar ${pl.startOBar + 1} of ${cur.info.title} for ${pl.lengthBars} bars` +
+        `${pl.mul !== 1 ? ` at ${pl.mul === 2 ? "double" : "half"} time` : ""} · ${t.fromBPM ? t.fromBPM.toFixed(1) : "?"} → ${t.toBPM ? t.toBPM.toFixed(1) : "?"} BPM` +
+        ` · ${pl.fallback ? "clean swap" : `style ${pl.style}`}${ks.in ? ` · key ${ks.in > 0 ? "+" : ""}${ks.in}` : ""}`); }
   sdReplan();
   if (r.plan.fallback) note(`No musical way into ${D[o].info.title} from here: a clean swap on the next line`);
   else if (rp && (rp.dir > 0 ? r.plan.startOBar <= rp.was : r.plan.startOBar >= rp.was)) note(`The phrases don't allow a ${rp.dir > 0 ? "later" : "earlier"} start than bar ${rp.was + 1}`);
@@ -799,6 +807,7 @@ function tick(d) {
   if (S.expect) d.master = S.master;
   if (d.master !== S.master && (S.plan || S.started) && (d.master === 0 || d.master === 1)) {  // the transition finished: the incoming deck is master now (before the set starts, the master is whatever the last mode left)
     const pl = S.plan; S.prev = pl ? { pl, m: S.master, uuid: D[S.master].uuid } : null; S.master = d.master;   // the old deck's echo tail still draws from it
+    log(`transition done: deck ${S.master + 1} (${D[S.master].info ? D[S.master].info.title : "?"}) is playing`);
     if (pl) recordPlay(pl.in, pl.inEntryBar, pl.startOBar);
     S.plan = null; S.planned = false; S.lastSwitch = performance.now();
     D[1 - S.master].loop = null;

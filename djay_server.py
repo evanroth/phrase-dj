@@ -1399,6 +1399,7 @@ def _est_one(p, uuid, t):
     if config.grids().get("useDjay", True) and not _no_djay_grid(uuid):   # djay analysed it meanwhile: its grid stands
         return True
     phrase_grids.save(uuid, a["grid"], t.get("title"), t.get("artist"))
+    print(f"grid estimate: {t.get('artist')} - {t.get('title')} ({uuid[:8]}): {a['grid']['bpm']} BPM, {a['grid'].get('picked')}'s grid", file=sys.stderr, flush=True)
     with LOCK:
         t.update(bpm=a["grid"]["bpm"], bpm0=a["grid"]["bpm"], estimated=True, phaseShare=a["grid"].get("phaseShare"), barsClean=a["grid"].get("barsClean"),
                  picked=a["grid"].get("picked"), review=a["grid"].get("review"))
@@ -1421,6 +1422,8 @@ def estimate_worker():
             urgent = bool(EST["waiting"]) and EST["waiting"][0] in EST["urgent"]
             EST["held"] = None if urgent else held
             if held and not urgent:
+                if p:   # (its models' memory, several GB, goes back while the music plays; the next one starts them again)
+                    p.stdin.close(); p.wait(); p = EST["proc"] = None
                 EST_COND.wait(1)
                 continue
             if not EST["waiting"]:
@@ -1453,6 +1456,7 @@ def estimate_worker():
                 EST["stopping"] = False
             elif err:
                 EST["failed"][uuid] = err
+                print(f"grid estimate failed: {uuid[:8]}: {err}", file=sys.stderr, flush=True)
             else:
                 EST["finished"].add(uuid)
             EST_COND.notify_all()
@@ -1483,6 +1487,8 @@ def run_one(uuid, job):
         job.update(state="error", error=f"{type(e).__name__}: {e}", finishedAt=time.time())
         save_queue()
     announce(job)
+    took = (job.get("finishedAt") or time.time()) - (job.get("startedAt") or time.time())
+    print(f"stems: {uuid[:8]} {job['state']} ({job.get('quality')}) in {took:.0f} s{': ' + job['error'] if job.get('error') else ''}", file=sys.stderr, flush=True)
     if job["state"] == "done":
         try:
             phrasing(uuid)  # analyze the phrasing now (with the new stems) so the page opens ready
@@ -2439,6 +2445,8 @@ def save_grid(uuid, edit):
     with LOCK:
         if t:
             t["bpm"] = grid_edits.edited_bpm(t.get("bpm0"), clean)
+    print(f"grid edit: {t.get('artist')} - {t.get('title')} ({uuid[:8]}): {json.dumps(clean) if clean else 'cleared, back to the grid underneath'} · "
+          f"{t.get('bpm0')} → {t.get('bpm')} BPM", file=sys.stderr, flush=True)
     djson_touch(uuid)
     return preview_grid(uuid, clean)
 
@@ -2482,6 +2490,8 @@ def set_downbeat(uuid, beat):
         grid_edits.delete(uuid)
     else:
         grid_edits.save(uuid, new_fd, len(beats), djay_fd, t.get("title"), t.get("artist"))
+    print(f"downbeat: {t.get('artist')} - {t.get('title')} ({uuid[:8]}): beat 1 on beat {old_fd} → {new_fd} of the bar (the grid's own: {djay_fd})",
+          file=sys.stderr, flush=True)
     return {"firstDownBeatIndex": new_fd, "djayFirstDownBeatIndex": djay_fd, "edited": new_fd != djay_fd}
 
 
@@ -3205,6 +3215,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, open(os.path.join(HERE, "keyboard_map.js")).read(), "application/javascript")
         if u.path == "/section-dice.js":   # the section color dice, for the deck modes
             return self.send(200, open(os.path.join(HERE, "section_dice.js")).read(), "application/javascript")
+        if u.path == "/set-log.js":   # one line about a song for the app's log (the deck modes)
+            return self.send(200, open(os.path.join(HERE, "set_log.js")).read(), "application/javascript")
         if u.path == "/song-drop.js":   # music files dropped on the app: the app's window hands them to the page
             return self.send(200, open(os.path.join(HERE, "song_drop.js")).read(), "application/javascript")
         if u.path == "/library-panel.js":   # the library itself, shared by PHRASE EDITOR, TWO DECK and FOUR DECK
@@ -3835,6 +3847,10 @@ def main():
     except OSError:
         raise SystemExit(f"Port {args.port} is already in use. Try: python3 djay_server.py --port {args.port + 1}")
     print(f"djay track viewer: {len(LIB.tracks)} tracks loaded. Open {url}  (Ctrl+C to stop)", flush=True)
+    meta = config.load_settings()["djay"].get("metadata") or config.DJAY_METADATA
+    analysed, allowed = _analysed(meta) if os.path.isdir(meta) else (set(), True)
+    print(f"djay analysis: {len(analysed)} songs readable" if allowed else "djay analysis: macOS won't let this server read it, so songs get Phrase DJ's grids",
+          flush=True)
     if not args.no_open:
         webbrowser.open(url)
     # stopped (the packaged app quitting sends SIGTERM): as Ctrl+C, and the helpers it started stop too (a separation

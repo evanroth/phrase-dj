@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     func applicationDidFinishLaunching(_ note: Notification) {
         Diag.start()   // (the log's header, hang and crash watch: Diagnostics.swift)
+        SetLog.shared.start(self)   // (the set's telemetry: SetLog.swift)
         buildMenu()
         setUpLiveStems()
         // the same I/O size as the mixer: two outputs on one device asking for different sizes left this one stalled
@@ -172,6 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
         stemPause.quitting()
         stopBundledServer()   // (the packaged app's own server goes with it)
+        SetLog.shared.finish("quit")
         Diag.quitting()
     }
 
@@ -238,6 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let m = message.body as? [String: Any], let cmd = m["cmd"] as? String else { return }
+        SetLog.shared.command(cmd, m)   // (the set's log: every action, SetLog.swift)
         let num = { (k: String) in (m[k] as? NSNumber)?.doubleValue }
         switch cmd {
         case "server.stopOther":   // (the button on the "development server already running" page: ServerLaunch.swift)

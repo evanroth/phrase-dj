@@ -578,6 +578,7 @@ body.vert.four .ch .knobs { gap: 2px; }
 <script src="/controller-lights.js"></script>
 <script src="/library-panel.js"></script>
 <script src="/section-dice.js"></script>
+<script src="/set-log.js"></script>
 <script src="/keyboard-map.js"></script>
 <script>
 (() => {
@@ -1453,6 +1454,7 @@ async function loadDeck(k, uuid, opts = {}) {
                 renderHead(k); renderStems(k); renderPads(k); renderKey(k); renderLoop(k); return; }
   if (tok !== dk.loadTok) return;
   dk.loading = false; dk.note = [info.gridNote || "", dk.hasStems ? "" : "No stems: the stem controls are off"].filter(Boolean).join(" · ");
+  post({ cmd: "log", msg: `twodeck: deck ${k + 1} loaded: ${songLog(info)} · ${dk.live ? "live stems" : dk.hasStems ? "stems" : "no stems"}` });
   if (dk.live) post({ cmd: "adj.livepeaks", deck: k });   // (live stems: their lanes so far; then as they come)
   const c = got && got.kept ? carried(k, uuid) : null;
   if (got && got.kept && (got.playing || c)) { adoptDeck(k, got, c); return; }
