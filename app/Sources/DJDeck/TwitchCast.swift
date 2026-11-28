@@ -29,7 +29,7 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
     private var avcC: Data?
     private var lastVTS = -1, lastATS = -1
     private var pending = 0                                          // bytes queued for ffmpeg, not written yet
-    private var lastFrame: CVPixelBuffer?, lastFrameAt = 0.0, lastEncodeAt = -1.0
+    private var lastFrame: CVPixelBuffer?, lastEncodeAt = -1.0
     private var repeatTimer: DispatchSourceTimer?
     private var stream: SCStream?
     private var stopping = false
@@ -329,7 +329,7 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
         let at = hub.now
         vIn += 1
         if vIn == 1 { djLog("twitch: first window frame %dx%d (capture time %.3f s, hub %.3f s)", CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb), CMSampleBufferGetPresentationTimeStamp(sb).seconds - hub.t0, at) }
-        lastFrame = pb; lastFrameAt = at
+        lastFrame = pb
         if at > lastEncodeAt { encode(pb, at: at) }
     }
 

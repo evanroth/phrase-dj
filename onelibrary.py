@@ -78,9 +78,10 @@ def key_name(i):
 # files" notes (djl-analysis.deepsymmetry.org) and pyrekordbox ----
 
 def anlz_tags(path):
-    """[(tag, raw bytes of the section)]: {} for a missing or unreadable file."""
+    """[(tag, raw bytes of the section)]: [] for a missing or unreadable file."""
     try:
-        b = open(path, "rb").read()
+        with open(path, "rb") as f:
+            b = f.read()
     except OSError:
         return []
     if b[:4] != b"PMAI":
@@ -137,8 +138,11 @@ def analysis(dat_path):
     """A song's beat grid and cues from its analysis files: {"beats": [(beat in bar, bpm×100, ms)], "cues": [...]}."""
     dat = anlz_tags(dat_path)
     ext = anlz_tags(dat_path[:-4] + ".EXT") if dat_path.upper().endswith(".DAT") else []
-    beats = [b for t, raw in dat if t == "PQTZ" for b in _pqtz(raw)]
-    cues = [c for t, raw in ext if t == "PCO2" for c in _pco2(raw)] or [c for t, raw in dat if t == "PCOB" for c in _pcob(raw)]
+    try:
+        beats = [b for t, raw in dat if t == "PQTZ" for b in _pqtz(raw)]
+        cues = [c for t, raw in ext if t == "PCO2" for c in _pco2(raw)] or [c for t, raw in dat if t == "PCOB" for c in _pcob(raw)]
+    except struct.error:   # (a damaged file, its counts past its end: no grid or cues from it, the rest of the drive still reads)
+        beats, cues = [], []
     return {"beats": beats, "cues": cues}
 
 
@@ -157,14 +161,19 @@ def grid_of(anlz_beats, bpm, off):
 # ---- times: rekordbox's timeline against Phrase DJ's (see the module notes) ----
 
 def _mp3_info_frame(path):
-    """Whether an MP3 starts with a Xing / Info frame (the header gapless players read)."""
+    """Whether an MP3 starts with a Xing / Info frame (the header gapless players read). The ID3 tag before it (cover art:
+    often over the 512 KB read) is skipped by seeking past it."""
     try:
-        b = open(path, "rb").read(1 << 19)
+        with open(path, "rb") as f:
+            h = f.read(10)
+            if h[:3] == b"ID3" and len(h) == 10:
+                f.seek(10 + ((h[6] << 21) | (h[7] << 14) | (h[8] << 7) | h[9]) + (10 if h[5] & 0x10 else 0))
+            else:
+                f.seek(0)
+            b = f.read(1 << 19)
     except OSError:
         return False
     i = 0
-    if b[:3] == b"ID3" and len(b) > 10:
-        i = 10 + ((b[6] << 21) | (b[7] << 14) | (b[8] << 7) | b[9]) + (10 if b[5] & 0x10 else 0)
     while i < len(b) - 4 and not (b[i] == 0xFF and (b[i + 1] & 0xE0) == 0xE0):
         i += 1
     if i >= len(b) - 4:
@@ -184,6 +193,16 @@ def offset_s(path, rate=44100):
     if ext in (".m4a", ".mp4", ".aac", ".alac"):
         return 2048 / rate
     return 0.0
+
+
+def hot_cue(n, ms, end_ms, name, off):
+    """A hot cue in Phrase DJ's shape from one on another app's timeline (ms; off: offset_s); end_ms a saved loop's end."""
+    cue = {"hotcue": n, "time": round(max(0.0, ms / 1000 - off), 4)}
+    if end_ms and end_ms > ms:
+        cue["endTime"] = round(end_ms / 1000 - off, 4)
+    if name:
+        cue["name"] = name
+    return cue
 
 
 # ---- djay Pro's own per-song data (its djay_content table): a compact tagged encoding. Each value starts with a byte:
@@ -273,16 +292,8 @@ def read_drive(root):
         a = analysis(os.path.join(root, (c.get("analysisDataFilePath") or "").lstrip("/"))) if c.get("analysisDataFilePath") else {"beats": [], "cues": []}
         off = offset_s(path, c.get("samplingRate"))
         grid = grid_of(a["beats"], (c.get("bpmx100") or 0) / 100, off)
-        cues = []
-        for q in a["cues"]:
-            if not 1 <= q["hot"] <= 8:
-                continue   # (memory cues: Phrase DJ has none)
-            cue = {"hotcue": q["hot"], "time": round(max(0.0, q["ms"] / 1000 - off), 4)}
-            if q["loop"] and q["endMs"] and q["endMs"] > q["ms"]:
-                cue["endTime"] = round(q["endMs"] / 1000 - off, 4)
-            if q["name"]:
-                cue["name"] = q["name"]
-            cues.append(cue)
+        cues = [hot_cue(q["hot"], q["ms"], q["endMs"] if q["loop"] else None, q["name"], off)
+                for q in a["cues"] if 1 <= q["hot"] <= 8]   # (memory cues: Phrase DJ has none)
         songs.append({"cid": c["content_id"], "title": c.get("title") or os.path.splitext(c.get("fileName") or "")[0],
                       "artist": artist.get(c.get("artist_id_artist")) or "", "album": album.get(c.get("album_id")) or "",
                       "genre": genre.get(c.get("genre_id")) or "", "duration": duration, "path": path,
@@ -518,8 +529,10 @@ def export_drive(root, songs, playlists, progress=lambda done, total, phase: Non
         else:
             T("content").append(new)
             by_path[rel] = new
-        T("djay_content")[:] = [r for r in T("djay_content") if r.get("content_id") != cid] if "djay_content" in tables else []
         cid_of[s["uuid"]] = cid
+    if "djay_content" in tables:   # (djay Pro's own data for the songs written: out of date now)
+        written = set(cid_of.values())
+        tables["djay_content"][:] = [r for r in tables["djay_content"] if r.get("content_id") not in written]
     progress(len(songs), len(songs), "Writing the library")
     # playlists: one of the same name under the same parent is filled again, others are added
     pl_of, made = {None: 0}, 0

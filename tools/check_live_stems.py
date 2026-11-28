@@ -153,9 +153,8 @@ def run_engine(w, engine, mix, ref, sid, wav_dir, label):
         nb = len(song.ready)
         # a load, then play from the start: the first job, then pieces on; halfway, a jump to 70 % and on to the end;
         # then back to fill the gap (as the app does once the decks are covered)
-        jump, gap_end = int(nb * 0.7), None
-        times, seams, compute = [], [], 0.0
-        b = 0
+        jump = int(nb * 0.7)
+        seams, compute = [], 0.0
         dt, c = job(w, song, sid, engine, 0, min(nb, first)); res["first_stems_s"] = round(dt, 3); compute += c
         b = min(nb, first); seams.append(b * BLOCK)
         while b < nb // 2:

@@ -9,7 +9,7 @@ cross-correlation (exact to the sample). djay can't be asked to decode, so its t
 transients with onsets in the ffmpeg decode. That has a small bias of its own, so FLAC, where every decoder agrees, is the
 baseline. Results: NOTES/djson-plan.md.
 """
-import json,os,random,subprocess,sys,tempfile,collections
+import os,random,subprocess,sys,tempfile,collections
 import numpy as np
 from scipy.signal import fftconvolve
 here=os.path.dirname(os.path.abspath(__file__)); M=os.path.dirname(os.path.dirname(here)); sys.path.insert(0,M)
@@ -48,7 +48,7 @@ def onset_lag(pcm,trans,span=0.1):
     if len(ts)<30: return None
     for t in ts:
         tr[min(len(tr)-1,int(round(t*hz)))]=1
-    L=int(span*hz); best=None
+    L=int(span*hz)
     c=np.array([np.dot(fl[max(0,-l):len(fl)-max(0,l)],tr[max(0,l):len(tr)-max(0,-l)]) for l in range(-L,L+1)])
     i=int(np.argmax(c)); 
     if c.std()==0: return None

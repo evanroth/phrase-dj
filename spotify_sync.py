@@ -116,14 +116,15 @@ def _put(uid, account, use=False):
         _save_store(d)
 
 
-def _accounts():
+def _accounts(store=None):
     """The logins made with this client ID: {user id: account}."""
-    return {u: a for u, a in _store()["accounts"].items() if a.get("refresh") and a.get("clientId") == client_id()}
+    return {u: a for u, a in (store or _store())["accounts"].items() if a.get("refresh") and a.get("clientId") == client_id()}
 
 
 def current():
     """The account in use: its user id, or None."""
-    d, acc = _store(), _accounts()
+    d = _store()
+    acc = _accounts(d)   # (the file read once)
     return d["current"] if d["current"] in acc else next(iter(acc), None)
 
 
@@ -396,13 +397,13 @@ def tracks(pid, uid=None, fresh=False):
 
 def _read_tracks(pid, uid):
     try:
-        page = _first_page(pid, uid)
+        first = _first_page(pid, uid)
     except SpotifyError as e:
         if pid == LIKED or e.status != 403:
             raise
         return _embed_tracks(pid)
     out = []
-    for page in _pages(page, uid):
+    for page in _pages(first, uid):
         for e in page.get("items") or []:
             t = (e or {}).get("item") or (e or {}).get("track")
             if t and t.get("type", "track") == "track" and t.get("id") and not t.get("is_local"):

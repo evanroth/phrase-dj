@@ -30,6 +30,7 @@ MODEL = "final0"
 FIELDS = ("beats", "firstDownBeatIndex", "beatsPerBar", "bpm", "phaseShare", "barsClean")
 FLUID_SHIFT = 0.0076   # Beat This! puts beats this much after djay's (the median song); measured on half the songs, held out on the rest
 AGREE_TOL, AGREE_SHARE = 0.025, 0.85   # the hybrid keeps beatgrid's grid when 85% of beats agree within 25 ms
+STEADY = 2.5   # fluid smooths a beat when no gap in its 9 beats is over this many times another (see fluid)
 
 
 def steady_step(beats):
@@ -100,7 +101,13 @@ def fluid(g):
     from scipy.signal import savgol_filter
     b = np.array(g["beats"]) - FLUID_SHIFT
     if len(b) >= 9:
-        b = savgol_filter(b, 9, 2)
+        # (only where the beat is steady: across a stretch with no beats found (talk, a break) the fit swung beats
+        # seconds out of order. Gaps within STEADY of each other move a beat less than its gap to the next, so the
+        # beats keep rising)
+        win = np.lib.stride_tricks.sliding_window_view(np.diff(b), 8)   # each beat's window of 9 (the ends: the first / last)
+        steady = win.max(1) <= STEADY * win.min(1)
+        steady = np.concatenate([np.repeat(steady[:1], 4), steady, np.repeat(steady[-1:], 4)])
+        b = np.where(steady, savgol_filter(b, 9, 2), b)
     fd, n = g["firstDownBeatIndex"], g["beatsPerBar"]
     out = list(b[:fd])
     for i in range(fd, len(b) - n, n):

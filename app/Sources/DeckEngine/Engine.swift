@@ -13,6 +13,7 @@ public final class DeckEngine: @unchecked Sendable, LivePlayhead {
     // shared with the audio thread
     let playing = Atomic<Bool>(false)
     let ready = Atomic<Bool>(false)
+    let inRender = Atomic<Bool>(false)   // the audio thread in render (setAudio waits it out)
     let pos = Atomic<Int>(0)
     let jumpAt = Atomic<Int>(-1)       // frame that fires the waiting jump, or -1
     let jumpTo = Atomic<Int>(0)
@@ -76,12 +77,15 @@ public final class DeckEngine: @unchecked Sendable, LivePlayhead {
     // MARK: loading
 
     /// Swap in new audio. Pass the 4 stems (drums, bass, other, vocals) to play them sample-locked,
-    /// or just a mix. The audio thread is parked (ready = false) for longer than one buffer first.
+    /// or just a mix. The audio thread is parked first (ready = false, then out of a render under way).
     public func setAudio(mix newMix: PCM?, stems newStems: [PCM]?, trim: Float = 1) {
         playing.store(false, ordering: .sequentiallyConsistent)
         ready.store(false, ordering: .sequentiallyConsistent)
         jumpAt.store(-1, ordering: .sequentiallyConsistent)
-        usleep(60_000)  // > any output buffer: render has finished with the old pointers
+        // render has finished with the old pointers: it checks `ready` as it comes in, so only a block already under
+        // way is waited out (at most a buffer; was a fixed 60 ms sleep, on the main thread, at every single-player load)
+        var spins = 0
+        while inRender.load(ordering: .sequentiallyConsistent) && spins < 2000 { usleep(50); spins += 1 }
         let s = newStems ?? []
         hasStems = s.count == 4
         frames = ([newMix?.frames].compactMap { $0 } + s.map(\.frames)).max() ?? 0
@@ -169,10 +173,10 @@ public final class DeckEngine: @unchecked Sendable, LivePlayhead {
         loopEnd.store(max(clampFrame(s) + 1, min(durationFrames, Int((e * sampleRate).rounded()))), ordering: .sequentiallyConsistent)
     }
 
-    /// Stem levels 0...1 (drums, bass, other, vocals). Changes ramp over one buffer, so no clicks.
     /// The track's level trim (a linear factor; auto gain sets it from the song's loudness). Glides there (~50 ms).
     public func setTrim(_ v: Float) { trimTarget.store(v.bitPattern, ordering: .releasing) }
 
+    /// Stem levels 0...1 (drums, bass, other, vocals). Changes ramp over one buffer, so no clicks.
     public func setGains(_ g: [Float]) {
         guard g.count == 4 else { return }
         gain0.store(g[0].bitPattern, ordering: .relaxed); gain1.store(g[1].bitPattern, ordering: .relaxed)
@@ -193,6 +197,8 @@ public final class DeckEngine: @unchecked Sendable, LivePlayhead {
     /// Fill `n` frames of non-interleaved stereo. Called by Core Audio on its real-time thread,
     /// and directly by the offline measurements.
     public func render(frames n: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>) {
+        inRender.store(true, ordering: .sequentiallyConsistent)
+        defer { inRender.store(false, ordering: .sequentiallyConsistent) }
         let t0 = mach_absolute_time()
         if lastCallbackTicks != 0 {
             let gap = nanos(t0 - lastCallbackTicks)
@@ -203,7 +209,7 @@ public final class DeckEngine: @unchecked Sendable, LivePlayhead {
         callbacks.add(1, ordering: .relaxed)
 
         left.update(repeating: 0, count: n); right.update(repeating: 0, count: n)
-        guard ready.load(ordering: .acquiring), playing.load(ordering: .acquiring) else { finish(t0); return }
+        guard ready.load(ordering: .sequentiallyConsistent), playing.load(ordering: .acquiring) else { finish(t0); return }
         var p = pos.load(ordering: .acquiring)
         var done = 0
         while done < n {
@@ -286,9 +292,8 @@ public final class DeckEngine: @unchecked Sendable, LivePlayhead {
         var t = trimNow, g = limGain
         for i in 0..<n {
             t += (tt - t) * glide
-            let a = l[i] * t, b = r[i] * t, pk = max(abs(a), abs(b))
-            let need: Float = pk * g > ceiling ? ceiling / pk : 1
-            g = need < g ? need : g + (min(1, need) - g) * limRelease
+            let a = l[i] * t, b = r[i] * t
+            g = limiterGain(g, max(abs(a), abs(b)), ceiling: ceiling, release: limRelease)
             l[i] = a * g; r[i] = b * g
         }
         trimNow = t; limGain = g

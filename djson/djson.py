@@ -146,9 +146,10 @@ def _packet_hash(path):
         stop = audio_end(f, os.fstat(f.fileno()).st_size)
         for line in r.stdout.split():
             f_ = dict(kv.split("=", 1) for kv in line.split("|") if "=" in kv)
-            pos, size = int(f_["pos"]), int(f_["size"])
-            if pos < 0:
+            pos, size = f_.get("pos", ""), int(f_["size"])
+            if not pos.isdigit():   # (ffprobe says N/A for a packet whose place in the file it doesn't know)
                 raise OSError(f"a packet in {path} has no position")
+            pos = int(pos)
             n = min(size, stop - pos)
             if n > 0:
                 f.seek(pos)

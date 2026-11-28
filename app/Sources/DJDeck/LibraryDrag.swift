@@ -95,7 +95,7 @@ final class DragWebView: WKWebView {
         if fileDrag {
             let paths = filesDragged(info)
             djLog("files dropped on the page: %d", paths.count)
-            let json = (try? JSONSerialization.data(withJSONObject: paths)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+            let json = jsonText(paths) ?? "[]"
             evaluateJavaScript("window.__filesDropped ? (window.__filesDropped(\(json)), true) : false") { r, _ in
                 if (r as? Bool) != true { djLog("files dropped: this page takes no files"); NSSound.beep() }
             }
@@ -140,8 +140,8 @@ extension AppDelegate {
         panel.message = ext == "xml" ? "Save the playlist, then in djay Pro: External Apps ▸ RB Collection ▸ Select File (or Configure, to switch files)"
                       : ext == "json" ? "Save the file" : "Save the playlist file"
         let reply = { [weak self] (r: [String: Any]) in
-            let s = (try? JSONSerialization.data(withJSONObject: r)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-            self?.web.evaluateJavaScript("window.__savedFile && window.__savedFile(\(String(reflecting: id)), \(s))")
+            guard let i = jsonText(id), let s = jsonText(r) else { return }
+            self?.web.evaluateJavaScript("window.__savedFile && window.__savedFile(\(i), \(s))")
         }
         panel.beginSheetModal(for: window) { res in
             guard res == .OK, let url = panel.url else { reply(["ok": false]); return }

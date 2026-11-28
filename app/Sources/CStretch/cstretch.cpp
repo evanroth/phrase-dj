@@ -17,7 +17,6 @@ void cstretch_destroy(CStretch *s) { delete s; }
 void cstretch_process(CStretch *s, float *const *in, int inFrames, float *const *out, int outFrames) {
     s->s.process(in, inFrames, out, outFrames);
 }
-void cstretch_seek(CStretch *s, float *const *in, int inFrames, double rate) { s->s.seek(in, inFrames, rate); }
 // From a new place with nothing to fade from (after a reset): `in` is the audio from that place on, `inFrames` of it
 // (cstretch_output_seek_length for the rate); the next output starts exactly there. No allocation after setup.
 void cstretch_output_seek(CStretch *s, float *const *in, int inFrames) { s->s.outputSeek(in, inFrames); }

@@ -8,7 +8,6 @@ your note, before or after a song, to group a playlist's songs; not songs themse
 only where they sit in the sidebar is ours. One djay adds later goes where djay has it (in its folder, if that's in
 the tree; else at the end).
 """
-import json
 import os
 import re
 import threading
@@ -19,12 +18,29 @@ import datafile
 FILE = os.path.join(os.path.dirname(config.SETTINGS_FILE), "sidebar.json")   # (beside the settings: a test copy's own)
 LOCK = threading.Lock()
 HEX32 = re.compile(r"[0-9a-f]{32}")
+_cache = (None, {})   # (the file's stamp, its JSON) for showing: the lists ask on every request, read again only on a change
+
+
+def _stamp():
+    try:
+        st = os.stat(FILE)
+        return st.st_mtime_ns, st.st_size
+    except OSError:
+        return None
 
 
 def _read(for_write=True):
     """The sidebar file. For a change (`for_write`), a file that's there but can't be read raises datafile.Unreadable,
-    so nothing is saved over it; for showing, it reads as empty (djay's playlists only, in djay's order)."""
-    d = (datafile.read(FILE) or {}) if for_write else datafile.read_or_empty(FILE, {})
+    so nothing is saved over it; for showing, it reads as empty (djay's playlists only, in djay's order), and is shared
+    between calls, so it's never changed."""
+    global _cache
+    if for_write:
+        d = datafile.read(FILE) or {}
+    else:
+        st = _stamp()
+        if st != _cache[0]:
+            _cache = (st, datafile.read_or_empty(FILE, {}))
+        d = _cache[1]
     d.setdefault("playlists", {})   # id: {name, tracks}
     d.setdefault("folders", {})     # id: {name}
     d.setdefault("tree", None)      # [{id, children?}] (None: djay's order, nothing moved yet)

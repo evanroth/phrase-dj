@@ -739,7 +739,7 @@ def variants_text(st):
     v = st["variants"]
     if not v:
         return ""
-    s, lk, sp = v["scores"], v.get("leak", {}), v["speed"]
+    s, lk = v["scores"], v.get("leak", {})
     m = lambda k, stem: med([x[stem] for x in s[k].values() if stem in x]) if k in s else float("nan")
     wins = lambda k, stem: sum(s[k][n][stem] > s["best_old"][n][stem] for n in s["best_old"] if stem in s["best_old"][n] and stem in s[k][n])
     n_bass = sum("bass" in x for x in s["best_old"].values())
@@ -766,8 +766,7 @@ either alone. SCNet large is close, but takes {gb.get('scnet_large', {}).get('gp
 
 def text(st, quality, full, musdb, runs, charts, tables):
     """The page's words around the charts. `st`: the numbers the scorecard uses."""
-    sdr, truth, wait = st["sdr"], st["truth"], st["wait"]
-    o_r, o_s = st["overs"]("roformer"), st["overs"]("stemgen")
+    truth = st["truth"]
     n_runs = len({(s, n, r["engine"]) for s, n, r in runs})
     kinds = kinds_in(quality)
     f1 = lambda v: "?" if v != v else f"{v:.1f}"

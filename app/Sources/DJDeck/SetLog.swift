@@ -161,9 +161,7 @@ import IOKit
 
     /// Each process's CPU (since the last sample) and memory: the app, its helpers, the server and the server's helpers.
     nonisolated private func processes() -> String {
-        let port = URL(string: server)?.port ?? 8777
-        let srv = (try? String(contentsOf: Diag.dir.appendingPathComponent("server-\(port).pid"), encoding: .utf8))
-            .flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }.flatMap { kill($0, 0) == 0 ? $0 : nil }
+        let srv = Diag.serverPID()
         var list: [(pid_t, String)] = [(getpid(), "app")] + Self.children(getpid()).map { ($0, Self.script($0) ?? "app helper") }
         if let srv { list += [(srv, "server")] + Self.children(srv).map { ($0, Self.script($0) ?? "server helper") } }
         var tb = mach_timebase_info_data_t(); mach_timebase_info(&tb)

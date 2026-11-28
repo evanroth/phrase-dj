@@ -22,19 +22,19 @@ HISTORY = os.path.join(config.META_ROOT, "autodj-history.json")
 from planner import CAM, camelot, key_score  # noqa: E402,F401 - the key helpers live with the planner
 
 
-def load_history():
+def load_history(path=HISTORY):
     try:
-        return json.load(open(HISTORY))
+        return json.load(open(path))
     except (OSError, ValueError):
         return {"round": 1, "played": {}}
 
 
-def save_history(h):
+def save_history(h, path=HISTORY):
     config.require_drive()
-    tmp = HISTORY + ".tmp"
+    tmp = path + ".tmp"
     with open(tmp, "w") as f:
         json.dump(h, f, indent=1)
-    os.replace(tmp, HISTORY)
+    os.replace(tmp, path)
 
 
 def record_play(h, uuid, entry_bar, exit_bar, artist=None, at=None):
@@ -192,17 +192,23 @@ def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=fr
     # (a copy of a song counts as that song: the library holds some songs twice or more, under another artist
     # spelling or none ("God Lives Through" ×2, "Rap Ambush" by DOOM / MF DOOM, "You're Just What I Need" ×2): same
     # name, same artist or tempo)
-    by_name = {}
+    by_name, names, cp = {}, {}, {}
     for t in candidates.values():
-        by_name.setdefault(mashup.song_name(t), []).append(t)
-    copies = lambda t: [c for c in by_name.get(mashup.song_name(t), ()) if c is t or copy_of(t, c)]
+        names[t.uuid] = n = mashup.song_name(t)
+        by_name.setdefault(n, []).append(t)
+
+    def copies(t):   # (once per song: ago() and done() ask for every candidate, often more than once)
+        if t.uuid not in cp:
+            cp[t.uuid] = [c for c in by_name.get(names[t.uuid], ()) if c is t or copy_of(t, c)]
+        return cp[t.uuid]
     done = lambda t: any((h["played"].get(c.uuid) or {}).get("lastRound", 0) >= rnd for c in copies(t))
     # how long ago the song (or a copy of it) was last heard; never: None
     now_at, now = (p.get("setNow") if p.get("session") else None), datetime.datetime.now()
     def ago(t):
         a = [x for x in (heard_ago(h["played"].get(c.uuid), now_at, now) for c in copies(t)) if x is not None]
         return min(a) if a else None
-    recent = {u for u, t in others.items() if (lambda a: a is not None and a < SONG_GAP)(ago(t))}
+    ago_of = {u: ago(t) for u, t in others.items()}
+    recent = {u for u, a in ago_of.items() if a is not None and a < SONG_GAP}
     unplayed = {u: t for u, t in others.items() if not done(t)}
     if not unplayed:  # everything has played this round: start a new one
         h["round"] = rnd + 1
@@ -218,6 +224,7 @@ def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=fr
     # in order: a new song (an artist not heard lately, then any but the one playing), close in tempo, then further
     # (a bigger tempo change rather than a repeat); then a song heard before, the one heard longest ago: one not heard
     # within SONG_GAP, then any
+    plans = {}   # uuid -> plan (or None): a plan doesn't depend on the tempo range, so each widening re-ranks, not re-plans
     for pool, keep, widen in ((fresh, rest, near_t), (fresh, ok(now_keys), near_t), (fresh, rest, far_t), (fresh, ok(now_keys), far_t),
                               (rested, rest, any_t), (rested, ok(now_keys), any_t), (others, lambda t: True, any_t)):
         cands = {u: t for u, t in pool.items() if keep(t)}
@@ -225,9 +232,9 @@ def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=fr
             continue
         heard = pool is not fresh
         for w in widen:
-            ranked = _rank(current, cands, h, {**p, "bpmRange": p["bpmRange"] * w}, key_of)
+            ranked = _rank(current, cands, h, {**p, "bpmRange": p["bpmRange"] * w}, key_of, plans)
             if heard:   # a song played before: the one heard longest ago (or never), so two songs don't take turns
-                ranked = [((-(ago(t) if ago(t) is not None else float("inf")),) + k, t, pl) for k, t, pl in ranked]
+                ranked = [((-(ago_of[t.uuid] if ago_of[t.uuid] is not None else float("inf")),) + k, t, pl) for k, t, pl in ranked]
             if ranked:
                 ranked.sort(key=lambda x: x[0])
                 # about as good: no more silent bars, a key match at most half a step worse, the phrases nearly as
@@ -252,7 +259,7 @@ def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=fr
     return None
 
 
-def _rank(current, pool, h, p, key_of):
+def _rank(current, pool, h, p, key_of, plans):
     ranked = []
     for u, t in pool.items():
         mul = planner.tempo_mul(t.bpm, current.bpm, p["bpmRange"])   # half / double tempo too
@@ -260,7 +267,9 @@ def _rank(current, pool, h, p, key_of):
             continue
         ratio = t.bpm / (mul * current.bpm)
         # keys: the planner may shift the incoming song (or the outgoing one's music) within the key range
-        pl = planner.plan(current, t, {**p, "mul": mul, "oKey": key_of(current), "iKey": key_of(t)}, used_entries(t, h))
+        if u not in plans:
+            plans[u] = planner.plan(current, t, {**p, "mul": mul, "oKey": key_of(current), "iKey": key_of(t)}, used_entries(t, h))
+        pl = plans[u]
         if not pl:
             continue
         # how well the phrases line up (Verse/Chorus phrase lines missed, Intro/Outro needed), then a stem blend

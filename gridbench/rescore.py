@@ -27,7 +27,7 @@ def summary(label, rows):
     same = [x for x in rows if x["tempo"] == "same"]
     on = sum(x["djayOn1"] for x in rows)
     print(f"\n== {label}: {len(rows)} songs")
-    print(f"  tempo: " + ", ".join(f"{k} {np.mean([x['tempo'] == k for x in rows]):.1%}" for k in ("same", "half", "double", "other")))
+    print("  tempo: " + ", ".join(f"{k} {np.mean([x['tempo'] == k for x in rows]):.1%}" for k in ("same", "half", "double", "other")))
     print(f"  all songs phase>=80%: {np.mean([x['phaseOK'] for x in rows]):.1%}; same-tempo songs ({len(same)}): {np.mean([x['phaseOK'] for x in same]):.1%}")
     print(f"  hand-fixed songs phase>=80%: {np.mean([x['phaseOK'] for x in rows if x['edited']]):.1%}; steady tempo: {np.mean([x['phaseOK'] for x in rows if not x['varying']]):.1%}")
     print(f"  hot cues on djay's 1 also on Phrase's 1: {sum(x['phraseOn1_70'] for x in rows) / on:.1%}")

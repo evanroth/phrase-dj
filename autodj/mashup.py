@@ -20,8 +20,6 @@ Bars: a plan is in bars of the playing instrumental ("O bars", the engine's cloc
 O bar + dA (whole bars: everything starts on bar lines). Phrase lines matter most: the new song's Verse / Chorus
 phrase lines should meet the ones already playing (instrumental and acapella), scored as in the Auto-DJ planner.
 """
-import bisect
-import json
 import os
 import random
 import re
@@ -51,18 +49,11 @@ HISTORY = os.path.join(config.META_ROOT, "mashup-history.json")
 
 
 def load_history():
-    try:
-        return json.load(open(HISTORY))
-    except (OSError, ValueError):
-        return {"round": 1, "played": {}}
+    return choose.load_history(HISTORY)
 
 
 def save_history(h):
-    config.require_drive()
-    tmp = HISTORY + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(h, f, indent=1)
-    os.replace(tmp, HISTORY)
+    choose.save_history(h, HISTORY)
 
 
 def song_name(t):
@@ -239,6 +230,14 @@ def plan_vocal(o, a, n, st, p, avoid=()):
     tempo_jump = abs(T1 / T - 1) > 0.02
     # o's music fits the new acapella's key (it's retuned where the old acapella leaves, or where n comes in)
     kc, kt, ksc, kbase = _key_fit(st.get("nKey"), st.get("oKey"), R, int(st.get("oShift") or 0), K_OUT)
+    # the incoming acapella's entries that can sing long enough from there: (its rank, entry bar, natural end)
+    ins = []
+    for k, E in enumerate(entries):
+        if E < 1 and p.get("skipIntroOutro", True):
+            continue
+        nends, nnat = vocal_exits(n, E, p)
+        if nends and nnat - E >= (8 if rx < 2 else 4) and n.sung(E, nnat) >= planner.SUNG_MIN:   # it must sing most of what it plays
+            ins.append((k, E, nnat))
     best = None
     for x, xcost in (exits or [(None, 0.0)]):
         # bars of the instrumental alone between two acapellas: up to 4 (8 only when nothing else fits)
@@ -247,12 +246,7 @@ def plan_vocal(o, a, n, st, p, avoid=()):
             for L in Ls:
                 if L not in og or L > o_end - room:
                     continue
-                for k, E in enumerate(entries):
-                    if E < 1 and p.get("skipIntroOutro", True):
-                        continue
-                    nends, nnat = vocal_exits(n, E, p)
-                    if not nends or nnat - E < (8 if rx < 2 else 4) or n.sung(E, nnat) < planner.SUNG_MIN:   # it must sing most of what it plays
-                        continue
+                for k, E, nnat in ins:
                     span = min((nnat - E) / qb, o_end - L)
                     hit, miss, cnt, tot = planner.align_q(o, n, L, L + span, E, qb)
                     cost = xcost + kc - W_MATCH * hit + W_MISS * miss + 0.4 * k + (W_AVOID if E in avoid else 0)
@@ -444,13 +438,9 @@ def _pick(pool, h, skip, plan_one, rank_extra, fresh=None, blocked=frozenset()):
     return None
 
 
-def used_entries(t, h):
-    return set((h["played"].get(t.uuid) or {}).get("entries", []))
-
-
 def next_vocal(o, a, vocs, h, st, p, key_of, skip=(), force=None, fresh=None, blocked=frozenset()):
     def one(n):
-        return plan_vocal(o, a, n, {**st, "nKey": key_of(n), "oKey": key_of(o)}, p, used_entries(n, h))
+        return plan_vocal(o, a, n, {**st, "nKey": key_of(n), "oKey": key_of(o)}, p, choose.used_entries(n, h))
     T = float(st.get("tempo") or o.bpm)
     if force is not None:
         pl = one(force)
@@ -464,7 +454,7 @@ def next_vocal(o, a, vocs, h, st, p, key_of, skip=(), force=None, fresh=None, bl
 
 def next_beat(o, n_pool, a, h, st, p, key_of, skip=(), force=None, fresh=None, blocked=frozenset()):
     def one(n):
-        return plan_beat(o, n, a, {**st, "nKey": key_of(n), "oKey": key_of(o), "aKey": key_of(a) if a else None}, p, used_entries(n, h))
+        return plan_beat(o, n, a, {**st, "nKey": key_of(n), "oKey": key_of(o), "aKey": key_of(a) if a else None}, p, choose.used_entries(n, h))
     T = float(st.get("tempo") or o.bpm)
     if force is not None:
         pl = one(force)

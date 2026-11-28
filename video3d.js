@@ -170,7 +170,11 @@ function useGeometry(m, g) {
 function setModel(m, id) {
   m.id = id;
   const g = shapeOf(id);
-  if (g) { const old = m.wave.geometry; useGeometry(m, g); if (!FILES_GEOMS.has(old)) old.dispose(); return; }
+  if (g) {
+    const old = m.wave.geometry; useGeometry(m, g);
+    if (!FILES_GEOMS.has(old)) { old.dispose(); const lg = GRIDS.get(old); if (lg) { lg.dispose(); GRIDS.delete(old); } }   // (its grid lines too: the renderer keeps both until then)
+    return;
+  }
   fileGeometry(id).then(fg => { if (fg && m.id === id) { FILES_GEOMS.add(fg); useGeometry(m, fg); } });   // (shared, so never disposed)
 }
 // grid lines: the mesh's edges, less each quad's diagonal (an edge two triangles share that's the longest side of

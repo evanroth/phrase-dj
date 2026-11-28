@@ -23,7 +23,7 @@ Standard library only."""
 import json
 import os
 
-from onelibrary import _mp3_info_frame, _worker, analysis, grid_of, key_index, offset_s
+from onelibrary import _mp3_info_frame, _worker, analysis, grid_of, hot_cue, key_index, offset_s
 
 OPTIONS = os.path.expanduser("~/Library/Application Support/Pioneer/rekordboxAgent/storage/options.json")
 DEFAULT_DB = os.path.expanduser("~/Library/Pioneer/rekordbox/master.db")
@@ -35,28 +35,28 @@ TABLES = ("djmdContent", "djmdArtist", "djmdAlbum", "djmdGenre", "djmdKey", "djm
           "djmdCue", "djmdHistory", "djmdSongHistory")
 
 
-def where():
-    """(master.db, the analysis files' root), from rekordbox's options when it says."""
-    db, share = DEFAULT_DB, DEFAULT_SHARE
+def _options():
+    """rekordboxAgent's options ({} when it has none that can be read)."""
     try:
-        opts = dict(json.load(open(OPTIONS)).get("options") or [])
-        db = opts.get("db-path") or db
-        share = opts.get("analysis-data-root-path") or share
-    except (OSError, ValueError, TypeError):
-        pass
-    return db, share
+        with open(OPTIONS) as f:
+            return dict(json.load(f).get("options") or [])
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def where(opts=None):
+    """(master.db, the analysis files' root), from rekordbox's options when it says."""
+    opts = _options() if opts is None else opts
+    return opts.get("db-path") or DEFAULT_DB, opts.get("analysis-data-root-path") or DEFAULT_SHARE
 
 
 def libraries():
     """rekordbox's library on this Mac, if there is one: [{root (master.db), name, modified, version}]."""
-    db, _ = where()
+    opts = _options()
+    db, _ = where(opts)
     if not os.path.isfile(db):
         return []
-    version = None
-    try:
-        version = dict(json.load(open(OPTIONS)).get("options") or []).get("app_ver")
-    except (OSError, ValueError, TypeError):
-        pass
+    version = opts.get("app_ver")
     return [{"root": db, "name": "rekordbox", "version": version, "modified": max(os.path.getmtime(p) for p in (db, db + "-wal") if os.path.exists(p))}]
 
 
@@ -102,14 +102,8 @@ def read_library(root=None):
         ap = c.get("AnalysisDataPath")
         a = analysis(os.path.join(share, ap.lstrip("/"))) if ap and os.path.isfile(os.path.join(share, ap.lstrip("/"))) else {"beats": []}
         bpm = (c.get("BPM") or 0) / 100 or None
-        cues = []
-        for q in sorted((cues_of.get(c["ID"]) or {}).values(), key=lambda q: q["hotcue"]):
-            cue = {"hotcue": q["hotcue"], "time": round(max(0.0, q["ms"] / 1000 - off), 4)}
-            if q["endMs"]:
-                cue["endTime"] = round(q["endMs"] / 1000 - off, 4)
-            if q["name"]:
-                cue["name"] = q["name"]
-            cues.append(cue)
+        cues = [hot_cue(q["hotcue"], q["ms"], q["endMs"], q["name"], off)
+                for q in sorted((cues_of.get(c["ID"]) or {}).values(), key=lambda q: q["hotcue"])]
         try:
             size = os.path.getsize(path) if exists else c.get("FileSize")
         except OSError:

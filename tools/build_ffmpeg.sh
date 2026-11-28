@@ -49,7 +49,8 @@ cd $B/lame-$LAME_VER
 sed -i '' '/lame_init_old/d' include/libmp3lame.sym
 CC=clang CFLAGS=$FLAGS LDFLAGS="-arch arm64" ./configure --quiet --host=aarch64-apple-darwin --prefix=$B/deps \
   --enable-static --disable-shared --disable-frontend --disable-decoder --disable-dependency-tracking >/dev/null
-make -s -j$J >/dev/null 2>&1 && make -s install >/dev/null
+make -s -j$J >/dev/null 2>&1 || make   # (on an error: again, with the output)
+make -s install >/dev/null
 
 print "==> FFmpeg $FF_VER"
 tar -xJf $CACHE/ffmpeg-$FF_VER.tar.xz -C $B

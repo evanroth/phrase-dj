@@ -454,8 +454,8 @@ extension AppDelegate {
     }
 
     func emitVideo(_ name: String, _ d: [String: Any]) {
-        guard let json = try? JSONSerialization.data(withJSONObject: d), let s = String(data: json, encoding: .utf8) else { return }
-        web.evaluateJavaScript("window.__videoEvent && window.__videoEvent(\"\(name)\", \(s))")
+        guard let js = hookScript("__videoEvent", name, d) else { return }
+        web.evaluateJavaScript(js)
     }
 
     // MARK: Record (VideoRecorder.swift)
@@ -524,8 +524,8 @@ extension AppDelegate {
             guard let lines = phraseWatch.lines(h.uuid), let p = prev, p.uuid == h.uuid, h.t > p.t, h.t - p.t < 0.5 else { continue }
             if let line = lines.first(where: { $0 > p.t && $0 <= h.t }) {
                 video.cut(String(format: "phrase change, %@ %@", h.key == 10 ? "PHRASE EDITOR" : "deck \(h.key + 1)", clock(line)))
+                video.phraseCount += 1
             }
-            if lines.contains(where: { $0 > p.t && $0 <= h.t }) { video.phraseCount += 1 }
         }
         for k in phraseWatch.last.keys where !seen.contains(k) { phraseWatch.last[k] = nil }
         if let u = heads.first?.uuid, u != video.songU { video.songU = u; video.songCount += 1 }   // (another song is the first heard)
@@ -555,7 +555,7 @@ extension AppDelegate {
                     }
                 }
                 if let u = singleUUID { decks.append(["deck": 10, "uuid": u, "t": deck.position, "rate": deck.isPlaying ? 1.0 : 0.0, "playing": deck.isPlaying, "level": 1.0, "pc": video.phraseCount, "sc": video.songCount]) }
-                feeds.forEach { $0.feed(decks) }
+                if let json = jsonText(decks) { feeds.forEach { $0.feed(json) } }   // (encoded once for every layer)
             }
         }
     }

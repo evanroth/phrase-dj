@@ -1,10 +1,11 @@
 // AUTO-MODE: are the transition notes and automation drawn where the engine plays them? autodj.html's own functions
-// (pulled out of the page) on real plans: the volume lines and stem lanes drawn vs the level the moves it sends give
-// each stem (B's on its locked beats), sweeps' and echoes' places. Usage: node tools/autodj_drawcheck.js autodj.html plans.json
+// (pulled out of the page and autodj_shared.js) on real plans: the volume lines and stem lanes drawn vs the level the
+// moves it sends give each stem (B's on its locked beats), sweeps' and echoes' places. Usage: node tools/autodj_drawcheck.js autodj.html plans.json
 // (plans: tools/autodj_plans.py). The audio side (playheads, a cut and a stem in, against the sound): mixcheck --visual.
-const fs = require("fs");
+const fs = require("fs"), path = require("path");
 const html = fs.readFileSync(process.argv[2], "utf8");
-const src = html.match(/<script>([\s\S]*?)<\/script>/g).map(s => s.slice(8, -9)).sort((a, b) => b.length - a.length)[0];
+const src = "\n" + fs.readFileSync(path.join(path.dirname(process.argv[2]), "autodj_shared.js"), "utf8") + "\n" +
+  html.match(/<script>([\s\S]*?)<\/script>/g).map(s => s.slice(8, -9)).sort((a, b) => b.length - a.length)[0];
 function grab(name) {   // a top-level function or const, whole
   let i = src.search(new RegExp(`\\n(function ${name}\\(|const ${name} = )`));
   if (i < 0) throw new Error("not found " + name); i++;
@@ -27,7 +28,7 @@ eval(code.replace(/^const /gm, "var ") + "\nglobalThis.F = { " + names.join(", "
 const plans = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 const R = { gain: [], gainLv: [], sweepA: [], sweepB: [], echo: [], plans: 0, bad: [] };
 for (const { O, I, pl } of plans) {
-  D[0] = { info: O, rate: 1 }; D[1] = { info: I, rate: 1, playing: false }; S.master = 0; S.plan = pl;
+  D[0] = { info: O, rate: 1, uuid: pl.out }; D[1] = { info: I, rate: 1, playing: false, uuid: pl.in }; S.master = 0; S.plan = pl;   // (planFor: the incoming deck holds the plan's song)
   const moves = F.buildMoves(0, 1, pl), mul = F.mulOf(pl), s0 = F.barBeat(O, pl.startOBar), e0 = F.barBeat(I, pl.lock.iBar);
   // the engine: B's beat at A's beat (the cue's lock), B's frames at A's frames
   const bBeat = ab => e0 + (ab - s0) * mul, aBeatAtF = f => F.beatIndexAt(O, f / SR);

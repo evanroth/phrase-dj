@@ -40,14 +40,16 @@ MAIN=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 mkdir -p stems/models
 for src in "$MAIN/stems/models" "$MAIN"/dist/*.app/Contents/Resources/models(N) "/Applications/Phrase DJ.app/Contents/Resources/models"; do
   [[ -d $src && ${src:A} != ${ROOT}/stems/models ]] || continue
-  for f in $src/*(N); do [[ -e stems/models/${f:t} ]] || { ln -s $f stems/models/${f:t}; say "linked stems/models/${f:t}"; }; done
+  for f in $src/*(N); do [[ -e stems/models/${f:t} ]] || { ln -sfh $f stems/models/${f:t}; say "linked stems/models/${f:t}"; }; done   # (-f: over a link whose target has gone)
 done
 
-# SCNet's bass model (Best, since 2026-11-26: stems/scnet), downloaded if no copy above had it
-if [[ ! -e stems/models/scnet_checkpoint_musdb18.ckpt ]]; then
+# SCNet's bass model (Best, since 2026-11-26: stems/scnet), downloaded if no copy above had it (via .part: never half a file)
+m=stems/models/scnet_checkpoint_musdb18
+if [[ ! -e $m.ckpt || ! -e $m.yaml ]]; then
   r=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v.1.0.6
-  curl -fsSL -o stems/models/scnet_checkpoint_musdb18.ckpt $r/scnet_checkpoint_musdb18.ckpt &&
-    curl -fsSL -o stems/models/scnet_checkpoint_musdb18.yaml $r/config_musdb18_scnet.yaml && say "downloaded SCNet's bass model"
+  { curl -fsSL -o $m.ckpt.part $r/scnet_checkpoint_musdb18.ckpt && curl -fsSL -o $m.yaml.part $r/config_musdb18_scnet.yaml &&
+    mv -f $m.ckpt.part $m.ckpt && mv -f $m.yaml.part $m.yaml && say "downloaded SCNet's bass model"; } ||
+    say "%F{yellow}couldn't download SCNet's bass model (Best stems need it)%f"
 fi
 
 # djay's analysis lives in another app's folder: without access to it (System Settings ▸ Privacy & Security ▸ Full Disk

@@ -19,7 +19,7 @@ import WebKit
 
 final class CastState {
     var hub: CastHub?
-    var friends: FriendsServer?, mapping: PortMapping?, mapping2: String?, mapBusy = false, lan: String?, publicIP: String?
+    var friends: FriendsServer?, mapping: PortMapping?, mapBusy = false, lan: String?, publicIP: String?
     var twitch: TwitchCast?
     var radio: RadioCast?, radioError: String?
     var recorder: CastRecorder?
@@ -31,6 +31,7 @@ final class CastState {
     var info = ShowInfo()
     var showPlaying = true
     var friendsError: String?
+    var secrets: [String: String] = [:]   // the Keychain's answers by account ("": none), read once: the state asks every second
 }
 
 extension AppDelegate {
@@ -67,7 +68,7 @@ extension AppDelegate {
             pushCastInfo()
         case "cast.friends":
             if let p = (m["port"] as? NSNumber)?.intValue, (1024...65535).contains(p), cast.friends == nil { ud.set(p, forKey: "castPort") }
-            if let mx = (m["max"] as? NSNumber)?.intValue { ud.set(mx, forKey: "castMax"); cast.hub?.queue.async { self.cast.friends?.maxListeners = mx } }
+            if let mx = (m["max"] as? NSNumber)?.intValue { ud.set(mx, forKey: "castMax"); if let f = cast.friends { cast.hub?.queue.async { f.maxListeners = mx } } }
             if let on = m["on"] as? Bool { on ? startFriends() : stopFriends() }
         case "cast.newLink":
             guard cast.friends == nil else { return }
@@ -80,7 +81,7 @@ extension AppDelegate {
             }
         case "cast.twitchKey":
             let k = ((m["key"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            keychain(set: k.isEmpty ? nil : k)
+            keychain(set: k.isEmpty ? nil : k, account: "streamKey")
         case "cast.record":
             if m["on"] as? Bool == true { startRecording() } else { stopRecording() }
         case "cast.radio":
@@ -149,15 +150,10 @@ extension AppDelegate {
         w.isReleasedWhenClosed = false
         w.center(); w.setFrameAutosaveName("DJDeckBroadcast")
         cast.window = w; cast.web = web
-        if let page = try? String(contentsOf: projectHome.appendingPathComponent("broadcast.html"), encoding: .utf8) {
+        if let page = try? String(contentsOf: AppDelegate.serverHome.appendingPathComponent("broadcast.html"), encoding: .utf8) {
             web.loadHTMLString(pageSkeleton(page), baseURL: URL(string: "\(server)/broadcast\(query.hasPrefix("?") ? query : "")")!)
         } else { web.loadHTMLString("<p style='font:14px sans-serif;padding:20px'>broadcast.html is missing.</p>", baseURL: nil) }
         w.makeKeyAndOrderFront(nil)
-    }
-
-    var projectHome: URL {
-        ProcessInfo.processInfo.environment["DJAY_HOME"].map { URL(fileURLWithPath: $0) }
-            ?? Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
     func pageSkeleton(_ body: String) -> String {
@@ -166,8 +162,8 @@ extension AppDelegate {
     }
 
     func emitCast(_ name: String, _ d: [String: Any]) {
-        guard let web = cast.web, let json = try? JSONSerialization.data(withJSONObject: d), let s = String(data: json, encoding: .utf8) else { return }
-        web.evaluateJavaScript("window.__castEvent && window.__castEvent(\"\(name)\", \(s))")
+        guard let web = cast.web, let js = hookScript("__castEvent", name, d) else { return }
+        web.evaluateJavaScript(js)
     }
 
     func emitCastState() {
@@ -188,7 +184,8 @@ extension AppDelegate {
             if let x = m.externalIP, PortMapper.isPrivate(x) { fr["cgnat"] = x }
         }
         if let e = c.friendsError { fr["error"] = e }
-        var tw: [String: Any] = ["on": c.twitch != nil, "keySaved": keychainKey() != nil, "keyHint": keychainKey().map { $0.hasPrefix("rtmp") ? "custom server" : "••••" + String($0.suffix(4)) } ?? ""]
+        let twitchKey = keychain(account: "streamKey")
+        var tw: [String: Any] = ["on": c.twitch != nil, "keySaved": twitchKey != nil, "keyHint": twitchKey.map { $0.hasPrefix("rtmp") ? "custom server" : "••••" + String($0.suffix(4)) } ?? ""]
         if let t = c.twitch {
             tw["status"] = t.status; tw["error"] = t.error ?? ""; tw["warning"] = t.warning ?? ""; tw["kbps"] = t.kbps
             tw["seconds"] = Int(-t.startedAt.timeIntervalSinceNow); tw["picture"] = t.picture.rawValue; tw["reconnects"] = t.reconnects; tw["dropped"] = t.dropped
@@ -297,13 +294,9 @@ extension AppDelegate {
 
     // MARK: Twitch
 
-    func startTwitch(picture: TwitchCast.Picture, quality: String, test: Bool) {
-        startTwitch(picture: picture, quality: quality, test: test, url: nil)
-    }
-
     /// `url`: a server to send to instead of the saved key's (selftests; nothing is stored).
     func startTwitch(picture: TwitchCast.Picture, quality: String, test: Bool, url testURL: String?) {
-        guard cast.twitch == nil, let key = testURL ?? keychainKey() else { return }
+        guard cast.twitch == nil, let key = testURL ?? keychain(account: "streamKey") else { return }
         var url = key.hasPrefix("rtmp://") || key.hasPrefix("rtmps://") ? key : "rtmps://live.twitch.tv:443/app/\(key)"
         if test && !key.hasPrefix("rtmp") { url += "?bandwidthtest=true" }
         let t = TwitchCast(url: url, quality: TwitchCast.qualities[quality] ?? TwitchCast.qualities["720p"]!, picture: picture, hub: castHub)
@@ -376,31 +369,22 @@ extension AppDelegate {
     }
 
     func keychain(account: String) -> String? {
+        if let k = cast.secrets[account] { return k.isEmpty ? nil : k }
         var q = keychainQuery(account); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? (out as? Data).flatMap { String(data: $0, encoding: .utf8) } : nil
+        let k = SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? (out as? Data).flatMap { String(data: $0, encoding: .utf8) } : nil
+        cast.secrets[account] = k ?? ""
+        return k
     }
 
     func keychain(set value: String?, account: String) {
         SecItemDelete(keychainQuery(account) as CFDictionary)
+        cast.secrets[account] = ""
         if let value {
             var q = keychainQuery(account); q[kSecValueData as String] = Data(value.utf8)
             let st = SecItemAdd(q as CFDictionary, nil)
-            if st != errSecSuccess { djLog("broadcast: keychain save failed %d", Int(st)) }
+            if st == errSecSuccess { cast.secrets[account] = value } else { djLog("broadcast: keychain save failed %d", Int(st)) }
         }
-    }
-
-    /// The Twitch stream key (read once, then cached).
-    func keychainKey() -> String? {
-        if let k = cachedTwitchKey { return k.isEmpty ? nil : k }
-        let k = keychain(account: "streamKey")
-        cachedTwitchKey = k ?? ""
-        return k
-    }
-
-    func keychain(set key: String?) {
-        keychain(set: key, account: "streamKey")
-        cachedTwitchKey = key ?? ""
     }
 
     /// The broadcast button (an icon, the settings button's size), put into every page's top bar beside the mode menu: opens the window; red while live.

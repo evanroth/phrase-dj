@@ -150,20 +150,26 @@ const envAt = (env, rate, t0, t1) => {
 };
 // (a colour set for the type in Settings ▸ Display, "djay.sectionColors": that, over the song's own; read again now and then)
 let SEC_FIXED = {}, LIVE = null;
+const LIVE_C = new Map();   // the dealt colours, mixed: section index × 48ths of the way → "rgb(…)" (asked for every pixel)
 // (and the theme's section colours as the app's pages have them now, "djay.liveSections": Fiber Optics' and Gradient's
 // dealt colours (over a song's own), Gradient's second colours, each section going from the one to the other)
 const readFixed = () => { try { SEC_FIXED = JSON.parse(localStorage.getItem("djay.sectionColors") || "{}") || {}; } catch (_) { SEC_FIXED = {}; }
-  try { LIVE = JSON.parse(q.get("live") || localStorage.getItem("djay.liveSections") || "null"); } catch (_) { LIVE = null; } };   // (?live=<json>: a test)
+  try { LIVE = JSON.parse(q.get("live") || localStorage.getItem("djay.liveSections") || "null"); } catch (_) { LIVE = null; }   // (?live=<json>: a test)
+  LIVE_C.clear(); };
 readFixed(); setInterval(readFixed, 2000); addEventListener("storage", readFixed);
 const zf = (z, t) => Math.max(0, Math.min(1, (t - z.start) / Math.max(1e-6, z.end - z.start)));   // (how far into its section)
 const colorOf = (I, type, f = null) => {
   if (/^#[0-9a-fA-F]{6}$/.test(SEC_FIXED[type] || "")) return SEC_FIXED[type];
   const i = TYPES.indexOf(type), a = LIVE && LIVE.dealt && LIVE.sec && LIVE.sec[i], b = a && f != null && LIVE.sec2 && LIVE.sec2[i];
   if (a) {
-    const A = a.split(",").map(Number);
-    if (!b) return `rgb(${A.join(",")})`;
-    const B = b.split(",").map(Number), q = Math.round(f * 48) / 48;
-    return `rgb(${A.map((v, j) => Math.round(v + (B[j] - v) * q)).join(",")})`;
+    const key = i * 64 + (b ? Math.round(f * 48) : 63);
+    let c = LIVE_C.get(key);
+    if (c === undefined) {
+      const A = a.split(",").map(Number), B = b && b.split(",").map(Number), q = Math.round(f * 48) / 48;
+      c = B ? `rgb(${A.map((v, j) => Math.round(v + (B[j] - v) * q)).join(",")})` : `rgb(${A.join(",")})`;
+      LIVE_C.set(key, c);
+    }
+    return c;
   }
   const nm = I.colors && I.colors[type]; if (nm) return nm;
   const c = DEF[TYPES.indexOf(type)] || [200, 200, 200]; return `rgb(${c[0]},${c[1]},${c[2]})`;

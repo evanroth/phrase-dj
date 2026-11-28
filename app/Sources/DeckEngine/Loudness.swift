@@ -23,10 +23,11 @@ public func integratedLoudness(_ tracks: [PCM], rate: Double = sampleRate) -> (l
     var z = [Double](repeating: 0, count: 8)
     var hops = [Double](); hops.reserveCapacity(frames / hop + 1)
     var acc = 0.0, inHop = 0, peak = 0.0
+    let data = tracks.map(\.data)   // (read straight, not through each PCM, ~100 M times for a song's stems)
     for f in 0..<frames {
         for c in 0..<2 {
             var x = 0.0
-            for t in tracks { x += Double(t.data[2 * f + c]) }
+            for d in data { x += Double(d[2 * f + c]) }
             peak = max(peak, abs(x))
             let o = 4 * c
             let y1 = s1[0] * x + z[o]; z[o] = s1[1] * x - s1[3] * y1 + z[o + 1]; z[o + 1] = s1[2] * x - s1[4] * y1

@@ -152,12 +152,7 @@ enum PortMapper {
 
     /// The default route's gateway (the home router).
     static func defaultGateway() -> String? {
-        let p = Process(), out = Pipe()
-        p.executableURL = URL(fileURLWithPath: "/sbin/route"); p.arguments = ["-n", "get", "default"]
-        p.standardOutput = out; p.standardError = FileHandle.nullDevice
-        guard (try? p.run()) != nil else { return nil }
-        p.waitUntilExit()
-        let text = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let text = AppDelegate.run("/sbin/route", ["-n", "get", "default"])
         return text.components(separatedBy: "\n").first { $0.contains("gateway:") }?.components(separatedBy: ":").last?.trimmingCharacters(in: .whitespaces)
     }
 

@@ -59,6 +59,7 @@ final class KontrolS3 {
     // ---- the main thread's: lights
     private var pageLights: [String: Int] = [:]       // the page's light states (MappingEngine.lightKey → value)
     private var sentA: [UInt8] = [], sentAAt = 0.0
+    private var sentMeters: [UInt8] = [], sentMetersAt = 0.0
     private var lightTimer: Timer?
     private var fxDeck = 0                            // the deck the FX select buttons arm (the last channel FX button pressed)
     private var pending: [String: (a: String, deck: Int, v: Double)] = [:], flushQueued = false
@@ -321,7 +322,7 @@ final class KontrolS3 {
     // MARK: the main thread
     private func setConnected(_ on: Bool) {
         connected = on
-        sentA = []; pageLights = [:]
+        sentA = []; sentMeters = []; pageLights = [:]
         if on {
             lightTimer?.invalidate()
             lightTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.showLights() }
@@ -462,7 +463,7 @@ final class KontrolS3 {
     private func turned(_ which: Int, side s: Int, by n: Int) {
         lk.lock(); let sh = shift[0] || shift[1]; lk.unlock()
         // the browse / loop / beatjump knobs: CC 0 / 1 / 2 on the side's channel, a click ±1 (as an endless knob's)
-        if mapped(0xB0 | UInt8(s), which, UInt8(n & 0x7F), side: s, shift: sh) { return }
+        _ = mapped(0xB0 | UInt8(s), which, UInt8(n & 0x7F), side: s, shift: sh)
     }
     /// The lights again (a binding changed).
     func refreshLights() { showLights() }
@@ -572,6 +573,10 @@ final class KontrolS3 {
         for k in 0..<4 { let v = k < peaks.count ? peaks[k] : 0; seg(v, chOff[k], 14); b[peakOff[k]] = v >= 0.99 ? 0x7E : 0 }
         seg(master, 0x3D, 8); seg(master, 0x46, 8)
         b[0x45] = master >= 0.99 ? 0x7E : 0; b[0x4E] = b[0x45]
+        // (the tick comes 60 times a second: a report only when the meters move, and once a second, as the lights)
+        let now = CACurrentMediaTime()
+        guard b != sentMeters || now - sentMetersAt > 1 else { return }
+        sentMeters = b; sentMetersAt = now
         send(b)
     }
     private func send(_ r: [UInt8]) {

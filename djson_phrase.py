@@ -8,7 +8,6 @@ Standard library only; hashing uses ffmpeg.
     python3 djson_phrase.py "Watermelon Man" --save     write it beside the song (<song file>.djson)
 """
 import argparse
-import bisect
 import datetime
 import json
 import os
@@ -248,8 +247,10 @@ def find_sidecar(path, uuid):
     except OSError:
         return None, None
     have = set(names)
-    orphans = [n for n in names if n.lower().endswith(SUFFIX) and not n.startswith(".") and n[:-len(SUFFIX)] not in have
-               and not any(o.startswith(n[:-len(SUFFIX)] + ".") for o in names if not o.lower().endswith(SUFFIX))]
+    orphans = [n for n in names if n.lower().endswith(SUFFIX) and not n.startswith(".") and n[:-len(SUFFIX)] not in have]
+    if orphans:   # (and no song file there starts with "<its name>.": every such start, gathered once)
+        stems = {o[:i] for o in names if not o.lower().endswith(SUFFIX) for i, ch in enumerate(o) if ch == "."}
+        orphans = [n for n in orphans if n[:-len(SUFFIX)] not in stems]
     if not orphans:
         return None, None
     try:
@@ -337,8 +338,7 @@ def bar_hint(t, beats, fd, bpb):
     """{"bar", "beat"} of the beat at time t, counted from the first downbeat, or {} when t isn't on a beat after it."""
     if not beats:
         return {}
-    j = bisect.bisect_left(beats, t)
-    i = min((x for x in (j - 1, j) if 0 <= x < len(beats)), key=lambda x: abs(beats[x] - t))
+    i = djay_grid._nearest(beats, t)
     if abs(beats[i] - t) > ON_BEAT or i < fd:
         return {}
     return {"bar": (i - fd) // bpb + 1, "beat": (i - fd) % bpb + 1}
@@ -555,11 +555,7 @@ def beat_error_ms(a, b):
     """The largest and the median distance (ms) from each beat of `a` inside b's span to b's nearest beat."""
     if not a or not b:
         return None, None
-    d = []
-    for t in a:
-        if b[0] - 0.05 <= t <= b[-1] + 0.05:
-            j = bisect.bisect_left(b, t)
-            d.append(min(abs(b[i] - t) for i in (j - 1, j) if 0 <= i < len(b)))
+    d = [abs(b[djay_grid._nearest(b, t)] - t) for t in a if b[0] - 0.05 <= t <= b[-1] + 0.05]
     if not d:
         return None, None
     d.sort()

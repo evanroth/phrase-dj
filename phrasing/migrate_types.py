@@ -17,7 +17,6 @@ sys.path.insert(0, HERE)
 
 import analyze  # noqa: E402
 import config  # noqa: E402
-import label  # noqa: E402
 
 
 def migrate(path, dry):

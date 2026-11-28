@@ -125,10 +125,12 @@ def effective_grid(grid, edits):
     if done:
         g["beats"], g["firstDownBeatIndex"] = [round(b, 5) for b in done[0]], done[1]
         applied.append("downbeatMarkers")
-    elif edits.get("firstDownbeatPosition") is not None and edits["firstDownbeatPosition"] >= 0:
-        g["firstDownBeatIndex"] = _nearest(beats, edits["firstDownbeatPosition"]) % bpb
+    elif fdp is not None and fdp >= 0:
+        g["firstDownBeatIndex"] = _nearest(beats, fdp) % bpb
         applied.append("firstDownbeatPosition")
-    if done and edits.get("firstDownbeatPosition") is not None:
+    if done and fdp is not None:
         applied.append("firstDownbeatPosition (markers decide)")
+    if applied and "downbeats" in g:   # (djay's downbeats, of the grid before its edits: of this one now)
+        g["downbeats"] = g["beats"][(g.get("firstDownBeatIndex") or 0)::bpb]
     g["djayEdits"] = {"applied": applied, "ignored": ignored}
     return g

@@ -78,7 +78,7 @@ extension AppDelegate {
     func handleExport(_ cmd: String, _ m: [String: Any]) {
         switch cmd {
         case "adj.export.begin":
-            exporter?.cancel(); exporter = nil
+            if let old = exporter { exporter = nil; old.queue.async { old.cancel() } }   // (on its queue: it may be rendering)
             // the live set stops: the export has its own decks
             deck.pause()
             mixer.clearMoves(); mixer.unlock(); mixer.decks.forEach { $0.stop() }

@@ -86,7 +86,7 @@ def letters(feats, bounds, max_letters=7, E=None):
         for j in range(i + 1, n_sec):
             c, y = blocks[j]
             L = min(x - a, y - c)
-            D[i, j] = D[j, i] = 1 - float(np.mean([E[a + k, c + k] for k in range(L)]))
+            D[i, j] = D[j, i] = 1 - float(np.diagonal(E[a:a + L, c:c + L]).mean())
     D = np.maximum(D, 0)
     Z = linkage(squareform(D, checks=False), "average")
     best = None

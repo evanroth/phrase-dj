@@ -98,7 +98,7 @@
     d.showModal();
   }
 
-  let Q = null, G = null, S = null, chip = null, pop = null, timer = 0;   // (the stem queue, the grid estimates, Spotify's downloads)
+  let Q = null, G = null, S = null, chip = null, pop = null, timer = 0, seq = 0;   // (the stem queue, the grid estimates, Spotify's downloads)
 
   function mount(container) {
     if (!container || chip) return;
@@ -124,15 +124,19 @@
     pop.style.top = `${Math.round(r.bottom + 6)}px`;
     pop.style.left = `${Math.round(Math.max(12, Math.min(innerWidth - w - 12, r.right - w)))}px`;
   }
+  // (a poll while one is under way, from opening the menu or a button: the older answer is dropped, and only the
+  // latest one sets the next timer, so the polls never double up)
   function poll() {
     clearTimeout(timer);
+    const n = ++seq;
     fetch("/api/activity").then(r => (r.ok ? r.json() : null)).then(a => {
-      if (!a) return;
+      if (!a || n !== seq) return;
       Q = a.stems; G = a.grids; S = a.spotify; renderChip(); if (!pop.hidden) renderPop();
       if (S && S.needsYouTube && !S.running) askYouTube();
       if (a.liveAdvice && a.liveAdvice.pending) askLive(a.liveAdvice);
     })
       .catch(() => {}).finally(() => {
+        if (n !== seq) return;
         const busy = (Q && !Q.paused && Q.items.some(j => j.state === "running" || j.state === "queued")) || (G && G.running && !G.held) || (S && S.running);
         timer = setTimeout(poll, document.hidden ? 30000 : !pop.hidden || busy ? 2000 : 10000);
       });

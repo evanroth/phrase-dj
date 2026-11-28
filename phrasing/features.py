@@ -164,9 +164,6 @@ def from_djay(dj, starts, ends):
 
 
 # ---------- stems (from stems/separate.py) ----------
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import config  # noqa: E402
-
 STEMS_CACHE = config.STEMS_META  # per-track stem analysis written by stems/separate.py (in the data folder)
 
 

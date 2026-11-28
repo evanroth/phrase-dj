@@ -450,9 +450,11 @@ function paint() {
 q.addEventListener("input", () => {
   clearTimeout(timer);
   timer = setTimeout(async () => {
-    if (!q.value.trim()) { rows = []; return paint(); }
-    try { rows = await (await fetch("/api/search?q=" + encodeURIComponent(q.value))).json(); } catch (_) { rows = []; }
-    sel = rows.length ? 0 : -1; paint();
+    const v = q.value;
+    if (!v.trim()) { rows = []; return paint(); }
+    let got; try { got = await (await fetch("/api/search?q=" + encodeURIComponent(v))).json(); } catch (_) { got = []; }
+    if (v !== q.value) return;   // (typed on meanwhile: that search's answer comes, not this older one)
+    rows = got; sel = rows.length ? 0 : -1; paint();
   }, 150);
 });
 q.addEventListener("keydown", e => {

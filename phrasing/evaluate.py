@@ -24,7 +24,6 @@ from concurrent.futures import ProcessPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import numpy as np  # noqa: E402
 
 import features  # noqa: E402
 import segment  # noqa: E402

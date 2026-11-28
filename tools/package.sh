@@ -97,7 +97,7 @@ step "ffmpeg"
 FFL=$CACHE/ffmpeg-lgpl
 # (built again when the cached one was made for another macOS than build_ffmpeg.sh's MACOS_MIN)
 FF_MIN=$(sed -n 's/^MACOS_MIN=\([0-9.]*\).*/\1/p' tools/build_ffmpeg.sh)
-FF_HAS=$(otool -l $FFL/ffmpeg 2>/dev/null | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}')
+FF_HAS=$(otool -l $FFL/ffmpeg 2>/dev/null | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}' || true)   # (none cached yet: empty, not an exit)
 [[ -x $FFL/ffmpeg && -x $FFL/ffprobe && -f $CACHE/ffmpeg-lgpl-source.zip && $FF_HAS == $FF_MIN ]] || tools/build_ffmpeg.sh
 mkdir -p "$RES/bin"
 cp $FFL/ffmpeg $FFL/ffprobe $FFL/COPYING.LGPLv2.1 $FFL/COPYING.LAME "$RES/bin/"
@@ -117,7 +117,8 @@ ID=${PHRASEDJ_SIGN_ID:-$(security find-identity -v -p codesigning 2>/dev/null | 
 if [[ -n $ID ]]; then OPTS=(--force --timestamp --options runtime --sign "$ID"); print "  with $ID"
 else OPTS=(--force --sign -); print "  ad hoc (no Developer ID in the keychain): fine on this Mac, other Macs will block it"; fi
 # every Mach-O inside first (libraries, then executables), the app last
-find "$RES" -type f \( -name "*.so" -o -name "*.dylib" \) -print0 | xargs -0 -n 50 -P 8 codesign $OPTS 2>/dev/null
+find "$RES" -type f \( -name "*.so" -o -name "*.dylib" \) -print0 | xargs -0 -n 50 -P 8 codesign $OPTS 2>/dev/null ||
+  { print "Signing the libraries failed (codesign's errors are hidden here: run it on one for them)"; exit 1; }
 find "$RES" -type f -perm +111 ! -name "*.so" ! -name "*.dylib" -print0 | while IFS= read -r -d '' f; do
   file -b "$f" | grep -q "Mach-O" || continue
   case "$f" in */python/bin/python3*) codesign $OPTS --entitlements packaging/python.entitlements "$f" ;; *) codesign $OPTS "$f" ;; esac
@@ -130,7 +131,7 @@ for x in "$SPK/XPCServices/Installer.xpc" "$SPK/XPCServices/Downloader.xpc" "$SP
 done
 [[ -d $SPK ]] && codesign $OPTS "$APP/Contents/Frameworks/Sparkle.framework"
 codesign $OPTS --entitlements packaging/app.entitlements "$APP"
-codesign --verify --deep --strict "$APP" && print "  verified"
+codesign --verify --deep --strict "$APP"; print "  verified"
 
 step "Disk image"
 DMG="$DIST/Phrase-DJ-$VERSION.dmg"

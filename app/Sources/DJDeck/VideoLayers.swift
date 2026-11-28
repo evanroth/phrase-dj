@@ -226,10 +226,10 @@ final class WavesLayer: VideoLayerView {
     }
     func start() {}
     func stop() {}
-    /// The decks now (the app's tick): [{uuid, t, rate, playing, level}]
-    func feed(_ decks: [[String: Any]]) {
-        guard view.alphaValue > 0, let d = try? JSONSerialization.data(withJSONObject: decks), let s = String(data: d, encoding: .utf8) else { return }
-        web.evaluateJavaScript("window.__waves && window.__waves(\(s))")
+    /// The decks now (the app's tick), as JSON: [{uuid, t, rate, playing, level}]
+    func feed(_ json: String) {
+        guard view.alphaValue > 0 else { return }
+        web.evaluateJavaScript("window.__waves && window.__waves(\(json))")
     }
 }
 
@@ -337,7 +337,6 @@ final class VideoLayerStack {
     weak var appWindow: NSWindow?
     var failed: ((String) -> Void)?
     private(set) var running = false
-    var waves: WavesLayer? { feeds.first }
     /// Every layer fed the decks (waveforms, track info, spinners) that's on
     var feeds: [WavesLayer] { specs.filter { ["waves", "circle", "info", "spinners", "model3d"].contains($0.type) && $0.on }.compactMap { views[$0.id] as? WavesLayer } }
 

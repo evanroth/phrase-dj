@@ -462,6 +462,11 @@ def audibility(o, i, pl, min_bar=None):
     on = {"out": {g: True for g in GROUPS}, "in": {g: False for g in GROUPS}}
     gains = [x for x in pl["steps"] if x["kind"] == "gain"]
     worst = None
+
+    def gap_of(t, g, bar):   # a stem group's longest silent moment in a bar (seconds; 0 unknown)
+        gp = getattr(t, "gap", None)
+        row = gp.get(g) if isinstance(gp, dict) else None
+        return row[bar] if row and 0 <= bar < len(row) else 0.0
     for b in range(s - 1, end + 2):
         for x in gains:
             if x["oBar"] == b:
@@ -482,10 +487,6 @@ def audibility(o, i, pl, min_bar=None):
         db = 10 * math.log10(max(tot, 1e-6))
         # a silent moment inside the bar (sub-bar, so the bar's loudness misses it): the shortest silent moment of the
         # stems playing on either deck bounds how long they can all be quiet together
-        def gap_of(t, g, bar):
-            gp = getattr(t, "gap", None)
-            row = gp.get(g) if isinstance(gp, dict) else None
-            return row[bar] if row and 0 <= bar < len(row) else 0.0
         playing = [gap_of(o, g, b) for g in GROUPS if on["out"][g]] + [gap_of(i, g, ib(b)) for g in GROUPS if on["in"][g]]
         if db >= SILENT_DB and playing and min(playing) >= GAP_BLEND_SECS:
             out["gapBars"] += 1; out["silentBars"] += 1
