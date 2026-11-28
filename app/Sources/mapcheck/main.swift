@@ -322,6 +322,40 @@ do {
     print("Generic: \(saved.controls.count) learnt controls, \(gbad == 0 ? "all right" : "\(gbad) wrong")")
     bad += gbad
 } catch { print("Generic: \(error)"); bad += 1 }
+// 7. the DDJ-REV1 (controllers/ddj_rev1.json, a MIDI controller the app knows): it loads, and its messages do what the
+// REV1's panel says (deck: 0 / 1)
+do {
+    let rurl = profileURL.deletingLastPathComponent().appendingPathComponent("ddj_rev1.json")
+    let r = try MappingEngine(profile: try Data(contentsOf: rurl))
+    typealias E = MappingEngine.Event
+    var rbad = 0
+    func want(_ ok: Bool, _ what: String) { if !ok { rbad += 1; print("REV1 WRONG: \(what)") } }
+    want(r.generic && r.audioDevice == "DDJ-REV1" && r.match == ["DDJ-REV1"], "a generic profile for the DDJ-REV1, its sound card named")
+    for d in 0..<2 {
+        let ch = UInt8(d), pads = UInt8(d == 0 ? 7 : 9)
+        want(r.handle(0x90 | ch, 0x0B, 127, shift: false) == .events([E(a: "play", deck: d, v: -1)]), "deck \(d + 1) PLAY")
+        want(r.handle(0x90 | ch, 0x0C, 127, shift: false) == .events([E(a: "cue", deck: d, v: 1)]) && r.handle(0x90 | ch, 0x0C, 0, shift: false) == .events([E(a: "cue", deck: d, v: 0)]), "deck \(d + 1) CUE held")
+        want(r.handle(0x90 | ch, 0x58, 127, shift: false) == .events([E(a: "sync", deck: d, v: 1)]) && r.handle(0x90 | ch, 0x5C, 127, shift: false) == .events([E(a: "syncOff", deck: d, v: 1)]), "deck \(d + 1) SYNC, SHIFT + SYNC")
+        want(r.handle(0x90 | pads, 0x02, 127, shift: false) == .events([E(a: "hotCue", deck: d, v: 3)]), "deck \(d + 1) hot cue 3")
+        want(r.handle(0x90 | (pads + 1), 0x02, 127, shift: false) == .events([E(a: "hotCueClear", deck: d, v: 3)]), "deck \(d + 1) SHIFT + hot cue 3 clears it")
+        want(r.handle(0x90 | pads, 0x45, 127, shift: false) == .events([E(a: "beatJump", deck: d, v: 4)]), "deck \(d + 1) beat jump pad 6: 4 on")
+        want(r.handle(0x90 | pads, 0x73, 127, shift: false) == .events([E(a: "stemButton", deck: d, v: 4)]), "deck \(d + 1) stems pad 4: drums")
+        want(r.handle(0x90 | ch, 0x6F, 127, shift: false) == .events([E(a: "padMode", deck: d, v: 3)]), "deck \(d + 1) stems pad mode")
+        // the channel fader, 14 bits: MSB then LSB, all the way up
+        _ = r.handle(0xB0 | ch, 0x13, 127, shift: false)
+        if case .events(let e) = r.handle(0xB0 | ch, 0x33, 127, shift: false) { want(e.count == 1 && e[0].a == "fader" && e[0].deck == d && e[0].v > 0.999, "deck \(d + 1) fader up: \(e)") } else { want(false, "deck \(d + 1) fader") }
+        // the jog: touched, its top turned a step on (65) scratches; by its edge (0x21) nudges
+        want(r.handle(0x90 | ch, 0x36, 127, shift: false) == .events([E(a: "jogTouch", deck: d, v: 1)]), "deck \(d + 1) jog touched")
+        want(r.handle(0xB0 | ch, 0x22, 65, shift: false) == .events([E(a: "jogScratch", deck: d, v: 1.0 / 720)]), "deck \(d + 1) jog top a step on")
+        want(r.handle(0xB0 | ch, 0x21, 63, shift: false) == .events([E(a: "jogNudge", deck: d, v: -1.0 / 720)]), "deck \(d + 1) jog edge a step back")
+        want(r.handle(0xB0 | 6, 0x17 + ch, 0, shift: false) != .unknown, "deck \(d + 1) filter")
+    }
+    want(r.handle(0xB6, 0x40, 1, shift: false) == .events([E(a: "browse", deck: 0, v: 1)]) && r.handle(0xB6, 0x40, 127, shift: false) == .events([E(a: "browse", deck: 0, v: -1)]), "BROWSE: clockwise down the list")
+    want(r.handle(0x96, 0x47, 127, shift: false) == .events([E(a: "load", deck: 1, v: 1)]), "LOAD 2")
+    want(r.mixes, "the REV1 works the mixer (its name over it)")
+    print("DDJ-REV1: \(r.controls.count) controls, \(rbad == 0 ? "all right" : "\(rbad) wrong")")
+    bad += rbad
+} catch { print("DDJ-REV1: \(error)"); bad += 1 }
 // djay mappings translated (djay_midi_import.py; MAPCHECK_IMPORTS: a folder of their JSON): each loads whole
 if let dir = ProcessInfo.processInfo.environment["MAPCHECK_IMPORTS"], let files = try? FileManager.default.contentsOfDirectory(atPath: dir) {
     var n = 0, short = 0

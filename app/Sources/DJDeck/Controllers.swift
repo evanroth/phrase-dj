@@ -212,11 +212,29 @@ final class Controllers {
             guard let self else { return }
             self.emitController(); self.showGenericLights()
             if self.watching { self.pickEditDevice(); self.emitMapping() }
+            if self.hasCuePairController || self.app.mixer.cuePairOn { self.applyRouting() }   // (its sound card: the mix follows)
         }
     }
     static func fileName(_ device: String) -> String { device.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-") }
+    /// A MIDI controller the app knows (controllers/*.json with "generic": true and its port's name in "match", as the
+    /// DDJ-REV1's): its profile, else none (it starts empty).
+    private static func builtInProfile(_ device: String) -> Data? {
+        let dir = profileURL("")
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        for f in files where f.pathExtension == "json" {
+            guard let d = try? Data(contentsOf: f), let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  root["generic"] as? Bool == true, let match = root["match"] as? [String],
+                  match.contains(where: { device.caseInsensitiveCompare($0) == .orderedSame || device.localizedCaseInsensitiveContains($0) }) else { continue }
+            return d
+        }
+        return nil
+    }
     private static func loadGeneric(_ device: String) -> MappingEngine? {
         let mine = mappingsFolder.appendingPathComponent("\(fileName(device)).json")
+        if let p = builtInProfile(device) {
+            do { return try MappingEngine(profile: p, overrides: try? Data(contentsOf: mine)) }
+            catch { djLog("controllers: the %@ mapping (or yours over it) can't be read (%@): starting empty", device, "\(error)") }
+        }
         do { return try MappingEngine(generic: device, overrides: try? Data(contentsOf: mine)) }
         catch {
             djLog("controllers: your mapping %@ can't be read (%@): starting empty", mine.path, "\(error)")
@@ -376,9 +394,21 @@ final class Controllers {
     /// output (Settings, or the system default). `devs`: the device list this pass made.
     func outputDevice(in devs: [OutputDevice]) -> OutputDevice? {
         if raneName != nil, let d = devs.first(where: { $0.name == Self.raneName }) { return d }
-        if s3?.connected == true, let d = devs.first(where: { $0.name == KontrolS3.productName }), app.mainUID(in: devs) == d.uid { return d }
+        if let d = cuePairDevice(in: devs), app.mainUID(in: devs) == d.uid { return d }
         return nil
     }
+    /// A connected controller's own sound card, with the headphones on its outputs 3-4: the S3's, or a MIDI
+    /// controller's whose profile names it (audioDevice: the DDJ-REV1's). nil: none here.
+    func cuePairDevice(in devs: [OutputDevice]) -> OutputDevice? {
+        if s3?.connected == true, let d = devs.first(where: { $0.name == KontrolS3.productName }) { return d }
+        for g in generics.values.sorted(by: { $0.id < $1.id }) {
+            guard let a = g.mapping?.audioDevice else { continue }
+            if let d = devs.first(where: { $0.name.localizedCaseInsensitiveContains(a) }) { return d }
+        }
+        return nil
+    }
+    /// Whether a connected controller has a sound card of its own to route to (the S3, or one whose profile names it).
+    var hasCuePairController: Bool { s3?.connected == true || generics.values.contains { $0.mapping?.audioDevice != nil } }
     /// PHRASE EDITOR's deck (not the mixer's) on the same device as the mix: the controller's, else the chosen output
     /// (it stayed on the chosen one, the laptop's speakers, while the other modes played on the Rane)
     /// `devs`: a device list already made this pass (nil: list them now); so for applyRouting's.
@@ -400,14 +430,14 @@ final class Controllers {
             mx.setExternalMixer(channels: mx.outputChannels)
             djLog("controllers: decks to the %@ outputs, each its own pair (%d channels; channel map %@)", Self.raneName, mx.externalChannels, "\(mx.outputChannelMap)")
             startFXReturn()
-        } else if s3?.connected == true, let dev = devs.first(where: { $0.name == KontrolS3.productName }), app.mainUID(in: devs) == dev.uid {
-            // the S3, chosen as the output (in Settings, or the system's default): the app mixes; the mix on its outputs
-            // 1-2, the headphones on 3-4. Another output chosen: the S3 only controls, the mix plays there
+        } else if let dev = cuePairDevice(in: devs), app.mainUID(in: devs) == dev.uid {
+            // the S3 or the DDJ-REV1, chosen as the output (in Settings, or the system's default): the app mixes; the mix
+            // on its outputs 1-2, the headphones on 3-4. Another output chosen: it only controls, the mix plays there
             if mx.externalChannels > 0 { mx.setFXReturn(returnFirst: nil); mx.setPaddle(0, false); mx.setPaddle(1, false); mx.setExternalMixer(channels: 0) }
             if mx.outputUID != dev.uid { mx.setOutput(uid: dev.uid) }
             if !mx.cuePairOn {
                 app.stopCue(); mx.setCuePair(true)
-                djLog("controllers: the mix on the %@ outputs 1-2, the headphones on 3-4 (%@)", KontrolS3.productName, mx.cuePairOn ? "on" : "it has fewer than 4 outputs: the mix only")
+                djLog("controllers: the mix on the %@ outputs 1-2, the headphones on 3-4 (%@)", dev.name, mx.cuePairOn ? "on" : "it has fewer than 4 outputs: the mix only")
             }
             app.emitDevices(devs)
         } else if mx.externalChannels > 0 || mx.cuePairOn {

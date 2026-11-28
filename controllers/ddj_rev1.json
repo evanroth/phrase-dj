@@ -1,0 +1,3359 @@
+{
+ "name": "DDJ-REV1",
+ "match": [
+  "DDJ-REV1"
+ ],
+ "generic": true,
+ "audioDevice": "DDJ-REV1",
+ "about": "The Pioneer DJ DDJ-REV1 (two decks, its own sound card). Its messages are as djay Pro's mapping and the Mixxx community's (made on the hardware) have them; the REV1 sends its Shift layer and each pad mode's pads as messages of their own. Chosen as the output in Settings ▸ Audio, the mix plays on its outputs 1-2 (MASTER) and the headphones on 3-4. Your changes are kept apart, in ~/Library/Application Support/PhraseDJ/MIDI Mappings/DDJ-REV1.json.",
+ "controls": [
+  {
+   "id": "deck1.play",
+   "label": "PLAY/PAUSE",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 11,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "play",
+    "mode": "press",
+    "v": -1
+   }
+  },
+  {
+   "id": "deck1.shiftPlay",
+   "label": "SHIFT + PLAY/PAUSE",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 71,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "start"
+   }
+  },
+  {
+   "id": "deck1.cue",
+   "label": "CUE",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 12,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "cue",
+    "mode": "hold",
+    "v": 1,
+    "off": 0
+   }
+  },
+  {
+   "id": "deck1.shiftCue",
+   "label": "SHIFT + CUE",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 72,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "start"
+   }
+  },
+  {
+   "id": "deck1.sync",
+   "label": "BEAT SYNC",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 88,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "sync"
+   }
+  },
+  {
+   "id": "deck1.shiftSync",
+   "label": "SHIFT + BEAT SYNC",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 92,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "syncOff"
+   }
+  },
+  {
+   "id": "deck1.range",
+   "label": "TEMPO RANGE",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 96,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "range"
+   }
+  },
+  {
+   "id": "deck1.tempo",
+   "label": "TEMPO slider",
+   "section": "Deck 1 (left)",
+   "msg": "cc14",
+   "ch": 1,
+   "num": 0,
+   "deck": 1,
+   "lsb": 32,
+   "kind": "fader14",
+   "value": "unit",
+   "bind": {
+    "action": "pitch"
+   }
+  },
+  {
+   "id": "deck1.loopIn",
+   "label": "LOOP IN",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 16,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loopIn"
+   }
+  },
+  {
+   "id": "deck1.loopOut",
+   "label": "LOOP OUT",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 17,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loopOut"
+   }
+  },
+  {
+   "id": "deck1.loopHalf",
+   "label": "LOOP 1/2X",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 18,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loopHalf"
+   }
+  },
+  {
+   "id": "deck1.loopDouble",
+   "label": "LOOP 2X",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 19,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loopDouble"
+   }
+  },
+  {
+   "id": "deck1.autoLoop",
+   "label": "AUTO BEAT LOOP",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 20,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loop"
+   }
+  },
+  {
+   "id": "deck1.reloop",
+   "label": "SHIFT + AUTO BEAT LOOP (reloop)",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 80,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "reloop"
+   }
+  },
+  {
+   "id": "deck1.vinyl",
+   "label": "VINYL (scratch on the jog's top)",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 23,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck1.quantize",
+   "label": "QUANTIZE / TAP",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 104,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck1.jogTouch",
+   "label": "JOG top touched",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 54,
+   "deck": 1,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": "jogTouch",
+    "mode": "hold"
+   }
+  },
+  {
+   "id": "deck1.jogTouchShift",
+   "label": "SHIFT + JOG top touched",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 103,
+   "deck": 1,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": "jogTouch",
+    "mode": "hold"
+   }
+  },
+  {
+   "id": "deck1.jogTop",
+   "label": "JOG top turned",
+   "section": "Deck 1 (left)",
+   "msg": "cc",
+   "ch": 1,
+   "num": 34,
+   "deck": 1,
+   "kind": "encoder",
+   "value": "offset",
+   "bind": {
+    "action": "jogScratch",
+    "v": 720
+   }
+  },
+  {
+   "id": "deck1.jogTopCdj",
+   "label": "JOG top turned (VINYL off)",
+   "section": "Deck 1 (left)",
+   "msg": "cc",
+   "ch": 1,
+   "num": 35,
+   "deck": 1,
+   "kind": "encoder",
+   "value": "offset",
+   "bind": {
+    "action": "jogNudge",
+    "v": 720
+   }
+  },
+  {
+   "id": "deck1.jogEdge",
+   "label": "JOG edge turned",
+   "section": "Deck 1 (left)",
+   "msg": "cc",
+   "ch": 1,
+   "num": 33,
+   "deck": 1,
+   "kind": "encoder",
+   "value": "offset",
+   "bind": {
+    "action": "jogNudge",
+    "v": 720
+   }
+  },
+  {
+   "id": "deck1.jogShift",
+   "label": "SHIFT + JOG turned",
+   "section": "Deck 1 (left)",
+   "msg": "cc",
+   "ch": 1,
+   "num": 31,
+   "deck": 1,
+   "kind": "encoder",
+   "value": "offset",
+   "bind": {
+    "action": "jogSearch",
+    "v": 720
+   }
+  },
+  {
+   "id": "deck1.jogLoopAdjust",
+   "label": "JOG turned (loop adjust)",
+   "section": "Deck 1 (left)",
+   "msg": "cc",
+   "ch": 1,
+   "num": 38,
+   "deck": 1,
+   "kind": "encoder",
+   "value": "offset",
+   "bind": {
+    "action": "jogSearch",
+    "v": 720
+   }
+  },
+  {
+   "id": "deck1.mode1B",
+   "label": "Pad mode: hot cues",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 27,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "padMode",
+    "v": 0
+   }
+  },
+  {
+   "id": "deck1.mode1E",
+   "label": "Pad mode: auto loops",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 30,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "padMode",
+    "v": 4
+   }
+  },
+  {
+   "id": "deck1.mode69",
+   "label": "Pad mode: beat jumps",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 105,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "padMode",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck1.mode6B",
+   "label": "Pad mode: rolls",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 107,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "padMode",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck1.mode6F",
+   "label": "Pad mode: stems",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 111,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "padMode",
+    "v": 3
+   }
+  },
+  {
+   "id": "deck1.mode22",
+   "label": "Pad mode: sampler",
+   "section": "Deck 1 (left)",
+   "msg": "note",
+   "ch": 1,
+   "num": 34,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck1.trim",
+   "label": "TRIM 1",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 1,
+   "num": 4,
+   "deck": 1,
+   "lsb": 36,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "trim"
+   }
+  },
+  {
+   "id": "deck1.eqHi",
+   "label": "EQ HI 1",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 1,
+   "num": 7,
+   "deck": 1,
+   "lsb": 39,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "eqHi"
+   }
+  },
+  {
+   "id": "deck1.eqMid",
+   "label": "EQ MID 1",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 1,
+   "num": 11,
+   "deck": 1,
+   "lsb": 43,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "eqMid"
+   }
+  },
+  {
+   "id": "deck1.eqLow",
+   "label": "EQ LOW 1",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 1,
+   "num": 15,
+   "deck": 1,
+   "lsb": 47,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "eqLo"
+   }
+  },
+  {
+   "id": "deck1.fader",
+   "label": "Channel fader 1",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 1,
+   "num": 19,
+   "deck": 1,
+   "lsb": 51,
+   "kind": "fader14",
+   "value": "unit",
+   "bind": {
+    "action": "fader"
+   }
+  },
+  {
+   "id": "deck1.cueHp",
+   "label": "Headphones CUE 1",
+   "section": "Mixer",
+   "msg": "note",
+   "ch": 1,
+   "num": 84,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "pfl"
+   }
+  },
+  {
+   "id": "deck1.filter",
+   "label": "FILTER 1",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 7,
+   "num": 23,
+   "deck": 1,
+   "lsb": 55,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "filter"
+   }
+  },
+  {
+   "id": "deck1.hotCue1",
+   "label": "HOT CUE pad 1",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 0,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 1,
+    "off": -1
+   }
+  },
+  {
+   "id": "deck1.hotCueClear1",
+   "label": "SHIFT + HOT CUE pad 1 (clear)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 0,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck1.autoLoop1",
+   "label": "AUTO LOOP pad 1 (0.125 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 16,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 0.125
+   }
+  },
+  {
+   "id": "deck1.jump1",
+   "label": "BEAT JUMP pad 1 (-1 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 64,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -1
+   }
+  },
+  {
+   "id": "deck1.jumpShift1",
+   "label": "SHIFT + BEAT JUMP pad 1 (-0.125 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 64,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -0.125
+   }
+  },
+  {
+   "id": "deck1.roll1",
+   "label": "ROLL pad 1",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 80,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 1,
+    "off": -1
+   }
+  },
+  {
+   "id": "deck1.stem1",
+   "label": "STEMS pad 1 (vocals)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 112,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck1.sampler1",
+   "label": "SAMPLER pad 1",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 48,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck1.hotCue2",
+   "label": "HOT CUE pad 2",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 1,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 2,
+    "off": -2
+   }
+  },
+  {
+   "id": "deck1.hotCueClear2",
+   "label": "SHIFT + HOT CUE pad 2 (clear)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 1,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck1.autoLoop2",
+   "label": "AUTO LOOP pad 2 (0.25 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 17,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 0.25
+   }
+  },
+  {
+   "id": "deck1.jump2",
+   "label": "BEAT JUMP pad 2 (+1 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 65,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck1.jumpShift2",
+   "label": "SHIFT + BEAT JUMP pad 2 (+0.125 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 65,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 0.125
+   }
+  },
+  {
+   "id": "deck1.roll2",
+   "label": "ROLL pad 2",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 81,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 2,
+    "off": -2
+   }
+  },
+  {
+   "id": "deck1.stem2",
+   "label": "STEMS pad 2 (other)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 113,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck1.sampler2",
+   "label": "SAMPLER pad 2",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 49,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck1.hotCue3",
+   "label": "HOT CUE pad 3",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 2,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 3,
+    "off": -3
+   }
+  },
+  {
+   "id": "deck1.hotCueClear3",
+   "label": "SHIFT + HOT CUE pad 3 (clear)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 2,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 3
+   }
+  },
+  {
+   "id": "deck1.autoLoop3",
+   "label": "AUTO LOOP pad 3 (0.5 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 18,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 0.5
+   }
+  },
+  {
+   "id": "deck1.jump3",
+   "label": "BEAT JUMP pad 3 (-2 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 66,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -2
+   }
+  },
+  {
+   "id": "deck1.jumpShift3",
+   "label": "SHIFT + BEAT JUMP pad 3 (-0.25 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 66,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -0.25
+   }
+  },
+  {
+   "id": "deck1.roll3",
+   "label": "ROLL pad 3",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 82,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 3,
+    "off": -3
+   }
+  },
+  {
+   "id": "deck1.stem3",
+   "label": "STEMS pad 3 (bass)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 114,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 3
+   }
+  },
+  {
+   "id": "deck1.sampler3",
+   "label": "SAMPLER pad 3",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 50,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck1.hotCue4",
+   "label": "HOT CUE pad 4",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 3,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 4,
+    "off": -4
+   }
+  },
+  {
+   "id": "deck1.hotCueClear4",
+   "label": "SHIFT + HOT CUE pad 4 (clear)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 3,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 4
+   }
+  },
+  {
+   "id": "deck1.autoLoop4",
+   "label": "AUTO LOOP pad 4 (1 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 19,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck1.jump4",
+   "label": "BEAT JUMP pad 4 (+2 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 67,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck1.jumpShift4",
+   "label": "SHIFT + BEAT JUMP pad 4 (+0.25 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 67,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 0.25
+   }
+  },
+  {
+   "id": "deck1.roll4",
+   "label": "ROLL pad 4",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 83,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 4,
+    "off": -4
+   }
+  },
+  {
+   "id": "deck1.stem4",
+   "label": "STEMS pad 4 (drums)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 115,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 4
+   }
+  },
+  {
+   "id": "deck1.sampler4",
+   "label": "SAMPLER pad 4",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 51,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck1.hotCue5",
+   "label": "HOT CUE pad 5",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 4,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 5,
+    "off": -5
+   }
+  },
+  {
+   "id": "deck1.hotCueClear5",
+   "label": "SHIFT + HOT CUE pad 5 (clear)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 4,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 5
+   }
+  },
+  {
+   "id": "deck1.autoLoop5",
+   "label": "AUTO LOOP pad 5 (2 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 20,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck1.jump5",
+   "label": "BEAT JUMP pad 5 (-4 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 68,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -4
+   }
+  },
+  {
+   "id": "deck1.jumpShift5",
+   "label": "SHIFT + BEAT JUMP pad 5 (-0.5 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 68,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -0.5
+   }
+  },
+  {
+   "id": "deck1.roll5",
+   "label": "ROLL pad 5",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 84,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 5,
+    "off": -5
+   }
+  },
+  {
+   "id": "deck1.stem5",
+   "label": "STEMS pad 5 (vocals alone)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 116,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 5
+   }
+  },
+  {
+   "id": "deck1.sampler5",
+   "label": "SAMPLER pad 5",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 52,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck1.hotCue6",
+   "label": "HOT CUE pad 6",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 5,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 6,
+    "off": -6
+   }
+  },
+  {
+   "id": "deck1.hotCueClear6",
+   "label": "SHIFT + HOT CUE pad 6 (clear)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 5,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 6
+   }
+  },
+  {
+   "id": "deck1.autoLoop6",
+   "label": "AUTO LOOP pad 6 (4 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 21,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 4
+   }
+  },
+  {
+   "id": "deck1.jump6",
+   "label": "BEAT JUMP pad 6 (+4 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 69,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 4
+   }
+  },
+  {
+   "id": "deck1.jumpShift6",
+   "label": "SHIFT + BEAT JUMP pad 6 (+0.5 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 69,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 0.5
+   }
+  },
+  {
+   "id": "deck1.roll6",
+   "label": "ROLL pad 6",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 85,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 6,
+    "off": -6
+   }
+  },
+  {
+   "id": "deck1.stem6",
+   "label": "STEMS pad 6 (other alone)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 117,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 6
+   }
+  },
+  {
+   "id": "deck1.sampler6",
+   "label": "SAMPLER pad 6",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 53,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck1.hotCue7",
+   "label": "HOT CUE pad 7",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 6,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 7,
+    "off": -7
+   }
+  },
+  {
+   "id": "deck1.hotCueClear7",
+   "label": "SHIFT + HOT CUE pad 7 (clear)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 6,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 7
+   }
+  },
+  {
+   "id": "deck1.autoLoop7",
+   "label": "AUTO LOOP pad 7 (8 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 22,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 8
+   }
+  },
+  {
+   "id": "deck1.jump7",
+   "label": "BEAT JUMP pad 7 (-8 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 70,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -8
+   }
+  },
+  {
+   "id": "deck1.jumpShift7",
+   "label": "SHIFT + BEAT JUMP pad 7 (-1 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 70,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -1.0
+   }
+  },
+  {
+   "id": "deck1.roll7",
+   "label": "ROLL pad 7",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 86,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 7,
+    "off": -7
+   }
+  },
+  {
+   "id": "deck1.stem7",
+   "label": "STEMS pad 7 (bass alone)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 118,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 7
+   }
+  },
+  {
+   "id": "deck1.sampler7",
+   "label": "SAMPLER pad 7",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 54,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck1.hotCue8",
+   "label": "HOT CUE pad 8",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 7,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 8,
+    "off": -8
+   }
+  },
+  {
+   "id": "deck1.hotCueClear8",
+   "label": "SHIFT + HOT CUE pad 8 (clear)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 7,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 8
+   }
+  },
+  {
+   "id": "deck1.autoLoop8",
+   "label": "AUTO LOOP pad 8 (16 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 23,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 16
+   }
+  },
+  {
+   "id": "deck1.jump8",
+   "label": "BEAT JUMP pad 8 (+8 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 71,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 8
+   }
+  },
+  {
+   "id": "deck1.jumpShift8",
+   "label": "SHIFT + BEAT JUMP pad 8 (+1 beats)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 71,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 1.0
+   }
+  },
+  {
+   "id": "deck1.roll8",
+   "label": "ROLL pad 8",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 87,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 8,
+    "off": -8
+   }
+  },
+  {
+   "id": "deck1.stem8",
+   "label": "STEMS pad 8 (drums alone)",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 119,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 8
+   }
+  },
+  {
+   "id": "deck1.sampler8",
+   "label": "SAMPLER pad 8",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 55,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck1.fx1",
+   "label": "FX 1",
+   "section": "Effects, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 71,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "fxArm",
+    "v": 0
+   }
+  },
+  {
+   "id": "deck1.fx1b",
+   "label": "FX 1 (as Mixxx has it)",
+   "section": "Effects, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 112,
+   "deck": 1,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": "fxArm",
+    "v": 0
+   }
+  },
+  {
+   "id": "deck1.fx2",
+   "label": "FX 2",
+   "section": "Effects, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 72,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "fxArm",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck1.fx2b",
+   "label": "FX 2 (as Mixxx has it)",
+   "section": "Effects, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 113,
+   "deck": 1,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": "fxArm",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck1.fx3",
+   "label": "FX 3",
+   "section": "Effects, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 73,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "fxArm",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck1.fx3b",
+   "label": "FX 3 (as Mixxx has it)",
+   "section": "Effects, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 114,
+   "deck": 1,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": "fxArm",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck1.fxBeatLeft",
+   "label": "BEAT ◄",
+   "section": "Effects, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 6,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "fxParam",
+    "v": -1
+   }
+  },
+  {
+   "id": "deck1.fxBeatRight",
+   "label": "BEAT ►",
+   "section": "Effects, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 7,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "fxParam",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck1.fxSelect",
+   "label": "FX select (next effect)",
+   "section": "Effects, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 99,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "fxSlot"
+   }
+  },
+  {
+   "id": "deck1.fxLevel",
+   "label": "FX LEVEL/DEPTH",
+   "section": "Effects, deck 1",
+   "msg": "cc",
+   "ch": 5,
+   "num": 2,
+   "deck": 1,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "fxDepth"
+   }
+  },
+  {
+   "id": "deck2.play",
+   "label": "PLAY/PAUSE",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 11,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "play",
+    "mode": "press",
+    "v": -1
+   }
+  },
+  {
+   "id": "deck2.shiftPlay",
+   "label": "SHIFT + PLAY/PAUSE",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 71,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "start"
+   }
+  },
+  {
+   "id": "deck2.cue",
+   "label": "CUE",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 12,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "cue",
+    "mode": "hold",
+    "v": 1,
+    "off": 0
+   }
+  },
+  {
+   "id": "deck2.shiftCue",
+   "label": "SHIFT + CUE",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 72,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "start"
+   }
+  },
+  {
+   "id": "deck2.sync",
+   "label": "BEAT SYNC",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 88,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "sync"
+   }
+  },
+  {
+   "id": "deck2.shiftSync",
+   "label": "SHIFT + BEAT SYNC",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 92,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "syncOff"
+   }
+  },
+  {
+   "id": "deck2.range",
+   "label": "TEMPO RANGE",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 96,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "range"
+   }
+  },
+  {
+   "id": "deck2.tempo",
+   "label": "TEMPO slider",
+   "section": "Deck 2 (right)",
+   "msg": "cc14",
+   "ch": 2,
+   "num": 0,
+   "deck": 2,
+   "lsb": 32,
+   "kind": "fader14",
+   "value": "unit",
+   "bind": {
+    "action": "pitch"
+   }
+  },
+  {
+   "id": "deck2.loopIn",
+   "label": "LOOP IN",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 16,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loopIn"
+   }
+  },
+  {
+   "id": "deck2.loopOut",
+   "label": "LOOP OUT",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 17,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loopOut"
+   }
+  },
+  {
+   "id": "deck2.loopHalf",
+   "label": "LOOP 1/2X",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 18,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loopHalf"
+   }
+  },
+  {
+   "id": "deck2.loopDouble",
+   "label": "LOOP 2X",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 19,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loopDouble"
+   }
+  },
+  {
+   "id": "deck2.autoLoop",
+   "label": "AUTO BEAT LOOP",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 20,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loop"
+   }
+  },
+  {
+   "id": "deck2.reloop",
+   "label": "SHIFT + AUTO BEAT LOOP (reloop)",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 80,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "reloop"
+   }
+  },
+  {
+   "id": "deck2.vinyl",
+   "label": "VINYL (scratch on the jog's top)",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 23,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck2.quantize",
+   "label": "QUANTIZE / TAP",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 104,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck2.jogTouch",
+   "label": "JOG top touched",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 54,
+   "deck": 2,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": "jogTouch",
+    "mode": "hold"
+   }
+  },
+  {
+   "id": "deck2.jogTouchShift",
+   "label": "SHIFT + JOG top touched",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 103,
+   "deck": 2,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": "jogTouch",
+    "mode": "hold"
+   }
+  },
+  {
+   "id": "deck2.jogTop",
+   "label": "JOG top turned",
+   "section": "Deck 2 (right)",
+   "msg": "cc",
+   "ch": 2,
+   "num": 34,
+   "deck": 2,
+   "kind": "encoder",
+   "value": "offset",
+   "bind": {
+    "action": "jogScratch",
+    "v": 720
+   }
+  },
+  {
+   "id": "deck2.jogTopCdj",
+   "label": "JOG top turned (VINYL off)",
+   "section": "Deck 2 (right)",
+   "msg": "cc",
+   "ch": 2,
+   "num": 35,
+   "deck": 2,
+   "kind": "encoder",
+   "value": "offset",
+   "bind": {
+    "action": "jogNudge",
+    "v": 720
+   }
+  },
+  {
+   "id": "deck2.jogEdge",
+   "label": "JOG edge turned",
+   "section": "Deck 2 (right)",
+   "msg": "cc",
+   "ch": 2,
+   "num": 33,
+   "deck": 2,
+   "kind": "encoder",
+   "value": "offset",
+   "bind": {
+    "action": "jogNudge",
+    "v": 720
+   }
+  },
+  {
+   "id": "deck2.jogShift",
+   "label": "SHIFT + JOG turned",
+   "section": "Deck 2 (right)",
+   "msg": "cc",
+   "ch": 2,
+   "num": 31,
+   "deck": 2,
+   "kind": "encoder",
+   "value": "offset",
+   "bind": {
+    "action": "jogSearch",
+    "v": 720
+   }
+  },
+  {
+   "id": "deck2.jogLoopAdjust",
+   "label": "JOG turned (loop adjust)",
+   "section": "Deck 2 (right)",
+   "msg": "cc",
+   "ch": 2,
+   "num": 38,
+   "deck": 2,
+   "kind": "encoder",
+   "value": "offset",
+   "bind": {
+    "action": "jogSearch",
+    "v": 720
+   }
+  },
+  {
+   "id": "deck2.mode1B",
+   "label": "Pad mode: hot cues",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 27,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "padMode",
+    "v": 0
+   }
+  },
+  {
+   "id": "deck2.mode1E",
+   "label": "Pad mode: auto loops",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 30,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "padMode",
+    "v": 4
+   }
+  },
+  {
+   "id": "deck2.mode69",
+   "label": "Pad mode: beat jumps",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 105,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "padMode",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck2.mode6B",
+   "label": "Pad mode: rolls",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 107,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "padMode",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck2.mode6F",
+   "label": "Pad mode: stems",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 111,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "padMode",
+    "v": 3
+   }
+  },
+  {
+   "id": "deck2.mode22",
+   "label": "Pad mode: sampler",
+   "section": "Deck 2 (right)",
+   "msg": "note",
+   "ch": 2,
+   "num": 34,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck2.trim",
+   "label": "TRIM 2",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 2,
+   "num": 4,
+   "deck": 2,
+   "lsb": 36,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "trim"
+   }
+  },
+  {
+   "id": "deck2.eqHi",
+   "label": "EQ HI 2",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 2,
+   "num": 7,
+   "deck": 2,
+   "lsb": 39,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "eqHi"
+   }
+  },
+  {
+   "id": "deck2.eqMid",
+   "label": "EQ MID 2",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 2,
+   "num": 11,
+   "deck": 2,
+   "lsb": 43,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "eqMid"
+   }
+  },
+  {
+   "id": "deck2.eqLow",
+   "label": "EQ LOW 2",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 2,
+   "num": 15,
+   "deck": 2,
+   "lsb": 47,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "eqLo"
+   }
+  },
+  {
+   "id": "deck2.fader",
+   "label": "Channel fader 2",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 2,
+   "num": 19,
+   "deck": 2,
+   "lsb": 51,
+   "kind": "fader14",
+   "value": "unit",
+   "bind": {
+    "action": "fader"
+   }
+  },
+  {
+   "id": "deck2.cueHp",
+   "label": "Headphones CUE 2",
+   "section": "Mixer",
+   "msg": "note",
+   "ch": 2,
+   "num": 84,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "pfl"
+   }
+  },
+  {
+   "id": "deck2.filter",
+   "label": "FILTER 2",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 7,
+   "num": 24,
+   "deck": 2,
+   "lsb": 56,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "filter"
+   }
+  },
+  {
+   "id": "deck2.hotCue1",
+   "label": "HOT CUE pad 1",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 0,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 1,
+    "off": -1
+   }
+  },
+  {
+   "id": "deck2.hotCueClear1",
+   "label": "SHIFT + HOT CUE pad 1 (clear)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 0,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck2.autoLoop1",
+   "label": "AUTO LOOP pad 1 (0.125 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 16,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 0.125
+   }
+  },
+  {
+   "id": "deck2.jump1",
+   "label": "BEAT JUMP pad 1 (-1 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 64,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -1
+   }
+  },
+  {
+   "id": "deck2.jumpShift1",
+   "label": "SHIFT + BEAT JUMP pad 1 (-0.125 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 64,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -0.125
+   }
+  },
+  {
+   "id": "deck2.roll1",
+   "label": "ROLL pad 1",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 80,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 1,
+    "off": -1
+   }
+  },
+  {
+   "id": "deck2.stem1",
+   "label": "STEMS pad 1 (vocals)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 112,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck2.sampler1",
+   "label": "SAMPLER pad 1",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 48,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck2.hotCue2",
+   "label": "HOT CUE pad 2",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 1,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 2,
+    "off": -2
+   }
+  },
+  {
+   "id": "deck2.hotCueClear2",
+   "label": "SHIFT + HOT CUE pad 2 (clear)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 1,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck2.autoLoop2",
+   "label": "AUTO LOOP pad 2 (0.25 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 17,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 0.25
+   }
+  },
+  {
+   "id": "deck2.jump2",
+   "label": "BEAT JUMP pad 2 (+1 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 65,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck2.jumpShift2",
+   "label": "SHIFT + BEAT JUMP pad 2 (+0.125 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 65,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 0.125
+   }
+  },
+  {
+   "id": "deck2.roll2",
+   "label": "ROLL pad 2",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 81,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 2,
+    "off": -2
+   }
+  },
+  {
+   "id": "deck2.stem2",
+   "label": "STEMS pad 2 (other)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 113,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck2.sampler2",
+   "label": "SAMPLER pad 2",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 49,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck2.hotCue3",
+   "label": "HOT CUE pad 3",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 2,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 3,
+    "off": -3
+   }
+  },
+  {
+   "id": "deck2.hotCueClear3",
+   "label": "SHIFT + HOT CUE pad 3 (clear)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 2,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 3
+   }
+  },
+  {
+   "id": "deck2.autoLoop3",
+   "label": "AUTO LOOP pad 3 (0.5 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 18,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 0.5
+   }
+  },
+  {
+   "id": "deck2.jump3",
+   "label": "BEAT JUMP pad 3 (-2 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 66,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -2
+   }
+  },
+  {
+   "id": "deck2.jumpShift3",
+   "label": "SHIFT + BEAT JUMP pad 3 (-0.25 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 66,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -0.25
+   }
+  },
+  {
+   "id": "deck2.roll3",
+   "label": "ROLL pad 3",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 82,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 3,
+    "off": -3
+   }
+  },
+  {
+   "id": "deck2.stem3",
+   "label": "STEMS pad 3 (bass)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 114,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 3
+   }
+  },
+  {
+   "id": "deck2.sampler3",
+   "label": "SAMPLER pad 3",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 50,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck2.hotCue4",
+   "label": "HOT CUE pad 4",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 3,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 4,
+    "off": -4
+   }
+  },
+  {
+   "id": "deck2.hotCueClear4",
+   "label": "SHIFT + HOT CUE pad 4 (clear)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 3,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 4
+   }
+  },
+  {
+   "id": "deck2.autoLoop4",
+   "label": "AUTO LOOP pad 4 (1 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 19,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck2.jump4",
+   "label": "BEAT JUMP pad 4 (+2 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 67,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck2.jumpShift4",
+   "label": "SHIFT + BEAT JUMP pad 4 (+0.25 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 67,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 0.25
+   }
+  },
+  {
+   "id": "deck2.roll4",
+   "label": "ROLL pad 4",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 83,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 4,
+    "off": -4
+   }
+  },
+  {
+   "id": "deck2.stem4",
+   "label": "STEMS pad 4 (drums)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 115,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 4
+   }
+  },
+  {
+   "id": "deck2.sampler4",
+   "label": "SAMPLER pad 4",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 51,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck2.hotCue5",
+   "label": "HOT CUE pad 5",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 4,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 5,
+    "off": -5
+   }
+  },
+  {
+   "id": "deck2.hotCueClear5",
+   "label": "SHIFT + HOT CUE pad 5 (clear)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 4,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 5
+   }
+  },
+  {
+   "id": "deck2.autoLoop5",
+   "label": "AUTO LOOP pad 5 (2 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 20,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck2.jump5",
+   "label": "BEAT JUMP pad 5 (-4 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 68,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -4
+   }
+  },
+  {
+   "id": "deck2.jumpShift5",
+   "label": "SHIFT + BEAT JUMP pad 5 (-0.5 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 68,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -0.5
+   }
+  },
+  {
+   "id": "deck2.roll5",
+   "label": "ROLL pad 5",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 84,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 5,
+    "off": -5
+   }
+  },
+  {
+   "id": "deck2.stem5",
+   "label": "STEMS pad 5 (vocals alone)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 116,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 5
+   }
+  },
+  {
+   "id": "deck2.sampler5",
+   "label": "SAMPLER pad 5",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 52,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck2.hotCue6",
+   "label": "HOT CUE pad 6",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 5,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 6,
+    "off": -6
+   }
+  },
+  {
+   "id": "deck2.hotCueClear6",
+   "label": "SHIFT + HOT CUE pad 6 (clear)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 5,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 6
+   }
+  },
+  {
+   "id": "deck2.autoLoop6",
+   "label": "AUTO LOOP pad 6 (4 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 21,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 4
+   }
+  },
+  {
+   "id": "deck2.jump6",
+   "label": "BEAT JUMP pad 6 (+4 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 69,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 4
+   }
+  },
+  {
+   "id": "deck2.jumpShift6",
+   "label": "SHIFT + BEAT JUMP pad 6 (+0.5 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 69,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 0.5
+   }
+  },
+  {
+   "id": "deck2.roll6",
+   "label": "ROLL pad 6",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 85,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 6,
+    "off": -6
+   }
+  },
+  {
+   "id": "deck2.stem6",
+   "label": "STEMS pad 6 (other alone)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 117,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 6
+   }
+  },
+  {
+   "id": "deck2.sampler6",
+   "label": "SAMPLER pad 6",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 53,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck2.hotCue7",
+   "label": "HOT CUE pad 7",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 6,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 7,
+    "off": -7
+   }
+  },
+  {
+   "id": "deck2.hotCueClear7",
+   "label": "SHIFT + HOT CUE pad 7 (clear)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 6,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 7
+   }
+  },
+  {
+   "id": "deck2.autoLoop7",
+   "label": "AUTO LOOP pad 7 (8 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 22,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 8
+   }
+  },
+  {
+   "id": "deck2.jump7",
+   "label": "BEAT JUMP pad 7 (-8 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 70,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -8
+   }
+  },
+  {
+   "id": "deck2.jumpShift7",
+   "label": "SHIFT + BEAT JUMP pad 7 (-1 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 70,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": -1.0
+   }
+  },
+  {
+   "id": "deck2.roll7",
+   "label": "ROLL pad 7",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 86,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 7,
+    "off": -7
+   }
+  },
+  {
+   "id": "deck2.stem7",
+   "label": "STEMS pad 7 (bass alone)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 118,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 7
+   }
+  },
+  {
+   "id": "deck2.sampler7",
+   "label": "SAMPLER pad 7",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 54,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck2.hotCue8",
+   "label": "HOT CUE pad 8",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 7,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCue",
+    "mode": "hold",
+    "v": 8,
+    "off": -8
+   }
+  },
+  {
+   "id": "deck2.hotCueClear8",
+   "label": "SHIFT + HOT CUE pad 8 (clear)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 7,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "hotCueClear",
+    "v": 8
+   }
+  },
+  {
+   "id": "deck2.autoLoop8",
+   "label": "AUTO LOOP pad 8 (16 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 23,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "loopSet",
+    "v": 16
+   }
+  },
+  {
+   "id": "deck2.jump8",
+   "label": "BEAT JUMP pad 8 (+8 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 71,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 8
+   }
+  },
+  {
+   "id": "deck2.jumpShift8",
+   "label": "SHIFT + BEAT JUMP pad 8 (+1 beats)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 71,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "beatJump",
+    "mode": "press",
+    "v": 1.0
+   }
+  },
+  {
+   "id": "deck2.roll8",
+   "label": "ROLL pad 8",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 87,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 8,
+    "off": -8
+   }
+  },
+  {
+   "id": "deck2.stem8",
+   "label": "STEMS pad 8 (drums alone)",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 119,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "stemButton",
+    "v": 8
+   }
+  },
+  {
+   "id": "deck2.sampler8",
+   "label": "SAMPLER pad 8",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 55,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "deck2.fx1",
+   "label": "FX 1",
+   "section": "Effects, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 71,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "fxArm",
+    "v": 0
+   }
+  },
+  {
+   "id": "deck2.fx1b",
+   "label": "FX 1 (as Mixxx has it)",
+   "section": "Effects, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 112,
+   "deck": 2,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": "fxArm",
+    "v": 0
+   }
+  },
+  {
+   "id": "deck2.fx2",
+   "label": "FX 2",
+   "section": "Effects, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 72,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "fxArm",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck2.fx2b",
+   "label": "FX 2 (as Mixxx has it)",
+   "section": "Effects, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 113,
+   "deck": 2,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": "fxArm",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck2.fx3",
+   "label": "FX 3",
+   "section": "Effects, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 73,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "fxArm",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck2.fx3b",
+   "label": "FX 3 (as Mixxx has it)",
+   "section": "Effects, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 114,
+   "deck": 2,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": "fxArm",
+    "v": 2
+   }
+  },
+  {
+   "id": "deck2.fxBeatLeft",
+   "label": "BEAT ◄",
+   "section": "Effects, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 6,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "fxParam",
+    "v": -1
+   }
+  },
+  {
+   "id": "deck2.fxBeatRight",
+   "label": "BEAT ►",
+   "section": "Effects, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 7,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "fxParam",
+    "v": 1
+   }
+  },
+  {
+   "id": "deck2.fxSelect",
+   "label": "FX select (next effect)",
+   "section": "Effects, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 99,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "fxSlot"
+   }
+  },
+  {
+   "id": "deck2.fxLevel",
+   "label": "FX LEVEL/DEPTH",
+   "section": "Effects, deck 2",
+   "msg": "cc",
+   "ch": 6,
+   "num": 2,
+   "deck": 2,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "fxDepth"
+   }
+  },
+  {
+   "id": "browse",
+   "label": "BROWSE turned",
+   "section": "Browse",
+   "msg": "cc",
+   "ch": 7,
+   "num": 64,
+   "deck": 1,
+   "kind": "encoder",
+   "value": "signed",
+   "bind": {
+    "action": "browse"
+   }
+  },
+  {
+   "id": "browseShift",
+   "label": "SHIFT + BROWSE turned",
+   "section": "Browse",
+   "msg": "cc",
+   "ch": 7,
+   "num": 100,
+   "deck": 1,
+   "kind": "encoder",
+   "value": "signed",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "browsePush",
+   "label": "BROWSE pressed",
+   "section": "Browse",
+   "msg": "note",
+   "ch": 7,
+   "num": 65,
+   "deck": 1,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": "libToggle"
+   }
+  },
+  {
+   "id": "browseShiftPush",
+   "label": "SHIFT + BROWSE pressed",
+   "section": "Browse",
+   "msg": "note",
+   "ch": 7,
+   "num": 66,
+   "deck": 1,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": "back"
+   }
+  },
+  {
+   "id": "load1",
+   "label": "LOAD 1",
+   "section": "Browse",
+   "msg": "note",
+   "ch": 7,
+   "num": 70,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": "load"
+   }
+  },
+  {
+   "id": "load2",
+   "label": "LOAD 2",
+   "section": "Browse",
+   "msg": "note",
+   "ch": 7,
+   "num": 71,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": "load"
+   }
+  },
+  {
+   "id": "shiftLoad1",
+   "label": "SHIFT + LOAD 1",
+   "section": "Browse",
+   "msg": "note",
+   "ch": 7,
+   "num": 88,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "shiftLoad2",
+   "label": "SHIFT + LOAD 2",
+   "section": "Browse",
+   "msg": "note",
+   "ch": 7,
+   "num": 89,
+   "deck": 2,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "crossfader",
+   "label": "Crossfader",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 7,
+   "num": 31,
+   "deck": 1,
+   "lsb": 63,
+   "kind": "fader14",
+   "value": "unit",
+   "bind": {
+    "action": "xf"
+   }
+  },
+  {
+   "id": "hpLevel",
+   "label": "HEADPHONES LEVEL",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 7,
+   "num": 13,
+   "deck": 1,
+   "lsb": 45,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": "hpLevel"
+   }
+  },
+  {
+   "id": "master",
+   "label": "MASTER LEVEL (the Mac's volume does it)",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 7,
+   "num": 8,
+   "deck": 1,
+   "lsb": 40,
+   "kind": "knob",
+   "value": "unit",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "masterCue",
+   "label": "MASTER CUE",
+   "section": "Mixer",
+   "msg": "note",
+   "ch": 7,
+   "num": 99,
+   "deck": 1,
+   "kind": "button",
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "shift",
+   "label": "SHIFT (the REV1 sends its own Shift messages)",
+   "section": "Other",
+   "msg": "note",
+   "ch": 7,
+   "num": 63,
+   "deck": 1,
+   "kind": "button",
+   "light": false,
+   "bind": {
+    "action": ""
+   }
+  }
+ ]
+}

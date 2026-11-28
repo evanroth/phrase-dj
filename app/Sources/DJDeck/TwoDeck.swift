@@ -383,7 +383,7 @@ extension AppDelegate {
         let t0 = DispatchTime.now(), devs = listOutputDevices(), main = mainUID(in: devs), cueWas = cueOutput.isRunning
         let listed = msSince(t0)
         // (the S3's sound card came after its controls, or the default output moved to it or away: the mix follows)
-        if controllers?.s3?.connected == true || mixer.cuePairOn { controllers?.applyRouting(devs) } else { controllers?.routeEditor(devs) }
+        if controllers?.hasCuePairController == true || mixer.cuePairOn { controllers?.applyRouting(devs) } else { controllers?.routeEditor(devs) }
         // (the chosen device back, or gone, or the system's default moved: the engines on the right one, whether or not
         // macOS told them; it doesn't always, as with a display's speakers)
         deck.followOutput(in: devs); mixer.followOutput(in: devs)
