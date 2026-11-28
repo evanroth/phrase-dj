@@ -8,7 +8,8 @@ The algorithms (config.GRID_ALGORITHMS), from the benchmark of 1,171 songs again
   beat_this  every beat placed on its own, so it follows a band that drifts (rock, soul, funk): 79% of beats within 15 ms
              of djay's, against 64% for the grid made here before
   beatgrid   one tempo, or a few, fitted exactly: 94-98% on dance, hip hop and drum & bass, 53% on rock
-  hybrid     beatgrid's grid where it agrees with Beat This!'s beats, else Beat This!'s: the best of both (81% overall)
+  hybrid     beatgrid's grid where it agrees with Beat This!'s beats, else Beat This!'s: the best of both (81% overall).
+             Where they differ only in octave, beatgrid's steady grid at Beat This!'s tempo: one tempo for the whole song
 beatgrid not installed: Beat This!'s grid, whatever the setting."""
 import importlib.metadata
 import json
@@ -58,6 +59,14 @@ def fill_ends(g, duration):
 TEMPO_LO, TEMPO_HI = 72.0, 180.0
 
 
+def _halve(b, fd):
+    return b[fd % 2::2], fd // 2   # (every other beat, on the downbeat's side)
+
+
+def _double(b, fd):
+    return [x for a, c in zip(b, b[1:]) for x in (a, round((a + c) / 2, 4))] + b[-1:], fd * 2
+
+
 def fold_tempo(g):
     """The grid at a tempo in TEMPO_LO-TEMPO_HI: every other beat kept (on the downbeat's side) while too fast, a beat
     put halfway between each two while too slow. The downbeat stays where it was."""
@@ -65,10 +74,9 @@ def fold_tempo(g):
     for _ in range(3):
         bpm = 60 / steady_step(b)
         if bpm >= TEMPO_HI and len(b) >= 36:
-            b, fd = b[fd % 2::2], fd // 2
+            b, fd = _halve(b, fd)
         elif bpm < TEMPO_LO:
-            b = [x for a, c in zip(b, b[1:]) for x in (a, round((a + c) / 2, 4))] + b[-1:]
-            fd *= 2
+            b, fd = _double(b, fd)
         else:
             break
     return {**g, "beats": b, "firstDownBeatIndex": fd % g["beatsPerBar"]}
@@ -118,19 +126,43 @@ def beatgrid_grid(path):
     return {**out, "review": r.get("review") or []}
 
 
+def share_on(x, ref, tol=AGREE_TOL):
+    """The share of x's beats within `tol` of one of ref's, where both have beats."""
+    x, ref = np.array(x), np.array(ref)
+    lo, hi = max(x[0], ref[0]) - tol, min(x[-1], ref[-1]) + tol
+    x, ref = x[(x >= lo) & (x <= hi)], ref[(ref >= lo) & (ref <= hi)]
+    if len(x) < 2 or len(ref) < 2:
+        return 0.0
+    j = np.clip(np.searchsorted(ref, x), 1, len(ref) - 1)
+    return float((np.minimum(np.abs(ref[j] - x), np.abs(ref[j - 1] - x)) <= tol).mean())
+
+
 def agreement(a, b, tol=AGREE_TOL):
     """How well two grids' beats agree, 0-1: the F-measure of their beats within `tol`, where both have beats."""
-    a, b = np.array(a), np.array(b)
-    lo, hi = max(a[0], b[0]) - tol, min(a[-1], b[-1]) + tol
-    a, b = a[(a >= lo) & (a <= hi)], b[(b >= lo) & (b <= hi)]
-    if len(a) < 2 or len(b) < 2:
-        return 0.0
-
-    def near(ref, x):
-        j = np.clip(np.searchsorted(ref, x), 1, len(ref) - 1)
-        return float((np.minimum(np.abs(ref[j] - x), np.abs(ref[j - 1] - x)) <= tol).mean())
-    p, q = near(a, b), near(b, a)
+    p, q = share_on(b, a, tol), share_on(a, b, tol)
     return 2 * p * q / (p + q) if p + q else 0.0
+
+
+def octave_only(bt, bg):
+    """beatgrid's grid at Beat This!'s tempo when the two differ only in octave, else None. Beat This! often counts part
+    of a song at half or double time (150 BPM, then 75, then 150 again), and a synced deck then halves its speed where
+    it does. Its beats all on beatgrid's (at the faster of their tempos) means the beats are the same: beatgrid's steady
+    grid, at the tempo Beat This! counts most of the song in, keeps one tempo all the way through. Halved, it keeps the
+    half of the beats Beat This! is on, and beatgrid's downbeat if that's among them, else Beat This!'s. On the 85 songs
+    where the two differ in tempo: 46 -> 31 with a tempo that jumps an octave, beats within 30 ms of djay's 66.5% -> 69.2%,
+    downbeats right 18 -> 20 (2026-11-27)."""
+    t_bt, t_bg = 60 / steady_step(bt["beats"]), 60 / steady_step(bg["beats"])
+    b, fd = list(bg["beats"]), bg["firstDownBeatIndex"]
+    if t_bg < t_bt / 1.4:
+        b, fd = _double(b, fd)
+    if share_on(bt["beats"], b) < AGREE_SHARE:
+        return None
+    if t_bg > 1.4 * t_bt:
+        p = max((0, 1), key=lambda p: share_on(bt["beats"], b[p::2]))
+        half = b[p::2]
+        fd = (fd - p) // 2 if fd % 2 == p else int(np.argmin(np.abs(np.array(half) - bt["beats"][bt["firstDownBeatIndex"]])))
+        b = half
+    return {**bg, "beats": b, "firstDownBeatIndex": fd % bg["beatsPerBar"]}
 
 
 def estimate(path, algorithm="hybrid"):
@@ -143,7 +175,9 @@ def estimate(path, algorithm="hybrid"):
         except ValueError:   # (no steady beat for Beat This!: beatgrid's grid, if it found one)
             if not bg:
                 raise
-    if bg and (bt is None or agreement(bt["beats"], bg["beats"]) >= AGREE_SHARE):
+    if bg and bt is not None and agreement(bt["beats"], bg["beats"]) < AGREE_SHARE:
+        bg = octave_only(bt, bg)   # (None: they disagree on more than the octave, so Beat This!'s grid)
+    if bg:
         g = {**bg, "phaseShare": (bt or {}).get("phaseShare"), "barsClean": (bt or {}).get("barsClean")}
         picked, model = "beatgrid", f"beatgrid-{importlib.metadata.version('beatgrid')}"
     else:
