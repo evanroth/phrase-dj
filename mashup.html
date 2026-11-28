@@ -317,8 +317,6 @@ const savePrefs = () => { try { localStorage.setItem("djay.mashZoom", UI.zoom); 
 
 if (!NATIVE) { $("app").innerHTML = '<p class="native-only">MASHUP plays in the Phrase DJ app (it needs its four-deck engine). Open Phrase DJ and pick MASHUP from the mode menu.</p>'; throw new Error("MASHUP runs in the app"); }   // (the rest of the page needs the engine)
 
-addEventListener("error", e => post({ cmd: "log", msg: `mashup: ${e.message} @${e.lineno}` }));
-addEventListener("unhandledrejection", e => post({ cmd: "log", msg: `mashup: ${(e.reason && e.reason.stack) || e.reason}` }));
 const log = m => post({ cmd: "log", msg: `mashup: ${m}` });
 // the first song(s): asked again (every 3 s, for up to 2 minutes) when the helper is busy or a request fails, so the
 // set still starts (e.g. while the helper re-reads every song after an update)
@@ -863,7 +861,7 @@ if (q.get("selftest") === "tx") (async () => {
   const log2 = m => post({ cmd: "log", msg: `selftest tx: ${m}` }), wait = ms => new Promise(r => setTimeout(r, ms));
   const planned = async () => { for (let i = 0; i < 160 && !(S.plan && !S.preparing); i++) await wait(250); return S.plan; };
   const desc = () => S.plan ? `${S.plan.kind} change at bar ${planBar(S.plan) + 1} into ${(D[S.plan.tgt].info || {}).title}` : "no plan";
-  await wait(10000); await planned(); log2(`planned: ${desc()}`);
+  await wait(10000); await planned(); log2(`planned: ${desc()}${S.plan ? "" : " → CHECK"}`); if (!S.plan) return;
   const s0 = planBar(S.plan), u0 = D[S.plan.tgt].uuid;
   moveChange(+1); await wait(500); await planned(); log2(`Extend: ${desc()} (later: ${planBar(S.plan) > s0}, same song: ${D[S.plan.tgt].uuid === u0})`);
   const s1 = planBar(S.plan);
@@ -929,7 +927,7 @@ function libCompare(k) {
     return dir * c || a.n - b.n;
   };
 }
-const saveLibPrefs = () => { try { localStorage.setItem("djay.mashPl", JSON.stringify({ inst: LIB.pl[0], voc: LIB.pl[1] })); localStorage.setItem("djay.mashLibSort", JSON.stringify(LIB.sort)); } catch (_) {} };
+const saveLibPrefs = () => { if (q.has("selftest")) return; try { localStorage.setItem("djay.mashPl", JSON.stringify({ inst: LIB.pl[0], voc: LIB.pl[1] })); localStorage.setItem("djay.mashLibSort", JSON.stringify(LIB.sort)); } catch (_) {} };   // (a self-test's playlists aren't kept)
 function buildLib(k) {
   const el = $(`lib${k}`);
   el.innerHTML = `<div class="side">${k ? "Acapellas · their vocals" : "Instrumentals · their drums + other/bass"}</div>
