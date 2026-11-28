@@ -114,13 +114,10 @@ for u, g in grids.items():
     r = ev.score(t, g)
     rb = np.array(t["beats"])
     # does a straight whole-grid nudge solve it, at any tempo factor?
-    solved = False
-    for name, b, fd, c in tempo_variants(g["beats"], g["firstDownBeatIndex"]):
-        b = np.array(b)
-        for off_ms in range(-120, 121, 20):
-            for ph in range(g["beatsPerBar"]):
-                if ok(t, b + off_ms / 1000, (fd + ph) % g["beatsPerBar"], g["beatsPerBar"]):
-                    solved = True
+    bpb = g["beatsPerBar"]
+    solved = any(ok(t, np.array(b) + off_ms / 1000, (fd + ph) % bpb, bpb)
+                 for _, b, fd, _ in tempo_variants(g["beats"], g["firstDownBeatIndex"])
+                 for off_ms in range(-120, 121, 20) for ph in range(bpb))
     ratio = float(np.median(np.diff(g["beats"])) / np.median(np.diff(rb)))
     near = min(abs(ratio - x) for x in (1, 2, .5))
     if solved:

@@ -1,6 +1,5 @@
 import AVFoundation
 import AudioToolbox
-import Synchronization
 
 /// An output's heartbeat. The audio thread counts its render calls (beat); the main thread checks about once a second
 /// (check) that they go on. When they stop while the engine says it runs, the output has stalled on a device that's gone

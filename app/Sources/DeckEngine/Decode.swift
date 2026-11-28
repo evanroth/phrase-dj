@@ -193,18 +193,7 @@ public func decodeTracksProgressive(_ url: URL, only: [Int], head: Double = 12, 
 /// Decode `track` (within `range`) into `pcm` from frame `at` on, its decodedFrames moving on with each buffer.
 /// Returns the frames written.
 private func decodeInto(asset: AVAsset, track: AVAssetTrack, url: URL, pcm: PCM, at: Int, range: CMTimeRange, cancel: DecodeCancel?) throws -> Int {
-    let reader: AVAssetReader
-    do { reader = try AVAssetReader(asset: asset) } catch { throw DecodeError.reader(url, "\(error)") }
-    reader.timeRange = range
-    let settings: [String: Any] = [
-        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
-        AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false,
-        AVLinearPCMIsBigEndianKey: false,
-    ]
-    let output = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
-    output.alwaysCopiesSampleData = false
-    reader.add(output)
-    guard reader.startReading() else { throw DecodeError.reader(url, reader.error.map { "\($0)" } ?? "unknown") }
+    let (reader, output) = try startReading(asset: asset, track: track, url: url, range: range)
     var f = at
     while let sb = output.copyNextSampleBuffer() {
         if cancel?.isCancelled == true { reader.cancelReading(); throw CancellationError() }
@@ -218,9 +207,11 @@ private func decodeInto(asset: AVAsset, track: AVAssetTrack, url: URL, pcm: PCM,
     return f - at
 }
 
-private func decodeTrack(asset: AVAsset, track: AVAssetTrack, url: URL, duration: Double, cancel: DecodeCancel?) throws -> PCM {
+/// A reader of `track` (within `range`, nil: all of it) as interleaved stereo float at `sampleRate`, started.
+private func startReading(asset: AVAsset, track: AVAssetTrack, url: URL, range: CMTimeRange? = nil) throws -> (AVAssetReader, AVAssetReaderTrackOutput) {
     let reader: AVAssetReader
     do { reader = try AVAssetReader(asset: asset) } catch { throw DecodeError.reader(url, "\(error)") }
+    if let range { reader.timeRange = range }
     let settings: [String: Any] = [
         AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
         AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false,
@@ -230,6 +221,11 @@ private func decodeTrack(asset: AVAsset, track: AVAssetTrack, url: URL, duration
     output.alwaysCopiesSampleData = false
     reader.add(output)
     guard reader.startReading() else { throw DecodeError.reader(url, reader.error.map { "\($0)" } ?? "unknown") }
+    return (reader, output)
+}
+
+private func decodeTrack(asset: AVAsset, track: AVAssetTrack, url: URL, duration: Double, cancel: DecodeCancel?) throws -> PCM {
+    let (reader, output) = try startReading(asset: asset, track: track, url: url)
     var samples: [Float] = []
     samples.reserveCapacity(Int((duration.isFinite ? duration : 600) * sampleRate * 2) + 8192)
     while let sb = output.copyNextSampleBuffer() {

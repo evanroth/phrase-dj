@@ -20,7 +20,7 @@ import struct
 import subprocess
 
 import config
-from onelibrary import key_index, offset_s
+from onelibrary import hot_cue, key_index, offset_s
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME_LIB = os.path.expanduser("~/Music/_Serato_")
@@ -50,9 +50,8 @@ def _fields(v):
 
 # ---- where the libraries are ----
 
-def libraries():
-    """Serato libraries on this Mac and its drives: [{root (the _Serato_ folder), base (what its paths start from), name,
-    songs, crates, modified}]."""
+def _places():
+    """Where a library may be: [(root (the _Serato_ folder), base (what its paths start from), name)]."""
     cands = [(HOME_LIB, "/", "This Mac")]
     try:
         vols = sorted(os.listdir("/Volumes"))
@@ -62,13 +61,20 @@ def libraries():
         v = os.path.join("/Volumes", n)
         if os.path.realpath(v) != "/":   # (the startup disk's own entry: ~/Music's library covers it)
             cands.append((os.path.join(v, "_Serato_"), v, n))
+    return cands
+
+
+def libraries():
+    """Serato libraries on this Mac and its drives: [{root (the _Serato_ folder), base (what its paths start from), name,
+    songs, crates, modified}]."""
     out = []
-    for root, base, name in cands:
+    for root, base, name in _places():
         db = os.path.join(root, "database V2")
         if not os.path.isfile(db):
             continue
         try:
-            n_songs = sum(1 for t, _ in records(open(db, "rb").read()) if t == "otrk")
+            with open(db, "rb") as f:
+                n_songs = sum(1 for t, _ in records(f.read()) if t == "otrk")
             crates = [f for f in os.listdir(os.path.join(root, "Subcrates")) if f.endswith(".crate")] if os.path.isdir(os.path.join(root, "Subcrates")) else []
         except OSError:
             continue
@@ -147,16 +153,12 @@ def grid(markers, duration, bpm=None, off=0.0):
 
 def cues_of(t, off=0.0):
     """Phrase DJ's hot cues from Serato's: cues 1-8 on their own pads, saved loops on the pads left over."""
-    out = []
-    for c in t.get("cues") or []:
-        if 0 <= c["index"] <= 7:
-            out.append({"hotcue": c["index"] + 1, "time": round(max(0.0, c["ms"] / 1000 - off), 4), **({"name": c["name"]} if c["name"] else {})})
+    out = [hot_cue(c["index"] + 1, c["ms"], None, c["name"], off) for c in t.get("cues") or [] if 0 <= c["index"] <= 7]
     free = [n for n in range(1, 9) if n not in {c["hotcue"] for c in out}]
     for lp in sorted(t.get("loops") or [], key=lambda x: x["index"]):
         if not free or lp["endMs"] <= lp["ms"]:
             continue
-        out.append({"hotcue": free.pop(0), "time": round(max(0.0, lp["ms"] / 1000 - off), 4), "endTime": round(lp["endMs"] / 1000 - off, 4),
-                    **({"name": lp["name"]} if lp["name"] else {})})
+        out.append(hot_cue(free.pop(0), lp["ms"], lp["endMs"], lp["name"], off))
     return sorted(out, key=lambda c: c["hotcue"])
 
 
@@ -166,25 +168,28 @@ def _tags(paths, timeout=None):
     pr = subprocess.run([*config.STEMS_RUN, os.path.join(HERE, "serato_tags.py")], input=json.dumps(paths),
                         capture_output=True, text=True, timeout=timeout or 60 + len(paths))
     if pr.returncode:
-        raise RuntimeError((pr.stderr or "").strip().splitlines()[-1:] or "reading the songs' tags failed")
+        raise RuntimeError(((pr.stderr or "").strip().splitlines() or ["reading the songs' tags failed"])[-1])
     return json.loads(pr.stdout)
 
 
 def read_library(root):
     """What a Serato library holds, ready to import: the same shape as onelibrary.read_drive. A song's cid is its path."""
-    lib = next((x for x in libraries() if x["root"] == root), None)
-    if not lib:
+    place = next(((base, name) for r, base, name in _places() if r == root), None)
+    db = os.path.join(root, "database V2")
+    if not place or not os.path.isfile(db):
         raise ValueError("no Serato library there (_Serato_/database V2)")
-    base = lib["base"]
-    rows = [_fields(v) for t, v in records(open(os.path.join(root, "database V2"), "rb").read()) if t == "otrk"]
+    base, lib_name = place
+    with open(db, "rb") as f:
+        rows = [_fields(v) for t, v in records(f.read()) if t == "otrk"]
     rows = [r for r in rows if r.get("pfil")]
     paths = [_path(base, r["pfil"]) for r in rows]
     found = [p for p in paths if os.path.isfile(p)]
     tags = {t["path"]: t for t in _tags(found)}
+    found = set(found)
     songs = []
     for r, p in zip(rows, paths):
         t = tags.get(p) or {}
-        ok = os.path.isfile(p) and not t.get("error")
+        ok = p in found and not t.get("error")
         dur = t.get("duration")
         off = offset_s(p) if ok else 0.0
         try:
@@ -213,7 +218,7 @@ def read_library(root):
             parent = folders[key]
         playlists.append({"id": "%%".join(parts), "name": parts[-1], "parent": parent, "folder": False, "smart": False,
                           "songs": [m for m in members if m in known]})
-    return {"root": root, "name": lib["name"], "app": "Serato", "songs": songs, "playlists": playlists, "history": []}
+    return {"root": root, "name": lib_name, "app": "Serato", "songs": songs, "playlists": playlists, "history": []}
 
 
 if __name__ == "__main__":   # (a look at a library: python3 serato_lib.py [<_Serato_ folder>])

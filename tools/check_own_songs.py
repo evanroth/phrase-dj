@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Songs dropped into Phrase DJ: their ids, what djay_export answers for them, what a drop becomes. Standard library only;
 everything here is in a temporary folder. Run: python3 tools/check_own_songs.py"""
-import json
 import os
 import sys
 import tempfile

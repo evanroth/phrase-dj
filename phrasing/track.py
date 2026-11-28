@@ -15,7 +15,7 @@ sys.path.insert(0, ROOT)
 import djay_export as dx  # noqa: E402
 import djay_grid  # noqa: E402
 import grid_edits  # noqa: E402
-from djay_server import url_path  # noqa: E402
+from config import url_path  # noqa: E402
 
 _db = None
 

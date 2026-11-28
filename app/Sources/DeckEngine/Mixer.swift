@@ -298,7 +298,7 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
     var primingLanes = false
     let laneSound: UnsafeMutablePointer<Bool> = { let b = UnsafeMutablePointer<Bool>.allocate(capacity: 4); b.initialize(repeating: false, count: 4); return b }()
     var echoBuf: UnsafeMutablePointer<Float>                 // per group (vocals, drums, other+bass): a stereo ring of its recent audio
-    let echoCap = 2 * 44100 * 2                              // floats per group: 2 s, stereo
+    let echoCap = 2 * Int(sampleRate) * 2                    // floats per group: 2 s, stereo
     var echoWrite = 0
     let fx: UnsafeMutablePointer<GroupFX>                    // per group: echo and filter state
     let fxReset = Atomic<Bool>(false)                        // set by load: the audio thread clears the effects
@@ -309,7 +309,7 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
     let retL: UnsafeMutablePointer<Float>, retR: UnsafeMutablePointer<Float>   // the FX return made here (stems routed apart)
     var retValid = false                                     // (audio thread: retL / R hold this block's)
     var keyNowM: Float = 0, keyNowV: Float = 0               // what the stretchers are set to (audio thread)
-    var laneStrip = [Strip](repeating: Strip(), count: 4)    // each lane's EQ and filter knob state
+    let laneStrip: UnsafeMutablePointer<Strip> = { let b = UnsafeMutablePointer<Strip>.allocate(capacity: 4); b.initialize(repeating: Strip(), count: 4); return b }()   // each lane's EQ and filter knob state
     // actions the mixer places inside the next block, at source-frame offsets from its start (audio thread only)
     static let pendCap = 32
     var pendOff = [Int](repeating: 0, count: pendCap), pendAct = [Action](repeating: .stop, count: pendCap), pendN = 0
@@ -346,7 +346,7 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
     }
     deinit { handT.deallocate(); handF.deallocate(); stretches.forEach { cstretch_destroy($0) }; echoBuf.deallocate(); fx.deallocate()
              (srcs + lane + grp).forEach { $0.deallocate() }; volBuf.deallocate(); sig.deallocate(); retL.deallocate(); retR.deallocate()
-             chL.deallocate(); chR.deallocate(); preL.deallocate(); preR.deallocate(); jfTail.deallocate(); jfLast.deallocate(); laneSound.deallocate() }
+             chL.deallocate(); chR.deallocate(); preL.deallocate(); preR.deallocate(); jfTail.deallocate(); jfLast.deallocate(); laneSound.deallocate(); laneStrip.deallocate() }
 
     // MARK: main thread
 
@@ -1289,7 +1289,6 @@ public final class Mixer: @unchecked Sendable {
         let k = max(0, min(1, (dm.beatAt(frame: Double(dm.position)) - rb0) / max(1e-9, rb1 - rb0)))
         return Double(bitPattern: rampBPM0.load(ordering: .relaxed)) * (1 - k) + Double(bitPattern: rampBPM1.load(ordering: .relaxed)) * k
     }
-    let beatOffset = Atomic<Int>(0)               // follower beat = master beat + offset (whole beats)
     let follow = Atomic<Bool>(false)              // lock the other deck to the master
     /// Half / double sync: the follower plays this many of its beats per master beat (½, 1 or 2), so a 70 BPM song
     /// syncs to a 140 BPM one at its own speed instead of twice it.
@@ -1357,6 +1356,7 @@ public final class Mixer: @unchecked Sendable {
         blockPos = [Int](repeating: 0, count: decks.count)
         for (i, d) in decks.enumerated() { d.letGoTarget = { [unowned self] heard, bars in self.letGoTarget(i, heard: heard, bars: bars) } }
     }
+    deinit { rDone.deallocate(); hpL.deallocate(); hpR.deallocate(); exL.forEach { $0.deallocate() }; exLim.deallocate(); diag.deallocate() }   // (an export's mixer goes)
     /// (audio thread) each deck's place as this block began, before any of them played it: a deck let go mid-block
     /// is lined up against its partner's place then, as the lock does, whichever plays first
     private var blockPos: [Int] = []
@@ -1631,9 +1631,11 @@ public final class Mixer: @unchecked Sendable {
                 rs = pitch(s)
                 if ds.matchTempo.load(ordering: .relaxed) && dm.isPlaying {   // the set's tempo now, no phase lock
                     var r = rm * localM / max(1, 60 * sampleRate / max(1, ds.beatLength(atFrame: Double(ds.position))))
-                    while r > 1.42 { r /= 2 }
-                    while r < 0.71 { r *= 2 }
-                    rs = r
+                    if r.isFinite && r > 0 {   // (0 or an infinity: the halving / doubling below never ended, on the audio thread)
+                        while r > 1.42 { r /= 2 }
+                        while r < 0.71 { r *= 2 }
+                        rs = r
+                    }
                 }
             } else if manualOn {
                 rs = pitch(s)
@@ -1677,7 +1679,10 @@ public final class Mixer: @unchecked Sendable {
             let mine = ip >= 0 && ip == m && ind
             decks[s].render(n: n, rate: rate(of: s), l: mine ? left : sL, r: mine ? right : sR)
         }
-        if sL == mL && limiterOn.load(ordering: .relaxed) { limit(left, right, n) }   // the summed mix (not when measured apart)
+        if sL == mL && limiterOn.load(ordering: .relaxed) {   // the summed mix (not when measured apart)
+            let pre = limit(left, right, n, &limGain)
+            if pre > Float(bitPattern: masterPrePeak.load(ordering: .relaxed)) { masterPrePeak.store(pre.bitPattern, ordering: .relaxed) }
+        }
         if sL == mL {
             var pk = Float(bitPattern: masterPeak.load(ordering: .relaxed)), sum: Float = 0
             for i in 0..<n { pk = max(pk, max(abs(left[i]), abs(right[i]))); sum += abs(left[i]) + abs(right[i]) }
@@ -1693,18 +1698,19 @@ public final class Mixer: @unchecked Sendable {
         if took > windowMaxRenderNanos.load(ordering: .relaxed) { windowMaxRenderNanos.store(took, ordering: .relaxed) }
     }
 
-    /// Headroom, then a peak limiter: the gain drops at once to keep a sample under the ceiling and recovers smoothly.
-    private func limit(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int) {
-        var g = limGain, pre: Float = 0
-        defer { if pre > Float(bitPattern: masterPrePeak.load(ordering: .relaxed)) { masterPrePeak.store(pre.bitPattern, ordering: .relaxed) } }
+    /// Headroom, then a peak limiter with gain `gain` (kept between blocks): the gain drops at once to keep a sample
+    /// under the ceiling and recovers smoothly. Returns the loudest sample before it.
+    @discardableResult
+    private func limit(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ gain: inout Float) -> Float {
+        var g = gain, pre: Float = 0
         for i in 0..<n {
             let a = l[i] * headroom, b = r[i] * headroom, pk = max(abs(a), abs(b))
             pre = max(pre, pk)
-            let need: Float = pk * g > ceiling ? ceiling / pk : 1
-            g = need < g ? need : g + (min(1, need) - g) * limRelease
+            g = limiterGain(g, pk, ceiling: ceiling, release: limRelease)
             l[i] = a * g; r[i] = b * g
         }
-        limGain = g
+        gain = g
+        return pre
     }
 
     /// The queue's tail past the moves done (unless it was cleared meanwhile: then as clearMoves left it)
@@ -1798,8 +1804,8 @@ public final class Mixer: @unchecked Sendable {
                 for b in bufs.dropFirst(4) { if let d = b.mData { memset(d, 0, Int(b.mDataByteSize)) } }
                 let sm = me.indepPair.load(ordering: .relaxed) >= 0   // (the scratch mix)
                 me.render(frames: n, mL: me.exL[0], mR: me.exL[1], sL: me.exL[2], sR: me.exL[3], iL: sm ? me.exL[4] : nil, iR: sm ? me.exL[5] : nil)
-                me.limitPair(me.exL[0], me.exL[1], n, 0); me.limitPair(me.exL[2], me.exL[3], n, 1)
-                if sm { me.limitPair(me.exL[4], me.exL[5], n, 2) }
+                me.limit(me.exL[0], me.exL[1], n, &me.exLim[0]); me.limit(me.exL[2], me.exL[3], n, &me.exLim[1])
+                if sm { me.limit(me.exL[4], me.exL[5], n, &me.exLim[2]) }
                 let first = me.master.load(ordering: .relaxed) == 0   // (the master deck rendered into the first pair)
                 let (aL, aR, bL, bR) = first ? (me.exL[0], me.exL[1], me.exL[2], me.exL[3]) : (me.exL[2], me.exL[3], me.exL[0], me.exL[1])
                 l.update(from: aL, count: n); r.update(from: aR, count: n); l2.update(from: bL, count: n); r2.update(from: bR, count: n)
@@ -1915,9 +1921,8 @@ public final class Mixer: @unchecked Sendable {
         let (sl, sr, ol, or) = p == 0 ? (c0L, c0R, c1L, c1R) : (c1L, c1R, c0L, c0R)
         var g = smLim
         for i in 0..<n {
-            let a = ol[i] + sl[i], b = or[i] + sr[i], pk = max(abs(a), abs(b))
-            let need: Float = pk * g > ceiling ? ceiling / pk : 1
-            g = need < g ? need : g + (min(1, need) - g) * limRelease
+            let a = ol[i] + sl[i], b = or[i] + sr[i]
+            g = limiterGain(g, max(abs(a), abs(b)), ceiling: ceiling, release: limRelease)
             ol[i] = a * g; or[i] = b * g
         }
         smLim = g
@@ -1949,17 +1954,6 @@ public final class Mixer: @unchecked Sendable {
     }
     /// The output device's channel count now.
     public var outputChannels: Int { Int(engine.outputNode.outputFormat(forBus: 0).channelCount) }
-    /// The limiter, on one pair (headroom, then never above the ceiling), with its own gain
-    private func limitPair(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ k: Int) {
-        var g = exLim[k]
-        for i in 0..<n {
-            let a = l[i] * headroom, b = r[i] * headroom, pk = max(abs(a), abs(b))
-            let need: Float = pk * g > ceiling ? ceiling / pk : 1
-            g = need < g ? need : g + (min(1, need) - g) * limRelease
-            l[i] = a * g; r[i] = b * g
-        }
-        exLim[k] = g
-    }
     /// From a block leaving the mixer to the speaker (the device's latency and its buffer).
     /// (asked of CoreAudio at most once a second: the pages' tick read it 60 times a second, each a round trip to the
     /// audio system, ~a fifth of the main thread's time, which also carries the controller's presses)
@@ -1986,6 +1980,12 @@ public final class Mixer: @unchecked Sendable {
     /// The device it plays on now. `devs`: a device list already made this pass (nil: list them now).
     public func outputName(in devs: [OutputDevice]? = nil) -> String? { currentDevice(engine, in: devs)?.name }
     public let heartbeat = OutputHeartbeat()
+}
+
+/// The peak limiter's gain after a sample of peak `pk`: down at once to keep it under `ceiling`, else back up towards
+/// 1 by `release` (instant attack, smooth release; the mixer's and the single player's)
+@inline(__always) func limiterGain(_ g: Float, _ pk: Float, ceiling: Float, release: Float) -> Float {
+    pk * g > ceiling ? ceiling / pk : g + (1 - g) * release
 }
 
 /// A level meter's running average (the mean of |sample| since last read), written from the audio thread and read

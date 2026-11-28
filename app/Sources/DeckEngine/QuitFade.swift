@@ -7,7 +7,6 @@ public enum QuitFade {
     /// The fade's length, seconds.
     public static let seconds = 0.06
     public static func begin() { on.store(true, ordering: .releasing) }
-    public static var isOn: Bool { on.load(ordering: .acquiring) }
 
     /// The render's own gain (`g`: 1 until the fade, then down to 0 and staying there) on `n` frames of each buffer.
     @inline(__always)

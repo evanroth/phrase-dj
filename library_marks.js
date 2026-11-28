@@ -22,7 +22,7 @@
     isPlayed: u => M.played.has(u),
     get hidePlayed() { try { return localStorage.getItem("djay.hidePlayed") === "1"; } catch (_) { return false; } },
     set hidePlayed(on) { try { localStorage.setItem("djay.hidePlayed", on ? "1" : "0"); } catch (_) {} fire(); },
-    hidden: u => M.hidePlayed && M.played.has(u),
+    hidden: u => M.played.has(u) && M.hidePlayed,   // (the setting read only for a played song: called for every row of the list)
     async load() {
       try { const j = await (await fetch("/api/excluded", { cache: "no-store" })).json(); if (Array.isArray(j.uuids)) M.excluded = new Set(j.uuids); } catch (_) {}
       fire();

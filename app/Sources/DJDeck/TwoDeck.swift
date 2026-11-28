@@ -419,8 +419,8 @@ extension AppDelegate {
 
     /// A short note on the page (the mode pages' toast, from SettingsOverlay.swift).
     func pageNote(_ text: String) {
-        guard let d = try? JSONSerialization.data(withJSONObject: [text]), let a = String(data: d, encoding: .utf8) else { return }
-        web.evaluateJavaScript("window.__settingsToast && window.__settingsToast(\(a.dropFirst().dropLast()))")
+        guard let s = jsonText(text) else { return }
+        web.evaluateJavaScript("window.__settingsToast && window.__settingsToast(\(s))")
     }
 
     /// The device list to the page. `devs`: a list already made this pass (nil: list them now).

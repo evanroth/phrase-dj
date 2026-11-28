@@ -119,7 +119,8 @@ public final class MappingEngine {
     /// The controls you added (messages the profile doesn't know): back to the profile's own, then these.
     private func setAdded(_ list: [[String: Any]]) {
         if controls.count > baseCount {
-            for i in baseCount..<controls.count { byMsg = byMsg.filter { $0.value.0 != i }; down[i] = nil; pos14[i] = nil }
+            byMsg = byMsg.filter { $0.value.0 < baseCount }
+            for i in baseCount..<controls.count { down[i] = nil; pos14[i] = nil; lastRaw[i] = nil }   // (no state left for the next one there)
             controls.removeLast(controls.count - baseCount)
         }
         added = []

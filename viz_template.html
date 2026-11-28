@@ -1044,7 +1044,7 @@ function ovGeom() {
 }
 const sectionLabel = (z, wpx) => wpx > 70 + 6 * (z.note || "").length ? secName(z) : wpx > 9 * z.type.length + 8 ? z.type : wpx > 30 ? TYPE_SHORT[z.type] || "" : "";
 function drawOverviewStatic(ctx, w, g) {
-  const { BH, FL, WT, WH, STT, SPT, SPH, BT, AX, ZB } = g, span = zSpan(), x = t => (t - Z.t0) / span * w;
+  const { BH, FL, WT, WH, STT, BT, AX, ZB } = g, span = zSpan(), x = t => (t - Z.t0) / span * w;
   const col = n => css(n), C = { zone: col("--zone"), edge: col("--zone-edge"), soft: col("--wave-free-soft"), wave: col("--wave-free"),
     seq: col("--seq"), line: col("--line"), muted: col("--muted"), grid: col("--grid"), ink2: col("--ink-2"), ink: col("--ink") };
   // intro / outro ranges
@@ -1710,7 +1710,6 @@ $("cues").innerHTML = `<thead><tr><th>Cue</th><th>Label</th><th>Time</th><th>Bar
   });
 }
 renderCueTable();
-const allBars = barOf(beats.length - 1);
 $("st-intro").textContent = `djay's song-structure analysis marks a range near the start and one near the end, with candidate points inside each. These look like the points its automatic mixing uses to bring a track in and take it out.`;
 const sRows = [
   ["Intro range", S.startRangeInPoint, S.startRangeOutPoint, S.startRangeEnergy],
@@ -2320,7 +2319,7 @@ const STEM_KEYS = STEM4 ? { vocals: "v", drums: "d", bass: "b", other: "o" } : {
 const STEM_ORDER_ENGINE = ["drums", "bass", "other", "vocals"];  // the engine's order (the .stem.mp4's)
 function renderStemButtons(note) {
   const box = $("tp-stems"); box.hidden = false;
-  const lab = n => { const k = STEM_KEYS[n], w = n[0].toUpperCase() + n.slice(1); return `<u>${w[0]}</u>${w.slice(1)}`; };
+  const lab = n => { const w = n[0].toUpperCase() + n.slice(1); return `<u>${w[0]}</u>${w.slice(1)}`; };
   box.innerHTML = `<span class="lbl">Stems</span>` + SHOWN.map(n =>
     `<button type="button" data-stem="${n}" aria-pressed="${SA.ready && isMuted(n)}" ${SA.ready ? "" : "disabled"}
       title="${isMuted(n) ? "Unmute" : "Mute"} ${n === "instrumental" ? "the instrumental (bass and other)" : n} (${STEM_KEYS[n].toUpperCase()}) · Shift-click to solo">${lab(n)}</button>`).join("") +

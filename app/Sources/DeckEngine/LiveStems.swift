@@ -1,6 +1,5 @@
 import CShm
 import Foundation
-import Synchronization
 
 /// Real-time stems: a song without a STEM file separated while it's on a deck, a little ahead of where it plays.
 ///

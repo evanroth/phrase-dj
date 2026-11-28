@@ -20,7 +20,9 @@ from song_tags import read as basics
 
 def _b64(s):
     s = bytes(c for c in (s if isinstance(s, bytes) else s.encode("latin1")) if c not in b"\n\r \0")
-    return base64.b64decode(s + b"=" * (-len(s) % 4))
+    # (Serato writes padding as "A"s, and often leaves it off; one character over a multiple of 4 is completed with
+    # "A==", as serato-tags does: "=" alone can't make that valid base64)
+    return base64.b64decode(s + (b"A==" if len(s) % 4 == 1 else b"=" * (-len(s) % 4)))
 
 
 def _unwrap(raw, name):

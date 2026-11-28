@@ -11,6 +11,8 @@ With no settings file, the onboarding (welcome.html) writes them.
 import json
 import os
 import sys
+import unicodedata
+from urllib.parse import unquote, urlparse
 
 SETTINGS_FILE = os.environ.get("PHRASEDJ_SETTINGS") or os.path.expanduser("~/Library/Application Support/PhraseDJ/settings.json")
 DJAY_LIBRARY = os.path.expanduser("~/Music/djay/djay Media Library.djayMediaLibrary")
@@ -64,6 +66,14 @@ def _volume_of(path):
     """The volume a path is on, if it's an external one (/Volumes/<name>), else None."""
     parts = os.path.abspath(path).split(os.sep)
     return os.sep.join(parts[:3]) if len(parts) > 2 and parts[1] == "Volumes" else None
+
+
+def url_path(u):
+    """file:///a/b%20c.m4a -> /a/b c.m4a ; plain paths pass through (here, not in the server, so helpers import it cheaply)."""
+    u = (u or "").strip()
+    if u.startswith("file://"):
+        u = unquote(urlparse(u).path)
+    return unicodedata.normalize("NFC", u)
 
 
 SETTINGS = load_settings()

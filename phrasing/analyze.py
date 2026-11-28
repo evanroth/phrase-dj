@@ -63,7 +63,7 @@ def load_edits(uuid, t):
                 or any(b <= a for a, b in zip(gbs, gbs[1:])) or gbs[-1] >= len(t["beats"])):
             return None
         return secs, end_gb
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, IndexError):   # (IndexError: an end with no sections)
         return None
 
 

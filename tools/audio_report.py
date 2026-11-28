@@ -15,7 +15,6 @@ difference) is 10x the loudest of the 0.1 s either side. An agent can read the P
 import argparse
 import json
 import os
-import sys
 
 import numpy as np
 import soundfile as sf
@@ -26,13 +25,14 @@ def clicks(x, sr, w=64, side=0.1):
     d = np.diff(x, 2) ** 2
     n = len(d) // w
     e = d[:n * w].reshape(n, w).sum(1)
-    k = max(1, int(side * sr / w))
-    out = []
-    for i in range(k, n - k):
-        around = max(e[i - k:i - 1].max(), e[i + 2:i + k].max())
-        if e[i] > 1e-6 and e[i] > 10 * around:
-            out.append(round(i * w / sr, 4))
-    return out
+    k = max(3, int(side * sr / w))
+    if n <= 2 * k:
+        return []
+    win = np.lib.stride_tricks.sliding_window_view
+    i = np.arange(k, n - k)
+    # the loudest of e[i - k:i - 1] and of e[i + 2:i + k] (a window's neighbours aren't its surroundings)
+    around = np.maximum(win(e, k - 1).max(1)[i - k], win(e, k - 2).max(1)[i + 2])
+    return [round(int(j) * w / sr, 4) for j in i[(e[i] > 1e-6) & (e[i] > 10 * around)]]
 
 
 def main():

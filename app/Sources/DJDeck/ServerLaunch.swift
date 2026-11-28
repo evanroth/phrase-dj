@@ -104,7 +104,7 @@ extension AppDelegate {
         let p = Process()
         // (x86_64, as from Terminal: the server expects to run under Rosetta and starts the stem separator as arm64 itself)
         p.executableURL = URL(fileURLWithPath: "/usr/bin/arch")
-        p.arguments = ["-x86_64", "/bin/zsh", "-lc", "exec python3 djay_server.py --no-open --port \(URL(string: server)?.port ?? 8777)"]
+        p.arguments = ["-x86_64", "/bin/zsh", "-lc", "exec python3 djay_server.py --no-open --port \(serverPort)"]
         p.currentDirectoryURL = home
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/usr/local/bin:/opt/homebrew/bin:" + (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
@@ -125,7 +125,7 @@ extension AppDelegate {
         let logURL = AppDelegate.freshServerLog()
         let p = Process()
         p.executableURL = r.appendingPathComponent("python/bin/python3")
-        p.arguments = [r.appendingPathComponent("server/djay_server.py").path, "--no-open", "--port", String(URL(string: server)?.port ?? 8777)]   // (this account's port, or PHRASEDJ_SERVER's: a test copy beside a development server)
+        p.arguments = [r.appendingPathComponent("server/djay_server.py").path, "--no-open", "--port", String(serverPort)]   // (this account's port, or PHRASEDJ_SERVER's: a test copy beside a development server)
         p.currentDirectoryURL = r.appendingPathComponent("server")
         var env = ProcessInfo.processInfo.environment
         env["PHRASEDJ_BUNDLE"] = r.path
@@ -170,11 +170,10 @@ extension AppDelegate {
     func stopOtherServer() {
         guard let url = pendingServerURL else { return }
         showServerMessage("Stopping the development server…")
-        let port = URL(string: server)?.port ?? 8777
+        let port = serverPort
         DispatchQueue.global(qos: .userInitiated).async {
-            let pids = AppDelegate.run("/usr/sbin/lsof", ["-nP", "-a", "-u", String(getuid()), "-iTCP:\(port)", "-sTCP:LISTEN", "-t"])
-                .split(whereSeparator: \.isNewline).compactMap { pid_t($0) }
-            let ours = pids.filter { AppDelegate.run("/bin/ps", ["-o", "command=", "-p", String($0)]).contains("djay_server.py") }
+            let pids = AppDelegate.listeningPIDs()
+            let ours = pids.filter { AppDelegate.isServer($0) }
             guard !ours.isEmpty, ours.count == pids.count else {
                 DispatchQueue.main.async { MainActor.assumeIsolated {
                     self.showServerMessage("Something else is using this app's port (\(port)), so Phrase DJ didn't stop it. Quit it, then reopen Phrase DJ.")
@@ -195,12 +194,20 @@ extension AppDelegate {
     /// The folder the server on this app's port runs from (its working directory, which djay_server.py's own is): nil
     /// when it can't be told (not this account's, or not djay_server.py).
     nonisolated static func serverFolder() -> String? {
-        let port = URL(string: server)?.port ?? 8777
-        let pids = run("/usr/sbin/lsof", ["-nP", "-a", "-u", String(getuid()), "-iTCP:\(port)", "-sTCP:LISTEN", "-t"])
-            .split(whereSeparator: \.isNewline).compactMap { pid_t($0) }
-        guard let pid = pids.first, run("/bin/ps", ["-o", "command=", "-p", String(pid)]).contains("djay_server.py") else { return nil }
+        guard let pid = listeningPIDs().first, isServer(pid) else { return nil }
         return run("/usr/sbin/lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"])
             .split(whereSeparator: \.isNewline).first { $0.hasPrefix("n") }.map { String($0.dropFirst()) }
+    }
+
+    /// This account's processes listening on the server's port.
+    nonisolated static func listeningPIDs() -> [pid_t] {
+        run("/usr/sbin/lsof", ["-nP", "-a", "-u", String(getuid()), "-iTCP:\(serverPort)", "-sTCP:LISTEN", "-t"])
+            .split(whereSeparator: \.isNewline).compactMap { pid_t($0) }
+    }
+
+    /// Whether process `pid` is a djay_server.py.
+    nonisolated static func isServer(_ pid: pid_t) -> Bool {
+        run("/bin/ps", ["-o", "command=", "-p", String(pid)]).contains("djay_server.py")
     }
 
     nonisolated static func samePath(_ a: String, _ b: String) -> Bool {

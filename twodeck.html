@@ -663,8 +663,7 @@ addEventListener("storage", colorsChanged);
 const b64 = s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s); const b = atob(s), n = b.length, a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = b.charCodeAt(i); return a; };
 const cueColor = n => css(`--cue-${((n - 1) % 8) + 1}`);
 // Playhead pulse (Settings; on unless turned off): while it plays, the playhead's top reaches higher on each beat (most
-// on the 1 of the bar), then settles; its bottom stays put. Taller only, never wider. b: the playhead's beat
-// (fractional beat index); returns 0 … 1.
+// on the 1 of the bar), then settles; its bottom stays put. Taller only, never wider.
 let PULSE = (() => { try { return localStorage.getItem("djay.playheadPulse") !== "0"; } catch (_) { return true; } })();
 // the pulse from the playhead crossing a grid line: whenever it does, in either direction and however it moves
 // (playing, scratched, thrown, a vinyl stop or start), it bounces (the 1 of a bar most) and settles over ~0.12 s. A
@@ -695,11 +694,6 @@ function placePlayhead(k, x, pulse) {
   if (VERTV) { el.style.transform = `translateY(${x}px)`; el.style[k % 2 ? "right" : "left"] = `-${ext}px`; el.style.setProperty("--ext", `${ext}px`); return; }   // (its outer end reaches out)
   el.style.transform = `translateX(${x}px)`; el.style.top = `-${ext}px`; el.style.setProperty("--ext", `${ext}px`);
 }
-const pulseOf = (b, fd, bpb) => {
-  if (!PULSE || !(b >= 0)) return 0;
-  const n = bpb || 4, i = Math.floor(b), one = (((i - (fd || 0)) % n) + n) % n === 0;
-  return (one ? 1 : 0.45) * Math.exp(-5 * (b - i));
-};
 function typeColor(I, T, a, f = null) {
   // (a colour set for the type in Settings: that, as --sec-N; Color Fills: the theme's, from the site's 12)
   const nm = !(window.__djaySecColor && __djaySecColor(T)) && !(window.__djayFills && __djayFills()) && I.colors && I.colors[T];
@@ -1382,6 +1376,16 @@ function noGrid(k, what) {
   if (what && performance.now() - NOGRID_SAID > 1000) { NOGRID_SAID = performance.now(); toast(`${what}: this song has no beat grid yet (its analysis is still running)`); }
   return true;
 }
+// a deck's song state, cleared: for a song coming onto it, or for none (ejected)
+const songState = () => ({ peaks: null, stems: null, hasStems: false, level: null, t: 0, cue: 0, hot: new Map(), loop: null, pending: null, key: 0, preview: null,
+                           box: null, boxIn: false, secIdx: -1, win: null, zw: null, hover: null });
+// where a song's cue starts: its first downbeat (a bar later if that's before the file starts, as some grids are)
+function firstCue(I) {
+  if (!I.beats.length) return 0;
+  let i = Math.max(0, I.firstDownBeatIndex);
+  while (I.beats[i] < 0 && i + I.beatsPerBar < I.beats.length) i += I.beatsPerBar;
+  return Math.max(0, I.beats[i]);
+}
 async function loadDeck(k, uuid, opts = {}) {
   const dk = D[k];
   // a playing deck: refused with "Deck must be stopped to load a song" on (Settings), else stopped at once and loaded
@@ -1412,8 +1416,7 @@ async function loadDeck(k, uuid, opts = {}) {
   // says what's coming; a song carried over from another mode (already in the engine) stays as it is
   const it = (LIB.items || []).find(i => i.uuid === uuid);
   if (dk.info && dk.uuid !== uuid) {
-    Object.assign(dk, { uuid, info: null, peaks: null, stems: null, hasStems: false, level: null, t: 0, cue: 0, hot: new Map(), loop: null, pending: null, key: 0, preview: null,
-                        box: null, boxIn: false, secIdx: -1, win: null, zw: null, hover: null });
+    Object.assign(dk, songState(), { uuid, info: null });
     OVKEY[k] = ""; renderPads(k); renderLoop(k); renderKey(k); renderStems(k); renderTransport(k);
   }
   dk.coming = it ? { title: it.title, artist: it.artist } : null;
@@ -1428,8 +1431,7 @@ async function loadDeck(k, uuid, opts = {}) {
       dk.note = noGrid ? "No beat grid for this song, and Phrase DJ couldn't work one out: try its PHRASE EDITOR page" : `Can't load that song: ${e.message}`; if (noGrid) toast(dk.note); renderHead(k); } return; }
   if (tok !== dk.loadTok) return;
   if (info.noGrid) { resync = false; if (k === LEAD) { for (const j of followers()) setSync(j, false); LEAD = -1; } }
-  Object.assign(dk, { uuid, info, peaks: null, stems: null, hasStems: false, level: null, t: 0, cue: 0, hot: new Map(), loop: null, pending: null, key: 0, note: "Loading…", preview: null,
-                      box: null, boxIn: false, secIdx: -1, win: null, zw: null, hover: null, coming: null });
+  Object.assign(dk, songState(), { uuid, info, note: "Loading…", coming: null });
   OVKEY[k] = "";
   renderHead(k); renderPads(k); renderLoop(k); renderKey(k);
   api(`/api/peaks/${uuid}`).then(p => { if (dk.uuid === uuid && p.max) { dk.peaks = { rate: p.rate, max: b64(p.max), rms: p.rms ? b64(p.rms) : null }; OVKEY[k] = ""; } }).catch(() => {});
@@ -1462,9 +1464,7 @@ async function loadDeck(k, uuid, opts = {}) {
   post({ cmd: "dd.key", deck: k, semitones: 0 });
   for (const g of GROUPS) { dk.stem[g] = 1; dk.stemOn[g] = true; post({ cmd: "dd.stem", deck: k, group: g, v: 1 }); }
   post({ cmd: "dd.loop", deck: k, off: true });
-  // the cue: the first downbeat (a bar later if that's before the file starts, as some grids are)
-  dk.cue = 0;
-  if (info.beats.length) { let i = Math.max(0, info.firstDownBeatIndex); while (info.beats[i] < 0 && i + info.beatsPerBar < info.beats.length) i += info.beatsPerBar; dk.cue = Math.max(0, info.beats[i]); }
+  dk.cue = firstCue(info);
   const start = opts.t != null ? opts.t : dk.cue;
   post({ cmd: "dd.seek", deck: k, frame: Math.round(start * SR) }); dk.t = start;
   applyVol(k); post({ cmd: "dd.pitch", deck: k, rate: pitchRate(k) });
@@ -1494,8 +1494,7 @@ function ejectDeck(k) {
   if (dk.sync) setSync(k, false);
   dk.ksync = false;
   post({ cmd: "dd.eject", deck: k });
-  Object.assign(dk, { uuid: null, info: null, peaks: null, stems: null, hasStems: false, loading: false, level: null, playing: false, t: 0, cue: 0, hot: new Map(), loop: null, loopInAt: null,
-                      pending: null, key: 0, note: "", preview: null, box: null, boxIn: false, secIdx: -1, win: null, zw: null, hover: null });
+  Object.assign(dk, songState(), { uuid: null, info: null, loading: false, playing: false, loopInAt: null, note: "" });
   if (k === LEAD) LEAD = -1;
   OVKEY[k] = "";
   renderHead(k); renderStems(k); renderPads(k); renderTransport(k); renderKey(k); renderLoop(k); renderLib();
@@ -1514,7 +1513,7 @@ function deckMenu(k, e) {
 function adoptDeck(k, got, c) {
   const dk = D[k], I = dk.info;
   dk.t = got.t; dk.at = performance.now(); dk.playing = !!got.playing;
-  dk.cue = 0; if (I.beats.length) { let i = Math.max(0, I.firstDownBeatIndex); while (I.beats[i] < 0 && i + I.beatsPerBar < I.beats.length) i += I.beatsPerBar; dk.cue = Math.max(0, I.beats[i]); }
+  dk.cue = firstCue(I);
   post({ cmd: "dd.bars", deck: k, fd: I.firstDownBeatIndex || 0, bpb: I.beatsPerBar || 4 });
   if (c && !c.auto) {   // (from the other deck mode: its controls; from AUTO-MODE (auto): as it sounds, below, then its sync)
     Object.assign(dk, { pitch: c.pitch, key: c.key, stem: { ...dk.stem, ...c.stem }, stemOn: { ...dk.stemOn, ...c.stemOn }, eq: c.eq, filter: c.filter, fader: c.fader, loopN: c.loopN, loop: c.loop,
@@ -2750,14 +2749,14 @@ function drawStatic(k) {
 }
 // the hot cue boxes over deck k's overview: the strip on the overview's top edge, a box per cue at its place (kept
 // inside the overview's width); only rewritten when something changed
-function ovCues(k, cv, w, x) {
+function ovCues(k, cv, w, x, cues) {
   const q = $(`deck${k}`).querySelector(".ovq"); if (!q) return;
   const par = q.offsetParent; if (!par) return;
   const a = cv.getBoundingClientRect(), b = par.getBoundingClientRect();
   const left = Math.round(a.left - b.left - par.clientLeft), top = Math.round(a.top - b.top - par.clientTop);
   const pos = `${left},${top},${Math.round(w)}`;
   if (q.dataset.pos !== pos) { q.dataset.pos = pos; q.style.left = `${left}px`; q.style.top = `${top}px`; q.style.width = `${Math.round(w)}px`; }
-  const cs = x ? [...cuesOf(k)].sort((p, r) => p[0] - r[0]) : [];
+  const cs = x && cues ? [...cues].sort((p, r) => p[0] - r[0]) : [];
   const html = cs.map(([n, c]) => `<b style="left:${Math.max(6, Math.min(w - 6, Math.round(x(c.time))))}px;background:${cueColor(n)}"${c.name ? ` title="${esc(c.name)}"` : ""}>${n}</b>`).join("");
   if (q.dataset.html !== html) { q.dataset.html = html; q.innerHTML = html; }
 }
@@ -2782,12 +2781,12 @@ function drawOverview(k) {
     }
     OVIMG[k] = img;
   }
-  const x = I ? tt => tt / I.duration * w : null, t = I ? tShow(k) : 0;
+  const x = I ? tt => tt / I.duration * w : null, t = I ? tShow(k) : 0, cues = I ? cuesOf(k) : null;   // (the cues: read once a frame, for the key, the ticks and the boxes)
   // (redrawn only when what it shows changes: the playhead moves a pixel every second or so, and redrawing the canvas
   // every frame cost WebKit more than the scrolling waveform)
   const live = dk.live && dk.liveInfo && dk.liveInfo.done < 1 ? JSON.stringify(dk.liveRanges || []) : "";
-  const fkey = I ? `${key}|${WAVEV}|${Math.round(x(t) * dpr)}|${dk.loop ? `${dk.loop.a},${dk.loop.b}` : ""}|${[...cuesOf(k)].map(([n, c]) => `${n}:${c.time}`).join()}|${live}` : `${key}|${WAVEV}`;
-  if (cv.__fk === fkey && cv.__img === OVIMG[k] && cv.width === Math.round(w * dpr) && cv.height === Math.round(h * dpr)) { ovCues(k, cv, w, x); return; }
+  const fkey = I ? `${key}|${WAVEV}|${Math.round(x(t) * dpr)}|${dk.loop ? `${dk.loop.a},${dk.loop.b}` : ""}|${[...cues].map(([n, c]) => `${n}:${c.time}`).join()}|${live}` : `${key}|${WAVEV}`;
+  if (cv.__fk === fkey && cv.__img === OVIMG[k] && cv.width === Math.round(w * dpr) && cv.height === Math.round(h * dpr)) { ovCues(k, cv, w, x, cues); return; }
   cv.__fk = fkey; cv.__img = OVIMG[k];
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const ctx = cv.getContext("2d"); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
@@ -2796,7 +2795,7 @@ function drawOverview(k) {
   if (!I) { ovCues(k, cv, w, null); return; }
   ctx.fillStyle = css("--panel"); ctx.globalAlpha = 0.45; ctx.fillRect(0, 0, x(t), h); ctx.globalAlpha = 1;   // played
   if (dk.loop) { ctx.fillStyle = css("--loop-edge"); ctx.globalAlpha = 0.5; const a = x(timeAtBeat(I, dk.loop.a)); ctx.fillRect(a, 0, Math.max(2, x(timeAtBeat(I, dk.loop.b)) - a), h); ctx.globalAlpha = 1; }
-  for (const [n, c] of cuesOf(k)) { ctx.fillStyle = cueColor(n); ctx.fillRect(Math.round(x(c.time)) - 1, 0, 2, 7); }
+  for (const [n, c] of cues) { ctx.fillStyle = cueColor(n); ctx.fillRect(Math.round(x(c.time)) - 1, 0, 2, 7); }
   // live stems still coming: along the bottom, what's separated (bright) and what isn't yet (faint)
   if (dk.live && dk.liveInfo && dk.liveInfo.done < 1) {
     ctx.fillStyle = css("--muted"); ctx.globalAlpha = 0.35; ctx.fillRect(0, h - 3, w, 3);
@@ -2804,7 +2803,7 @@ function drawOverview(k) {
     for (const [a, b] of dk.liveRanges || []) ctx.fillRect(x(a), h - 3, Math.max(1, x(b) - x(a)), 3);
     ctx.globalAlpha = 1;
   }
-  ovCues(k, cv, w, x);
+  ovCues(k, cv, w, x, cues);
   ctx.fillStyle = css("--play"); ctx.fillRect(Math.max(0, Math.round(x(t)) - 1), 0, 2, h);   // (before the start: at its left edge)
 }
 // a meter, as Mixxx's (src/engine/enginevumeter.cpp): its bar is the average level, log10(32767 × mean|sample| / 1000
@@ -2895,8 +2894,11 @@ function frame(now) {
   if (now - LAST_FRAME < (busy ? 14 : 95)) return;
   LAST_FRAME = now; stripsLeft = STRIP_BUDGET;
   const fs = window.__frameStats, ft = fs ? performance.now() : 0;
-  for (const k of DECKS) { if (STATIC()) followBox(k); drawWave(k); drawOverview(k); readouts(k); drawVU(`vu${k}`, D[k]); spin(k); }
+  // (the readouts' text written once every deck is drawn and measured: written in between, each change made the next
+  // deck's measuring lay the page out again)
+  for (const k of DECKS) { if (STATIC()) followBox(k); drawWave(k); drawOverview(k); drawVU(`vu${k}`, D[k]); spin(k); }
   MX.vu *= 0.86; drawVU("vuh", HP);
+  for (const k of DECKS) readouts(k);
   sendLights(now);   // (the main level is still read: the headphone selftest uses it)
   blinkFX(); activePulse();
   if (fs) { const d = performance.now() - ft; fs.n++; fs.sum += d; fs.max = Math.max(fs.max, d); }

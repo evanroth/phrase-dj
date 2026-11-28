@@ -284,17 +284,14 @@ dialog.xstart .go { display: flex; justify-content: flex-end; gap: 8px; margin-t
 <script src="/hw-highlight.js"></script>
 <script src="/controller-lights.js"></script>
 <script src="/section-dice.js"></script>
+<script src="/autodj-shared.js"></script>
 <script>
-(() => {
-const $ = id => document.getElementById(id);
-const SR = 44100;
 const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine);
 try { const th = localStorage.getItem("djay.theme"); if (!window.__djayInvert && (th === "light" || th === "dark")) document.documentElement.dataset.theme = th; } catch (_) {}   // (in the app its theme script sets it)
 const q = new URLSearchParams(location.search);
 // the settings: AUTO-MODE's (Settings page, shared; what each means here: autodj/mashup.py), plus MASHUP's beat stretch;
 // the address can override them
 let SAVED = {}; try { SAVED = JSON.parse(localStorage.getItem("djay.autodj") || "{}") || {}; } catch (_) {}
-const setting = (k, d) => +(q.get(k) ?? SAVED[k] ?? d);
 const buildParams = () => ({
   keyRange: setting("keyRange", 2), bpmRange: setting("bpmRange", 5) / 100, stretchMax: setting("stretch", 8) / 100,
   blendMin: setting("blendMin", 4), blendMax: setting("blendMax", 16), transitionMax: setting("transitionMax", 32), playTime: setting("playTime", 60) / 100,
@@ -306,32 +303,11 @@ const PARAMS = buildParams();
 const INTRO_BARS = 8;   // the first beat plays this long alone before the first acapella comes in
 const EXPORT = Math.max(0, Math.min(240, +(q.get("export") || 0)));
 const X = { on: EXPORT > 0, id: `m${Date.now().toString(36)}`, total: 0, frames: 0, chunk: 0, wait: null, plays: [], list: [], cancelled: false, t0: 0 };
-const SECTION_TYPES = ["Verse", "Chorus", "Bridge", "Break", "Instrumental", "Intro", "Outro"];
-// (a colour theme may bring its own defaults: --sec-1 … --sec-7, "r, g, b", in SECTION_TYPES order; a song's own picks still win)
-// (read again when the theme deals new ones: Color Fills, the "djay-sections" event)
-const readSectionColors = () => [[30, 144, 255], [255, 140, 0], [0, 100, 0], [186, 85, 211], [184, 134, 11], [106, 90, 205], [107, 142, 35]].map((c, i) => {
-  const m = getComputedStyle(document.documentElement).getPropertyValue(`--sec-${i + 1}`).match(/(\d+)\D+(\d+)\D+(\d+)/);
-  return m ? [+m[1], +m[2], +m[3]] : c; });
 let SECTION_COLORS = readSectionColors();
-// (the Gradient theme: each section's second colour, --sec2-1 … --sec2-7; its waveform goes from the one to the other)
-const readSectionColors2 = () => [1, 2, 3, 4, 5, 6, 7].map(i => { const m = getComputedStyle(document.documentElement).getPropertyValue(`--sec2-${i}`).match(/(\d+)\D+(\d+)\D+(\d+)/); return m ? [+m[1], +m[2], +m[3]] : null; });
 let SECTION_COLORS2 = readSectionColors2();
 addEventListener("djay-sections", () => { SECTION_COLORS2 = readSectionColors2(); });
-const zf = (z, t) => Math.max(0, Math.min(1, (t - z.start) / Math.max(1e-6, z.end - z.start)));   // (how far into its section)
-const mixRGB = (c, c2, f) => { const q = Math.round(f * 48) / 48; return c.map((v, j) => Math.round(v + (c2[j] - v) * q)); };
 addEventListener("djay-sections", () => { SECTION_COLORS = readSectionColors(); });
-const KEY_MAJ = ["C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
-const KEY_MIN = ["Am", "B♭m", "Bm", "Cm", "C♯m", "Dm", "E♭m", "Em", "Fm", "F♯m", "Gm", "G♯m"];
-const CAM = [8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1];
-const keyOf = i => (i == null || i < 0 || i > 23) ? null : { name: i & 1 ? KEY_MIN[i >> 1] : KEY_MAJ[i >> 1], camelot: `${CAM[i >> 1]}${i & 1 ? "A" : "B"}` };
 const keyShift = (i, s) => i == null ? null : (((((i >> 1) + s) % 12) + 12) % 12 << 1) | (i & 1);
-const semis = n => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const mmss = (t, d = 1) => { const s = Math.round(Math.max(0, t) * 10 ** d) / 10 ** d; const m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(d).padStart(d ? 3 + d : 2, "0")}`; };
-// theme colours, read once and kept (reading them each frame made the browser recompute the page's styles); forgotten
-// when the theme, the highlight colour or the system's dark mode changes
-const CSSC = new Map();
-const css = n => { let v = CSSC.get(n); if (v === undefined) { v = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); CSSC.set(n, v); } return v; };
 new MutationObserver(() => CSSC.clear()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-palette", "class", "style"] });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => CSSC.clear());
 addEventListener("storage", () => CSSC.clear());
@@ -339,9 +315,8 @@ const UI = { zoom: 32, countUp: false };
 try { UI.zoom = [16, 32, 64].includes(+localStorage.getItem("djay.mashZoom")) ? +localStorage.getItem("djay.mashZoom") : 32; UI.countUp = localStorage.getItem("djay.timeCountUp") === "1"; } catch (_) {}
 const savePrefs = () => { try { localStorage.setItem("djay.mashZoom", UI.zoom); localStorage.setItem("djay.timeCountUp", UI.countUp ? "1" : "0"); } catch (_) {} };
 
-if (!NATIVE) { $("app").innerHTML = '<p class="native-only">MASHUP plays in the Phrase DJ app (it needs its four-deck engine). Open Phrase DJ and pick MASHUP from the mode menu.</p>'; return; }
+if (!NATIVE) { $("app").innerHTML = '<p class="native-only">MASHUP plays in the Phrase DJ app (it needs its four-deck engine). Open Phrase DJ and pick MASHUP from the mode menu.</p>'; throw new Error("MASHUP runs in the app"); }   // (the rest of the page needs the engine)
 
-const post = m => window.webkit.messageHandlers.engine.postMessage(m);
 addEventListener("error", e => post({ cmd: "log", msg: `mashup: ${e.message} @${e.lineno}` }));
 addEventListener("unhandledrejection", e => post({ cmd: "log", msg: `mashup: ${(e.reason && e.reason.stack) || e.reason}` }));
 const log = m => post({ cmd: "log", msg: `mashup: ${m}` });
@@ -358,10 +333,8 @@ async function apiRetry(u, body, what) {
 const api = (u, body) => fetch(u, { ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
                                     signal: AbortSignal.timeout(90000) })
   .then(r => r.json().then(j => { if (!r.ok && !j.next && !j.inst) throw new Error(j.error || r.status); return j; }));
-const say = h => { $("status").innerHTML = h; };
 // (the header's texts are cut to one line: each one's whole text in its tooltip)
 ["pl", "status", "msg"].forEach(id => { const el = $(id); if (el) new MutationObserver(() => { el.title = el.textContent; }).observe(el, { childList: true, characterData: true, subtree: true }); });
-const fail = t => { $("msg").textContent = t; $("msg").classList.remove("info"); };
 const note = t => { const el = $("msg"); el.textContent = t; el.classList.add("info"); clearTimeout(note.tm); note.tm = setTimeout(() => { if (el.textContent === t) el.textContent = ""; }, 6000); };
 
 // ---- decks: 0 / 1 the instrumentals (drums + other/bass), 2 / 3 the acapellas (vocals)
@@ -378,15 +351,7 @@ const beatIndexAt = (info, t) => {
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (b[m] <= t) lo = m; else hi = m; }
   return lo + (t - b[lo]) / (b[hi] - b[lo]);
 };
-const timeAtBeat = (info, x) => {
-  const b = info.beats, i = Math.floor(x);
-  if (i < 0) return b[0] + x * (b[1] - b[0]);
-  if (i >= b.length - 1) return b[b.length - 1] + (x - (b.length - 1)) * (b[b.length - 1] - b[b.length - 2]);
-  return b[i] + (x - i) * (b[i + 1] - b[i]);
-};
 const barBeat = (info, bar) => info.firstDownBeatIndex + bar * info.beatsPerBar;
-const frameOfBar = (info, bar, beatOff = 0) => Math.round(timeAtBeat(info, barBeat(info, bar) + beatOff) * SR);
-const barAt = (info, t) => Math.floor((beatIndexAt(info, t) - info.firstDownBeatIndex) / info.beatsPerBar);
 const fracBar = k => (beatIndexAt(D[k].info, D[k].t) - D[k].info.firstDownBeatIndex) / D[k].info.beatsPerBar;
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 // the playing acapella against the instrumental: its bar = aqBars() · the instrumental's bar + dAnow(). S.qA: its beats
@@ -634,8 +599,6 @@ async function prepareNext() {
 // instrumental that's master); fade and sweep lengths and an echo's beat in the target deck's own frames. Going out: an
 // echo cuts on the line and rings on; a fade or a sweep takes the bar(s) before the line (then the stem is cut on it).
 // Coming in: a fade or a sweep runs over the bar(s) before the line and is full on it (not before the deck starts)
-const SWEEP = { hpf: { out: [40, 6000], in: [6000, 30] }, lpf: { out: [18000, 150], in: [150, 18000] } };
-const FADING = new Set(["fade", "hpf", "lpf"]);
 function gainMoves(st, pl, cueFrame) {
   const O = pl.M, k = deckOf(pl, st), T = D[k].info, oF = (bar, b = 0) => frameOfBar(O, bar, b), at = oF(st.oBar), n = st.fxBars || 1;
   const tb = (beatOf(pl, k, st.oBar) - T.firstDownBeatIndex) / T.beatsPerBar, tF = (bar, b = 0) => frameOfBar(T, bar, b);
@@ -687,7 +650,7 @@ function buildMoves(pl, thr = null) {
     if (st.kind === "gain") { if (!ovr(target, st.group)) gainMoves(st, pl, cueFrame).forEach(x => moves.push({ clock: m, target, group: st.group, ...x })); }   // (a stem you set by hand stays)
     else if (st.kind === "key" && st.deck === "inst") moves.push({ clock: m, frame: oF(st.oBar), target: m, kind: "key", part: st.part || "music", semitones: st.semitones });
     else if (st.kind === "stop") {   // after its last echo has rung out
-      const T = D[target].info, ring = Math.max(0, ...pl.steps.filter(x => x.kind === "gain" && deckOf(pl, x) === target && x.fx === "echo")
+      const ring = Math.max(0, ...pl.steps.filter(x => x.kind === "gain" && deckOf(pl, x) === target && x.fx === "echo")
         .map(x => (x.oBar - st.oBar) * O.beatsPerBar + (x.echoBeats || 8) / (target === pl.vout && pl.vout !== m ? pl.aqBeats || 1 : 1) + 1));
       moves.push({ clock: m, frame: oF(st.oBar, Math.max(st.afterBeats || 0, ring)), target, kind: "stop" });
     }
@@ -702,12 +665,9 @@ function buildMoves(pl, thr = null) {
 }
 function sendPlan(pl) { post({ cmd: "adj.schedule", moves: buildMoves(pl) }); }
 // an edited change (an effect dragged longer or changed): the moves from a second ahead are dropped and sent again
-const EDIT_LEAD = 1.0;
 const editFrame = () => Math.round((D[S.inst].t + EDIT_LEAD) * SR);
 // ---- stems by hand: click a stem lane's name to turn that stem on or off. It stays as you set it while its song plays
 // (the planned changes' moves for it are skipped); once the song has finished (its deck stops) MASHUP is back in charge
-const OVR = new Map();   // "deck group" → {value, beat (where you set it, on the deck's beats), uuid}
-const ovr = (k, g) => { const o = OVR.get(`${k}${g}`); return o && o.uuid === D[k].uuid ? o : null; };
 function toggleStem(k, g) {
   const dk = D[k], I = dk.info;
   if (X.on) { note("Not while exporting"); return; }
@@ -767,7 +727,6 @@ function vocalDone(pl) {
 // what's heard now (the waveforms are drawn at it): the engine's place less how long the sound takes to come out
 // (LAG: its stretcher's and the output device's delays, × the deck's speed)
 let LAG = 0;
-const tShow = k => { const dk = D[k]; return dk.playing ? Math.max(0, dk.t - LAG * (dk.rate || 1)) : dk.t; };
 function tick(d) {
   LAG = d.lag || 0;
   d.decks.forEach((x, i) => { if (!D[i]) return; D[i].t = x.t; D[i].playing = x.playing; D[i].rate = (d.rates && d.rates[i]) || 1; D[i].gains = d.gains ? d.gains[i] : null; noteGains(i);
@@ -797,7 +756,6 @@ function tick(d) {
 // than a moment with nothing coming back within a bar: the strongest stem that's down but has something to play comes
 // back; else the instrumental changes now. And an instrumental about to run out with no instrumental change on the
 // way gets one now, before it ends (rather than starting again from silence). Every intervention is logged.
-const SIL = { floor: 0.03, since: 0, lastFix: 0 }, GI = { V: 0, D: 1, B: 2 };
 function soundOf(k, secs) {
   const dk = D[k]; if (!dk || !dk.playing || !dk.info) return 0;
   const t0 = dk.t, t1 = dk.t + Math.max(0.05, secs) * Math.max(0.25, dk.rate);
@@ -805,12 +763,6 @@ function soundOf(k, secs) {
   let sum = 0;
   for (const g of ["V", "D", "B"]) { const e = dk.stems[g]; if (e) sum += dk.gains[GI[g]] * envAt(e, dk.stems.rate, t0, t1)[1]; }
   return sum;
-}
-function audibleEnd(k) {
-  const dk = D[k], p = dk.peaks; if (!dk.info) return 0;
-  if (!p || !p.rms) return dk.info.duration;
-  if (p.endFor !== dk.uuid) { let i = p.rms.length - 1; while (i > 0 && p.rms[i] / 255 < SIL.floor) i--; p.end = (i + 1) / p.rate; p.endFor = dk.uuid; }
-  return p.end;
 }
 function beatNow(why) {   // the instrumental changes as soon as a phrase allows
   S.next = "beat"; S.hurry[0] = true; dropPlan(); S.holdUntil = 0;
@@ -921,7 +873,6 @@ if (q.get("selftest") === "tx") (async () => {
   emergencyDeck(v); await wait(9000); log2(`Emergency on ${LABEL[v]}: still playing ${D[v].playing} after 9 s; instrumental playing ${D[S.inst].playing}`);
 })();
 // ---- export: plan → render a chunk → tick → plan … (time moves only when a chunk renders); a tracklist beside the MP3
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 function logTrack(kind, info, shift) {
   if (!X.on || !info) return;
   const key = keyOf(keyShift(info.keyIndex, shift || 0));
@@ -934,7 +885,6 @@ function beginExport(name) {
   X.name = `Mashup ${name} ${stamp} (${len})`.replace(/[/:\\]/g, "-");
   return new Promise((res, rej) => { X.begun = { res, rej }; post({ cmd: "adj.export.begin", minutes: EXPORT, title: `Mashup · ${name} · ${stamp}`, file: X.name }); });
 }
-const renderChunk = sec => new Promise(res => { X.wait = res; X.chunk = sec * SR; post({ cmd: "adj.export.render", seconds: sec }); });
 async function runExport() {
   document.body.classList.add("exporting");
   ["pause", "next-beat", "next-voc", "xsel"].forEach(id => { $(id).hidden = true; }); $("stop").hidden = false;
@@ -951,11 +901,6 @@ async function runExport() {
   if (X.cancelled) return;
   say("Finishing the MP3…");
   finishExport();
-}
-function finishExport() {   // (no tracklist sent: the app writes no .txt)
-  X.tracklist = exportTracklist();
-  const head = `${X.name}\n${"=".repeat(X.name.length)}\n\n`;
-  post({ cmd: "adj.export.finish", ...(X.tracklist ? { tracklist: head + X.list.join("\n") + "\n" } : {}) });
 }
 function exportDone(d) {
   X.done = true;
@@ -975,9 +920,6 @@ function exportProgress() {
 
 // ---- the two libraries: instrumentals (the beats come from here) and acapellas; a song you pick comes in next
 // on its side (at that side's next change)
-const SORTS = [["n", "#", "Playlist order"], ["title", "Name", "Name"], ["bpm", "BPM", "Tempo"], ["key", "Key", "Key (Camelot wheel)"]];
-const camRank = i => { const c = keyOf(i); return c ? parseInt(c.camelot, 10) * 2 + (c.camelot.endsWith("B") ? 1 : 0) : null; };
-const sortVal = (it, by) => by === "title" ? (it.title || "").toLowerCase() : by === "bpm" ? (it.bpm ? +it.bpm : null) : by === "key" ? camRank(it.key) : it.n;
 function libCompare(k) {
   const { by, dir } = LIB.sort[k];
   return (a, b) => {
@@ -999,9 +941,6 @@ function buildLib(k) {
   };
   el.querySelector("input").oninput = e => { LIB.filter[k] = e.target.value; renderLib(k); };
 }
-// a folder of playlists heads its own group: "All of <folder>" plays every song of every playlist in it
-const plGroup = p => (p.folder ? [...p.path, p.name] : p.path).join(" › ");
-const plName = p => (p.folder ? `All of ${p.name} (${p.playlists} playlist${p.playlists === 1 ? "" : "s"})` : p.name);
 function loadPlaylists() {
   api("/api/playlists").then(j => {
     LIB.playlists = j.playlists || [];
@@ -1087,7 +1026,6 @@ function tailStops(skip) {
 // dropped and another chosen; the opening acapella not yet in, and the first instrumental waiting for play (the page
 // starts over), too. What's playing plays on. (The server never chooses an excluded song, but one chosen before it
 // was excluded still played)
-const excludedNow = u => !!(u && window.LibMarks && LibMarks.isExcluded(u));
 function dropExcluded() {
   if (X.on) return;
   if (S.armed && D[S.inst] && !D[S.inst].playing && excludedNow(D[S.inst].uuid)) {
@@ -1145,14 +1083,12 @@ function buildDeck(k) {
   el.querySelector(".tp-loop button").onclick = () => setLoop(k, !D[k].loop);
   el.querySelector(".tp-loop select").onchange = () => { if (D[k].loop) setLoop(k, true); };
 }
-const cueColor = n => css(`--cue-${((n - 1) % 8) + 1}`);
 // ---- change controls (each deck's header, where the hot cues were; the hot cues stay on the waveform): Next ·
 // Extend · Shorten · Emergency
 //   Next: this deck's part (the instrumental, or the vocals) changes as soon as a phrase allows
 //   Extend / Shorten: the coming change, into the same song, a phrase line later / as soon as the phrases allow
 //   Emergency: an acapella echoes out on its next beat (the beat plays on); on the instrumental, the next instrumental
 //   at the soonest phrase (cutting the beat would leave a gap)
-function phraseLines(info) { return [...new Set([...(info.lines || []), ...(info.phrases || [])])].sort((a, b) => a - b); }
 const planBar = pl => pl.kind === "beat" ? pl.startOBar : pl.inOBar;
 function changeState(k) {
   const pl = S.plan, M = D[S.inst].info, busy = X.on || !D[S.inst].playing || changeStarted();
@@ -1195,7 +1131,6 @@ function renderCues(k) {
   lb.setAttribute("aria-pressed", dk.loop ? "true" : "false"); lb.disabled = !dk.loop && !live;
 }
 const headKey = ["", "", "", ""];
-let AUTOGAIN = true;
 try { AUTOGAIN = localStorage.getItem("djay.autoGainOn") !== "0"; } catch (_) {}   // (set on the Settings page; on unless turned off there)
 // Settings closed over this page (the gear opens it on top: the set plays on): what changed applies now; the stem
 // count shapes the decks, so it applies when MASHUP next starts
@@ -1224,7 +1159,6 @@ function renderGain(k) {
 const canTouch = k => !X.on && !S.paused && D[k].playing && !!D[k].info && (k === S.inst || (k === S.voc && !S.carried)) && !changeStarted();
 const whyNot = k => X.on ? "Not while exporting" : S.paused ? "Paused" : !D[k].playing || !(k === S.inst || k === S.voc) ? "Only on the playing instrumental or the acapella singing"
   : changeStarted() ? "Not during a change: wait for it to finish" : "";
-const bpbOf = k => D[k].info.beatsPerBar;
 const snapBar = (I, b) => I.firstDownBeatIndex + Math.round((b - I.firstDownBeatIndex) / I.beatsPerBar) * I.beatsPerBar;
 const floorBar = (I, b) => I.firstDownBeatIndex + Math.floor((b - I.firstDownBeatIndex + 1e-6) / I.beatsPerBar) * I.beatsPerBar;
 function fireAt(dk) {   // the next bar line, a little ahead so the engine has it in time
@@ -1300,7 +1234,6 @@ function gainAtSteps(pl, steps, v, ob) {
   }
   return v;
 }
-const clamp01 = v => Math.max(0, Math.min(1, v));
 // a deck's stem level at its beat b, as drawn and as stem clicks judge it. The engine's own levels (each tick) are
 // the truth: behind the playhead, the levels it had then (kept as they changed); ahead, the plans' moves, and a stem
 // no plan moves from here on stays as the engine has it now (the lanes never disagree with what's heard)
@@ -1338,9 +1271,6 @@ function filterAt(pl, steps, ob) {
   }
   return null;
 }
-// how much of a group a filter lets through, 0..1 (its cutoff on a log scale, 20 Hz–20 kHz): a high-pass rising takes
-// more and more away, a low-pass falling too; so every sweep in rises and every sweep out falls, like a fade
-const passes = f => { const x = clamp01(Math.log(f.f / 20) / Math.log(1000)); return f.hp ? 1 - x : x; };
 function echoAt(pl, k, steps, b) {
   const s = steps.find(x => x.value === 0 && x.fx === "echo"); if (!s) return 0;
   const j = b - beatOf(pl, k, s.oBar), reps = s.echoBeats || 8;
@@ -1355,7 +1285,7 @@ function fxSpan(pl, k, g) {   // the O bars where a change's automation shows on
 }
 function drawAuto(ctx, pl, k, g, y0, hgt, w, bAt, colors) {
   const span = fxSpan(pl, k, g), steps = stepsFor(pl, k, g); if (!span || !steps.length) return;
-  const I = D[k].info, yv = v => y0 + 2 + (1 - v) * (hgt - 4), yf = f => y0 + 2 + (1 - Math.log(f / 20) / Math.log(1000)) * (hgt - 4);
+  const I = D[k].info, yv = v => y0 + 2 + (1 - v) * (hgt - 4);
   const vol = [], filt = [], echo = [];
   for (let px = 0; px <= w; px++) {
     const b = bAt(px), t = timeAtBeat(I, b);
@@ -1393,14 +1323,10 @@ function drawAuto(ctx, pl, k, g, y0, hgt, w, bAt, colors) {
   }
   line(vol.map((v, px) => (filt[px] ? null : v)), yv, colors.vol, 1.75, true);   // (under a sweep, its line says it)
 }
-const FX_TAG = { out: { echo: "ECHO OUT", hpf: "HPF OUT", lpf: "LPF OUT", fade: "FADE OUT", cut: "OUT" }, in: { fade: "FADE IN", hpf: "HPF IN", lpf: "LPF IN", cut: "IN" } };
-const GROUP_NAME = { V: "vocals", D: "drums", B: "instrumental", OT: "other", BA: "bass" };
 
 // ---- editing the coming change (as on the AUTO-MODE screen): drag the handle at an effect's end to make it longer or
 // shorter, right-click a tag to change the effect; FXHIT / FLAGS / GEO are rebuilt by every draw
 const FXHIT = [[], [], [], []], FLAGS = [[], [], [], []], GEO = [null, null, null, null], STEMHIT = [[], [], [], []];
-const stemAt = (k, x, y) => (STEMHIT[k] || []).find(r => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
-let DRAG = null;
 function fxStart(st) { const pl = S.plan; return Math.min(...gainMoves(st, pl, pl.cue ? pl.cue.frame : null).map(x => x.frame)); }
 const canEdit = st => !X.on && !!S.plan && S.plan.steps.includes(st) && !!D[S.plan.tgt].info && fxStart(st) > editFrame() + 0.2 * SR;
 function fxEdge(pl, k, st) {
@@ -1419,11 +1345,6 @@ function fxHandles(ctx, pl, k, st, tx, tw, y0, hgt, toX, w, C) {
   ctx.fillStyle = C.panel; ctx.fillRect(ex - 1, gy + gh / 2 - 4, 1, 8); ctx.fillRect(ex + 1, gy + gh / 2 - 4, 1, 8);
   FXHIT[k].push({ kind: "edge", st, pl, ed, x0: ex - 7, x1: ex + 7, y0, y1: y0 + hgt });
 }
-function hitFx(k, x, y) {
-  const hs = FXHIT[k] || [], inn = h => x >= h.x0 && x <= h.x1 && y >= h.y0 && y <= h.y1;
-  return hs.find(h => h.kind === "edge" && inn(h)) || hs.find(h => h.kind === "tag" && inn(h)) || null;
-}
-const flagAt = (k, x, y) => GEO[k] && y <= GEO[k].FL + 1 ? (FLAGS[k] || []).find(f => x >= f.x0 && x <= f.x1) : null;
 function cvDown(k, e) {
   if (e.button !== 0 || !GEO[k]) return;
   closeMenu();
@@ -1467,13 +1388,11 @@ function cvUp(k, e) {
   if (b <= a) b = a + I.beatsPerBar;
   loopRange(k, a, b);
 }
-function cvCancel() { if (DRAG && DRAG.type === "fx") Object.assign(DRAG.st, DRAG.orig); DRAG = null; }
 function dragFx(k, x) {   // an effect's length in beats, a beat a step (at most a bar)
   const st = DRAG.st, pl = S.plan, bpb = pl.M.beatsPerBar, ob = obOf(pl, k, GEO[k].bAt(x));
   if (FADING.has(st.fx)) st.fxBars = Math.max(1, Math.min(64, Math.round((st.oBar - ob) * bpb))) / bpb;
   else if (st.fx === "echo") st.echoBeats = Math.max(1, Math.min(32, Math.round((ob - st.oBar) * bpb)));
 }
-const lenText = (beats, bpb) => beats % bpb === 0 ? `${beats / bpb} bar${beats === bpb ? "" : "s"}` : `${+beats.toFixed(2)} beat${beats === 1 ? "" : "s"}`;
 function commitFx(d) {
   const st = d.st;
   if (st.fxBars === d.orig.fxBars && st.echoBeats === d.orig.echoBeats) return;
@@ -1482,8 +1401,6 @@ function commitFx(d) {
   const bpb = S.plan.M.beatsPerBar, len = st.fx === "echo" ? lenText(st.echoBeats, bpb) : lenText(Math.round(st.fxBars * bpb * 100) / 100, bpb);
   note(`${FX_TAG[st.value > 0 ? "in" : "out"][st.fx]} ${GROUP_NAME[st.group]}: ${len}`);
 }
-const FX_OPTS = { out: [["echo", "Echo out"], ["hpf", "High-pass sweep out"], ["lpf", "Low-pass sweep out"], ["fade", "Fade out"], ["cut", "Cut out (instant)"]],
-                  in: [["fade", "Fade in"], ["hpf", "High-pass sweep in"], ["lpf", "Low-pass sweep in"], ["cut", "Straight in (no fade)"]] };
 function cvMenu(k, e) {
   e.preventDefault();
   const h = hitFx(k, e.offsetX, e.offsetY);
@@ -1491,43 +1408,9 @@ function cvMenu(k, e) {
   if (!h.ed) { note(h.pl === S.plan ? "That effect has started (or is about to): it can't be changed now" : "That change is done"); return; }
   openMenu(h.st, e.clientX, e.clientY);
 }
-function openMenu(st, x, y) {
-  const mn = $("fxmenu"), role = st.value > 0 ? "in" : "out", cur = st.fx || "cut";
-  mn.innerHTML = `<div class="hd">${role === "in" ? "Bring in" : "Take out"} · ${esc(GROUP_NAME[st.group])}</div>` +
-    FX_OPTS[role].map(([v, t]) => `<button type="button" role="menuitemradio" aria-checked="${v === cur}" data-fx="${v}">${t}</button>`).join("") +
-    `<div class="ft">Drag the handle at an effect's end to change its length</div>`;
-  mn.hidden = false;
-  mn.style.left = `${Math.max(4, Math.min(x, innerWidth - mn.offsetWidth - 8))}px`; mn.style.top = `${Math.max(4, Math.min(y, innerHeight - mn.offsetHeight - 8))}px`;
-  mn.querySelectorAll("button").forEach(b => { b.onclick = () => { closeMenu(); changeFx(st, b.dataset.fx); }; });
-  const bs = [...mn.querySelectorAll("button")];
-  mn.onkeydown = ev => { const i = bs.indexOf(document.activeElement);
-    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); bs[(i + (ev.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus(); } };
-  (mn.querySelector('[aria-checked="true"]') || bs[0]).focus();
-}
-function closeMenu() { $("fxmenu").hidden = true; }
 addEventListener("pointerdown", e => { if (!$("fxmenu").hidden && !$("fxmenu").contains(e.target)) closeMenu(); }, true);
 addEventListener("keydown", e => { if (e.key === "Escape") { closeMenu(); cvCancel(); } });
-function changeFx(st, fx) {
-  if (!canEdit(st)) { note("Too late: that effect starts within the next second"); return; }
-  const was = { fx: st.fx, fxBars: st.fxBars, echoBeats: st.echoBeats };
-  st.fx = fx;
-  if (FADING.has(fx) && !st.fxBars) st.fxBars = 1;
-  if (fx === "echo" && !st.echoBeats) st.echoBeats = 8;
-  if (!canEdit(st)) { Object.assign(st, was); note("Too late for that one: it would start within the next second"); return; }
-  requeue();
-  note(`${GROUP_NAME[st.group]}: ${FX_OPTS[st.value > 0 ? "in" : "out"].find(o => o[0] === fx)[1].toLowerCase()}`);
-}
 
-// a tempo readout that doesn't flicker: smoothed (slowly through small wobbles, fast through a real move), and the shown
-// number only moves once the smoothed tempo is 3/4 of a step (0.075 BPM) away from it; a big change (a new song, a
-// tempo fader pulled) shows at once
-function steadyBpm(dk, v, id) {
-  let s = dk.bpmShown;
-  if (!s || s.id !== id || Math.abs(v - s.avg) > 1.5) s = dk.bpmShown = { id, avg: v, shown: Math.round(v * 10) / 10 };
-  s.avg += (v - s.avg) * (Math.abs(v - s.avg) > 0.25 ? 0.25 : 0.05);   // a real move follows fast; a wobble doesn't
-  if (Math.abs(s.avg - s.shown) >= 0.075) s.shown = Math.round(s.avg * 10) / 10;
-  return s.shown;
-}
 function roleOf(k) {
   const dk = D[k], pl = S.plan, m = S.inst;
   if (!dk.info) return [S.preparing && pl == null && ((S.next === "beat" && k === 1 - m) || (S.next === "vocal" && k === idleVoc())) ? "Loading…" : "Empty", ""];
@@ -1543,12 +1426,6 @@ function roleOf(k) {
   if (pl && pl.kind === "vocal" && pl.tgt === k) return [`Next${bars(pl.inOBar)}`, "next"];
   return ["–", ""];
 }
-// how far from its own tempo a deck plays now (the speed the engine plays it at): "+2.4%"; nothing at its own speed
-const speedChip = dk => {
-  if (!dk.info || !dk.playing || Math.abs(dk.rate - 1) < 0.0005) return "";
-  const pc = (dk.rate - 1) * 100;
-  return `<small class="dv" title="Playing ${pc > 0 ? "faster" : "slower"} than its own ${dk.info.bpm.toFixed(1)} BPM">${pc > 0 ? "+" : "−"}${Math.abs(pc).toFixed(1)}%</small>`;
-};
 function updateHeaders() {
   for (const k of [0, 1, 2, 3]) {
     const el = $(`deck${k}`), dk = D[k], I = dk.info;
@@ -1597,30 +1474,12 @@ const SECTION_SHORT = { Verse: "V", Chorus: "C", Bridge: "Br", Break: "Bk", Inst
 // on the 1 of the bar), then settles; its bottom stays put. Taller only, never wider. b: the playhead's beat
 // (fractional beat index); returns 0 … 1.
 let PULSE = (() => { try { return localStorage.getItem("djay.playheadPulse") !== "0"; } catch (_) { return true; } })();
-// the playhead: a thin red line over the waveform (y … y + h) with a red arrow on its top; when it pulses its top (and
-// arrow) goes `ext` px higher, its bottom stays put
-function playheadLine(ctx, px, y, h, ext, color) {
-  ctx.fillStyle = color; ctx.fillRect(px - 0.5, y - ext, 1, h + ext);
-  // two arrows: one stays at the waveform's top (y), one rides the line's top as it pulses (y - ext)
-  for (const ty of ext > 0.05 ? [y, y - ext] : [y]) { ctx.beginPath(); ctx.moveTo(px - 5, ty - 6); ctx.lineTo(px + 5, ty - 6); ctx.lineTo(px, ty); ctx.fill(); }
-}
-const pulseOf = (b, fd, bpb) => {
-  if (!PULSE || !(b >= 0)) return 0;
-  const n = bpb || 4, i = Math.floor(b), one = (((i - (fd || 0)) % n) + n) % n === 0;
-  return (one ? 1 : 0.45) * Math.exp(-5 * (b - i));
-};
 function typeColor(I, T, a = 1, f = null) {
   // (a colour set for the type in Settings: that, as --sec-N; Color Fills: the theme's, from the site's 12)
   const nm = !(window.__djaySecColor && __djaySecColor(T)) && !(window.__djayFills && __djayFills()) && I.colors && I.colors[T];
   if (nm && (!window.SectionDice || SectionDice.usable(nm))) return { name: nm, a };   // (never one like the playhead's red)
   const i = SECTION_TYPES.indexOf(T), c0 = SECTION_COLORS[i] || [32, 178, 170], c2 = f != null && SECTION_COLORS2[i], c = c2 ? mixRGB(c0, c2, f) : c0;
   return { name: `rgb(${c[0]},${c[1]},${c[2]})`, a };
-}
-const fill = (ctx, c) => { ctx.fillStyle = c.name; ctx.globalAlpha = c.a; };
-function envAt(env, rate, t0, t1) {
-  let m = 0, r = 0;
-  for (let i = Math.max(0, Math.floor(t0 * rate)), e = Math.min(env.max.length - 1, Math.ceil(t1 * rate)); i <= e; i++) { if (env.max[i] > m) m = env.max[i]; if (env.rms && env.rms[i] > r) r = env.rms[i]; }
-  return [m / 255, (env.rms ? r : m * 0.6) / 255];
 }
 // where deck k is on its own beats: where it plays, or (waiting to come in) where the plan lines it up with the beat
 function deckX(k, w, PX, X0) {
@@ -1635,9 +1494,7 @@ function deckX(k, w, PX, X0) {
 // off by hand on its own
 const STEM4 = (() => { try { return new URLSearchParams(location.search).get("stems") === "4" || localStorage.getItem("djay.stems") === "4"; } catch (_) { return false; } })();   // (?stems=4: a test)
 const MUSIC = STEM4 ? [["OT", "Other"], ["BA", "Bass"], ["D", "Drums"]] : [["B", "Instrumental"], ["D", "Drums"]];
-const PARTS = new Set(["OT", "BA"]);
 const PART = {};   // deck → {uuid, OT, BA}: other / bass by hand (4 stems), until the deck's song changes
-const partOf = (k, g) => { const p = PART[k]; return p && p.uuid === D[k].uuid ? p[g] : 1; };
 const lanesFor = k => isVoc(k) ? [["V", "Vocals"]]
   : (k === S.inst && S.carried) || plansFor(k).some(pl => pl.carried && pl.vout === k) ? [["V", "Vocals"], ...MUSIC] : MUSIC;
 function drawDeck(k) {
@@ -1790,8 +1647,6 @@ const RANE = { name: "", kind: "", pm: [0, 0], lights: "", at: 0, filt: [0, 0], 
 // D the vocals (fader, GAIN, EQ; FILTER: C / D their own), put back on each new song (a load sets its deck flat). Not
 // on the crossfader. FX buttons A / B: that deck's effects on / off (as the Rane's paddle); FX select 1-3 one of them.
 const S3MX = [0, 1, 2, 3].map(() => ({ set: false, fader: 1, trim: 0.5, eq: [0.5, 0.5, 0.5], uuid: null }));
-const s3Line = v => v <= 0.005 ? 0 : 10 ** ((v < 0.5 ? (v - 0.5) * 60 : (v - 0.5) * 12) / 20);   // (TWO DECK's LEVEL knob)
-const s3EQ = v => v >= 0.5 ? 10 ** ((v - 0.5) / 0.5 * 6 / 20) : (v / 0.5) ** 2;
 function s3Apply(k) {
   const m = S3MX[k]; if (!m.set) return;
   post({ cmd: "dd.vol", deck: k, v: m.fader * m.fader * s3Line(m.trim) });
@@ -1815,7 +1670,6 @@ function s3Mixer(a, k, v) {
     default: return false;
   }
 }
-const PAD_COLORS = [48, 52, 7, 60, 12, 50, 13, 19];   // (the hot cue pads' colours, as TWO DECK's)
 const PAD_STEMS = STEM4 ? ["V", "OT", "BA", "D"] : ["V", "B", "B", "D"], SOLO_STEMS = STEM4 ? PAD_STEMS : ["V", "B", "D"];
 // a set deck's stem: on now (the engine's levels; other / bass: inside the instrumental, each its own level)
 // (the vocals: the acapella heard, if one is; else the instrumental's own)
@@ -1844,14 +1698,6 @@ function setStemTo(k, g, on) {
   }
   toggleStem(k, g);
 }
-// stem button / pad n: 1-4 on / off (vocals, other, bass, drums), 5-8 that one alone
-function raneStem(k, n) {
-  if (!D[k].info || n < 1 || n > 8) return;
-  const g = PAD_STEMS[(n - 1) % 4];
-  if (n <= 4) setStemTo(k, g, !stemIsOn(k, g)); else for (const x of SOLO_STEMS) setStemTo(k, x, x === g);
-}
-const raneSolo = (k, on) => SOLO_STEMS.every(x => on(x) === (x === "V"));
-const raneInst = (k, on) => SOLO_STEMS.every(x => on(x) === (x !== "V"));
 function raneHot(k, n) {
   const c = ((D[k].info && D[k].info.cues) || []).find(x => x.hotcue === n);
   if (c) jumpToCue(k, c); else note(`${LABEL[k]}: no hot cue ${n}`);
@@ -1867,17 +1713,12 @@ const RFX_DEF = [{ name: "none", p2: 0.5 }, { name: "Echo", n: 8, p2: 0.6 }, { n
   { name: "Filter", p2: 0.35 }, { name: "Bitcrusher", p2: v => v * 0.5 }, { name: "Tremolo", n: 5, p2: 0.8 }, { name: "Autopan", n: 5, p2: 0.8 }, { name: "Distortion", p2: 0.5 },
   { name: "Bounce", n: 6, p2: 1 }, { name: "Vinyl Stop", n: 7, p2: 0.5 }];
 const RFX = { fx: null, sel: null, beat: null, paddle: [false, false] };
-function rfxLoad() {
-  try { const a = JSON.parse(localStorage.getItem("djay.ddFX") || "null"); if (Array.isArray(a) && a.length >= 2) RFX.fx = a.slice(0, 2).map(d => d.map(f => ({ ...f, on: false }))); } catch (_) {}
-  if (!RFX.fx) RFX.fx = [0, 1].map(() => [1, 3, 2].map(type => ({ type, on: false, p1: 0.5, mix: 0.5, st: 15 })));
-}
 function rfxSend(k, i) {
   const f = RFX.fx[k][i], def = RFX_DEF[f.type] || RFX_DEF[0], p2 = typeof def.p2 === "function" ? def.p2(f.p1) : def.p2;
   post({ cmd: "dd.fx", deck: k, slot: i, type: f.type, p1: f.p1, p2, mix: f.on && RFX.paddle[k] ? f.mix : 0, stems: f.st == null ? 15 : f.st });
 }
 // (saved back: the knob and dry / wet only; TWO DECK's own armed effects stay as it left them)
 const rfxSave = () => { try { const a = JSON.parse(localStorage.getItem("djay.ddFX") || "null") || []; RFX.fx.forEach((d, k) => { a[k] = d.map((f, i) => ({ ...((a[k] || [])[i] || { ...f, on: false }), p1: f.p1, mix: f.mix })); }); localStorage.setItem("djay.ddFX", JSON.stringify(a)); } catch (_) {} };
-const rfxName = (k, i) => `Deck ${k + 1} ${(RFX_DEF[RFX.fx[k][i].type] || RFX_DEF[0]).name}`;
 function raneFX(a, k, v) {
   if (!RFX.fx) rfxLoad();
   if (a === "fxArm") {
@@ -1893,23 +1734,6 @@ function raneFX(a, k, v) {
     const j = Math.max(0, Math.min(n - 1, Math.min(n - 1, Math.floor(f.p1 * n)) + Math.sign(v - last))); f.p1 = (j + 0.5) / n;
     rfxSend(RFX.sel.k, RFX.sel.i); rfxSave();
   }
-}
-// Settings ▸ Controllers: what a controller's press or turn works here, highlighted (and its value magnified)
-// (hw_highlight.js). This screen shows fewer controls than TWO DECK: the rest light the deck's waveform
-function hwShow(d) {
-  const H = window.HWHighlight, k = d.deck, a = d.a, v = d.v;
-  if (!H || k == null || k > 1) return;
-  if ((a === "pad" && v < 0) || (["cue", "bend", "fxPaddle", "stemButton"].includes(a) && v === 0)) return;   // (a release)
-  const dq = sel => $(`deck${k}`) && $(`deck${k}`).querySelector(sel);
-  const wave = dq(".wv canvas"), time = dq(".tp-time .v"), loopSel = dq(".tp-loop select");
-  const fx = kk => $(`fxd${kk}`), filt = $(`fflt${k}`);
-  const P = {
-    play: [[$("pause")]], loop: [[dq(".tp-loop button")], loopSel], loopHalf: [[loopSel], loopSel], loopDouble: [[loopSel], loopSel], loopTurn: [[loopSel], loopSel],
-    lastCue: [[wave], time], acapella: [[wave]], instrumental: [[wave]], stemButton: [[wave]], pad: [[wave], time],
-    filter: [[filt], filt && filt.querySelector("[aria-valuetext]")],
-    fxArm: [[fx(v < 3 ? 0 : 1)]], fxParam: [[fx(k)]], fxDepth: [[fx(0), fx(1)]], fxBeats: [[fx(k)]], fxPaddle: [[fx(k)]], fxOn: [[fx(k)]], fxSlot: [[fx(k)]],
-  }[a];
-  if (P) H.touch(P[0], P[1] || null);
 }
 function raneAction(d) {
   if (X.on) return;
@@ -1992,7 +1816,6 @@ const gainUI = () => {
   post({ cmd: "adj.autogain", on: AUTOGAIN }); [0, 1, 2, 3].forEach(renderGain);
 };
 gainUI();
-const PICON = { play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>', pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>' };
 $("pause").onclick = () => {
   if (S.armed) { const go = S.armed; S.armed = null; $("pause").innerHTML = PICON.pause; $("pause").setAttribute("aria-label", "Pause"); say("Starting…"); go(); return; }
   if (!S.started && !D[S.inst].playing) return;   // (still choosing the first songs)
@@ -2003,27 +1826,6 @@ $("pause").onclick = () => {
 $("next-beat").onclick = () => hurry("beat");
 $("next-voc").onclick = () => hurry("vocal");
 // the export's first acapella: random, or one you choose (a dialog); the page reloads as the export
-// a track list beside the MP3: on unless you turned it off (here or in Settings ▸ AUTO-MODE's Export)
-function exportTracklist() { try { return localStorage.getItem("djay.exportTracklist") !== "0"; } catch (_) { return true; } }
-function startDialog(items, what) {
-  return new Promise(res => {
-    const d = document.createElement("dialog"); d.className = "xstart";
-    const ready = items.filter(it => it.stem === "done").sort((a, b) => (a.title || "").localeCompare(b.title || ""));
-    d.innerHTML = `<h2>Start the export with</h2>
-      <label><input type="radio" name="xs" value="r" checked> A random ${what}</label>
-      <label><input type="radio" name="xs" value="c"> This ${what}:</label>
-      <select aria-label="The first ${what}">${ready.map(it => `<option value="${esc(it.uuid)}">${esc(it.title || "–")}${it.artist ? ` – ${esc(it.artist)}` : ""}</option>`).join("")}</select>
-      <label class="xlist"><input type="checkbox"${exportTracklist() ? " checked" : ""}> Include a track list (.txt with time stamps)</label>
-      <div class="go"><button type="button" class="no">Cancel</button><button type="button" class="yes primary">Export</button></div>`;
-    document.body.appendChild(d);
-    const sel = d.querySelector("select"), done = v => { d.close(); d.remove(); res(v); };
-    sel.onfocus = sel.onchange = () => { d.querySelector('input[value="c"]').checked = true; };
-    d.querySelector(".no").onclick = () => done(null);
-    d.querySelector(".yes").onclick = () => { try { localStorage.setItem("djay.exportTracklist", d.querySelector(".xlist input").checked ? "1" : "0"); } catch (_) {} done(d.querySelector('input[value="c"]').checked ? sel.value : ""); };
-    d.addEventListener("cancel", () => done(null));
-    d.showModal();
-  });
-}
 $("export").onclick = async () => {
   if (!LIB.pl[0] || !LIB.pl[1]) { note("Choose both playlists first"); return; }
   if (!LIB.items[1]) { note("The acapellas are still loading"); return; }
@@ -2032,7 +1834,6 @@ $("export").onclick = async () => {
   const qs = new URLSearchParams({ inst: LIB.pl[0], voc: LIB.pl[1], export: $("xlen").value, ...(start ? { start } : {}) });
   location.href = `/mashup?${qs}`;
 };
-const currentTheme = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 $("invert").setAttribute("aria-pressed", String(currentTheme() === "light"));
 $("invert").onclick = () => {   // (the app's theme script inverts any theme, a palette one too)
   const t = window.__djayInvert ? window.__djayInvert() : currentTheme() === "dark" ? "light" : "dark";
@@ -2218,7 +2019,6 @@ const startFailed = e => { say(X.on ? "The export couldn't run" : "MASHUP couldn
 requestAnimationFrame(frame);
 loadPlaylists();
 (X.on ? runExport() : start()).catch(startFailed);
-})();
 
 // selftest: a chain of mode switches (?handtest=…), as on the other pages
 (() => { try {

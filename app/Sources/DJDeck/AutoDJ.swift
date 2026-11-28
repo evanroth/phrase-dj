@@ -46,21 +46,7 @@ extension AppDelegate {
             if let d = int("deck"), mx.decks.indices.contains(d) { emitLivePeaks(deck: d, mx.decks[d], all: true) }
         case "adj.start":
             guard let d = int("deck"), (0...1).contains(d) else { return }
-            if exporter == nil { ensureMixer() }   // an export renders silently
-            deck.pause()
-            mx.paused.store(false, ordering: .sequentiallyConsistent)
-            mx.clearMoves(); mx.unlock()
-            // carried on from another mode, still playing: it stays exactly as it sounds (its speed, key, stems, level,
-            // EQ, filter); only the other decks get flat channels
-            let carried = m["continue"] as? Bool == true && mx.decks[d].isPlaying
-            let keepRate = carried ? mx.rate(of: d) : 1
-            if mx.manual.exchange(false, ordering: .sequentiallyConsistent) {   // coming from two-deck mode: flat channels
-                for k in mx.decks.indices where !(carried && k == d) { mx.decks[k].resetStrip(); mx.setPitch(k, 1) }
-            }
-            mx.setMaster(d); mx.setBeatMul(1)
-            let dk = mx.decks[d]
-            // carried: on at exactly the speed it had (until a blend changes the tempo); else its own tempo
-            mx.masterFixedRate.store(keepRate.bitPattern, ordering: .releasing)
+            let (dk, carried) = startMaster(d, mx, m)
             mx.setTempo(bpm: 0)
             // fadeIn: frames for its stems to come up (an emergency change: from where they are, usually 0 on the
             // deck that last went out)
@@ -73,19 +59,7 @@ extension AppDelegate {
             for k in mx.decks.indices where k != d && !fadingOut.contains(k) && !spare.contains(k) && !mx.decks[k].independent.load(ordering: .relaxed) { mx.decks[k].stop() }
         case "mash.start":
             guard let d = int("inst"), (0...1).contains(d) else { return }
-            if exporter == nil { ensureMixer() }
-            deck.pause()
-            mx.paused.store(false, ordering: .sequentiallyConsistent)
-            mx.clearMoves(); mx.unlock()
-            // carried on from another mode, still playing: as it sounds (speed, key, stems, level, EQ, filter)
-            let carried = m["continue"] as? Bool == true && mx.decks[d].isPlaying
-            let keepRate = carried ? mx.rate(of: d) : 1
-            if mx.manual.exchange(false, ordering: .sequentiallyConsistent) {   // coming from two-deck mode: flat channels
-                for k in mx.decks.indices where !(carried && k == d) { mx.decks[k].resetStrip(); mx.setPitch(k, 1) }
-            }
-            mx.setMaster(d); mx.setBeatMul(1)
-            let dk = mx.decks[d]
-            mx.masterFixedRate.store(keepRate.bitPattern, ordering: .releasing)   // (carried: on at exactly the speed it had)
+            let (dk, carried) = startMaster(d, mx, m)
             mx.setTempo(bpm: carried ? 0 : (num("bpm") ?? 0))
             if !carried { dk.setGain(.vocals, m["vocals"] as? Bool == true ? 1 : 0, rampFrames: 64); dk.setGain(.drums, 1); dk.setGain(.otherBass, 1) }
             if !(m["continue"] as? Bool == true && dk.isPlaying) { dk.seek(frame: int("frame") ?? 0); dk.play() }
@@ -146,9 +120,27 @@ extension AppDelegate {
             mx.paused.store(false, ordering: .sequentiallyConsistent)
             mx.clearMoves(); mx.unlock()
             mx.decks.forEach { if !$0.independent.load(ordering: .relaxed) { $0.stop() } }   // (the scratch deck plays on)
-        default:
-            _ = num
+        default: break
         }
+    }
+
+    /// adj.start / mash.start: deck `d` alone as master, from a stop (the one-deck player paused, moves dropped, the lock
+    /// off). Carried on from another mode, still playing (`continue`), it stays exactly as it sounds (its speed, key,
+    /// stems, level, EQ, filter) and is on at exactly the speed it had (until a blend changes the tempo); only the other
+    /// decks get flat channels. Returns the deck, and whether it was carried.
+    private func startMaster(_ d: Int, _ mx: Mixer, _ m: [String: Any]) -> (Deck, Bool) {
+        if exporter == nil { ensureMixer() }   // an export renders silently
+        deck.pause()
+        mx.paused.store(false, ordering: .sequentiallyConsistent)
+        mx.clearMoves(); mx.unlock()
+        let carried = m["continue"] as? Bool == true && mx.decks[d].isPlaying
+        let keepRate = carried ? mx.rate(of: d) : 1
+        if mx.manual.exchange(false, ordering: .sequentiallyConsistent) {   // coming from two-deck mode: flat channels
+            for k in mx.decks.indices where !(carried && k == d) { mx.decks[k].resetStrip(); mx.setPitch(k, 1) }
+        }
+        mx.setMaster(d); mx.setBeatMul(1)
+        mx.masterFixedRate.store(keepRate.bitPattern, ordering: .releasing)
+        return (mx.decks[d], carried)
     }
 
     /// One timed move from the page: {kind, ...} → MixAction.
@@ -209,7 +201,7 @@ extension AppDelegate {
 
     func ensureMixer() {
         guard !mixerOn else { return }
-        do { try mixer.startOutput(bufferFrames: 256, volume: AppDelegate.outputVolume, deviceUID: mainOutputUID); mixerOn = true } catch { djLog("mixer output failed: \(error)") }
+        do { try mixer.startOutput(bufferFrames: 256, volume: AppDelegate.outputVolume, deviceUID: mainOutputUID); mixerOn = true } catch { djLog("mixer output failed: %@", "\(error)") }
         if mixerOn, cueWanted, !cueOutput.isRunning { startCue() }   // (the scratch deck switched on before anything played)
         if mixerOn { controllers?.applyRouting() }   // (a controller with its own mixer: the decks on its outputs)
     }
@@ -345,8 +337,8 @@ extension AppDelegate {
     }
 
     func emitADJ(_ name: String, _ d: [String: Any]) {
-        guard let json = try? JSONSerialization.data(withJSONObject: d), let s = String(data: json, encoding: .utf8) else { djLog("emit %@: not JSON", name); return }
-        web.evaluateJavaScript("window.__adjEvent && window.__adjEvent(\"\(name)\", \(s))") { _, err in
+        guard let js = hookScript("__adjEvent", name, d) else { if name != "tick" { djLog("emit %@: not JSON", name) }; return }
+        web.evaluateJavaScript(js) { _, err in
             if let err, name != "tick" { djLog("emit %@ failed: %@", name, "\(err)") }
         }
     }

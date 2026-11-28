@@ -48,7 +48,8 @@ final class LogFile: @unchecked Sendable {
         if handle == nil { open() }
         if size + data.count > limit { rotate(); open() }
         guard let handle else { return }
-        handle.write(data)
+        // (write(contentsOf:) throws on a full disk; the older write(_:) raised an exception, which ended the app)
+        guard (try? handle.write(contentsOf: data)) != nil else { return }
         size += data.count
     }
 

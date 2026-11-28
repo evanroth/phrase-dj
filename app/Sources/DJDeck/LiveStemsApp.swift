@@ -20,7 +20,7 @@ extension AppDelegate {
             sep.command = [home.appendingPathComponent("stems/.venv/bin/python").path, home.appendingPathComponent("stems/live.py").path]
         }
         sep.environment = env
-        sep.logFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/PhraseDJ-server.log")
+        sep.logFile = LogFile.dir.appendingPathComponent("PhraseDJ-server.log")
         sep.log = { msg in djLog("%@", msg) }
         preloadLiveEngine()
     }
@@ -60,8 +60,8 @@ extension AppDelegate {
         }
     }
 
-    /// The same for a song decoded whole (the single player): its mix copied into live stems.
-    func liveStems(for mix: PCM, engine: String?) -> (PCM, [PCM])? {
+    /// The same for a song decoded whole (the single player): its mix copied into live stems. Any thread.
+    nonisolated func liveStems(for mix: PCM, engine: String?) -> (PCM, [PCM])? {
         guard let engine, engine != "off" else { return nil }
         do {
             let live = try LiveStems(frames: mix.frames, engine: engine)

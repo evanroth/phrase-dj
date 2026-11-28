@@ -66,11 +66,17 @@ def _drive():
         return "The data drive"
 
 
+def _page(title, c):
+    """The template filled in: the song's data (compact's) last, so nothing in it is taken for a placeholder."""
+    data = json.dumps(c, separators=(",", ":")).replace("</", "<\\/")
+    with open(os.path.join(HERE, "viz_template.html")) as f:
+        tpl = f.read()
+    return tpl.replace("__DRIVE__", _drive()).replace("__TITLE__", title).replace("__DATA__", data)
+
+
 def render(d):
     """Return the track page body (no doctype/head skeleton) for an export dict."""
-    data = json.dumps(compact(d), separators=(",", ":")).replace("</", "<\\/")
-    tpl = open(os.path.join(HERE, "viz_template.html")).read()
-    return tpl.replace("__TITLE__", d["track"]["title"]).replace("__DATA__", data).replace("__DRIVE__", _drive())
+    return _page(d["track"]["title"], compact(d))
 
 
 def render_empty():
@@ -90,9 +96,7 @@ def render_empty():
                       "spectralColors": {"sampleRate": 4.921875, "channels": [[0] * 40, [0] * 40, [0] * 40]}}}
     c = compact(d)
     c["empty"] = True
-    data = json.dumps(c, separators=(",", ":")).replace("</", "<\\/")
-    tpl = open(os.path.join(HERE, "viz_template.html")).read()
-    return tpl.replace("__TITLE__", "Single").replace("__DATA__", data).replace("__DRIVE__", _drive())
+    return _page("Single", c)
 
 
 def main():

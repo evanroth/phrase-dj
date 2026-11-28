@@ -79,28 +79,23 @@ final class Controllers {
         MIDIInputPortCreateWithProtocol(client, "in" as CFString, ._1_0, &inPort) { [weak self] list, ref in
             let dev = Int(bitPattern: ref)   // (0: the Rane; else a generic device's id: MidiDevice)
             var msgs: [(UInt64, UInt8, UInt8, UInt8)] = []
-            let n = list.pointee.numPackets
-            var l = list.pointee
-            withUnsafeMutablePointer(to: &l.packet) { p0 in
-                var p = UnsafeMutablePointer<MIDIEventPacket>(p0)
-                for _ in 0..<n {
-                    // every message in the packet: the Rane sends some together (its FX paddle: its note and FX DEPTH's
-                    // value in one packet; only the first was read, so the paddle's "on" never came). UMP: a MIDI 1.0
-                    // channel voice message is one word (type 2); other types are skipped by their size
-                    // (read in place: a packet can be longer than the struct's 64 words)
-                    let count = Int(p.pointee.wordCount), ts = p.pointee.timeStamp
-                    let words = UnsafeRawPointer(p) + MemoryLayout<MIDIEventPacket>.offset(of: \.words)!
-                    var i = 0
-                    while i < count {
-                        let w = words.load(fromByteOffset: 4 * i, as: UInt32.self), type = Int(w >> 28)
-                        i += Controllers.umpWords[type]
-                        guard type == 2 else { continue }
-                        let st = UInt8((w >> 16) & 0xFF), d1 = UInt8((w >> 8) & 0x7F), d2 = UInt8(w & 0x7F)
-                        // the platters: deck 1 and 2's CC 6, here and now (their own time stamps say when they moved)
-                        if dev == 0 && st & 0xF0 == 0xB0 && d1 == 6 && st & 0x0F < 2 { self?.platterMessage(Int(st & 0x0F), Int(d2), Controllers.seconds(ts)) }
-                        else { msgs.append((ts, st, d1, d2)) }
-                    }
-                    p = MIDIEventPacketNext(p)
+            // every packet, read in place (a packet can be longer than the struct's 64 words; a copy of the list held the
+            // first packet only, and read past it for the others)
+            for p in list.unsafeSequence() {
+                // every message in the packet: the Rane sends some together (its FX paddle: its note and FX DEPTH's
+                // value in one packet; only the first was read, so the paddle's "on" never came). UMP: a MIDI 1.0
+                // channel voice message is one word (type 2); other types are skipped by their size
+                let count = Int(p.pointee.wordCount), ts = p.pointee.timeStamp
+                let words = UnsafeRawPointer(p) + MemoryLayout<MIDIEventPacket>.offset(of: \.words)!
+                var i = 0
+                while i < count {
+                    let w = words.load(fromByteOffset: 4 * i, as: UInt32.self), type = Int(w >> 28)
+                    i += Controllers.umpWords[type]
+                    guard type == 2 else { continue }
+                    let st = UInt8((w >> 16) & 0xFF), d1 = UInt8((w >> 8) & 0x7F), d2 = UInt8(w & 0x7F)
+                    // the platters: deck 1 and 2's CC 6, here and now (their own time stamps say when they moved)
+                    if dev == 0 && st & 0xF0 == 0xB0 && d1 == 6 && st & 0x0F < 2 { self?.platterMessage(Int(st & 0x0F), Int(d2), Controllers.seconds(ts)) }
+                    else { msgs.append((ts, st, d1, d2)) }
                 }
             }
             if !msgs.isEmpty {
@@ -401,7 +396,7 @@ final class Controllers {
             if mx.outputUID != dev.uid { mx.setOutput(uid: dev.uid) }
             mx.setExternalMixer(channels: mx.outputChannels)
             djLog("controllers: decks to the %@ outputs, each its own pair (%d channels; channel map %@)", Self.raneName, mx.externalChannels, "\(mx.outputChannelMap)")
-            startFXReturn(dev)
+            startFXReturn()
         } else if s3?.connected == true, let dev = devs.first(where: { $0.name == KontrolS3.productName }), app.mainUID(in: devs) == dev.uid {
             // the S3, chosen as the output (in Settings, or the system's default): the app mixes; the mix on its outputs
             // 1-2, the headphones on 3-4. Another output chosen: the S3 only controls, the mix plays there
@@ -968,8 +963,7 @@ final class Controllers {
     /// The Rane's software effects (djay's audio configuration for it: FX returns on outputs 7-8 deck 1, 9-10 deck 2).
     /// The Rane mixes the return in whatever its paddle does and cuts the channel while it's on, so the paddle moves the
     /// deck (its effects run in the deck) from its channel to the return (Mixer.setFXReturn / setPaddle)
-    private func startFXReturn(_ dev: OutputDevice) {
-        _ = dev
+    private func startFXReturn() {
         let mx = app.mixer
         mx.setFXReturn(returnFirst: mx.externalChannels >= 10 ? 6 : nil)
         djLog("controllers: FX return on outputs 7-10: a deck there while its paddle is on")
@@ -1074,11 +1068,11 @@ final class Controllers {
         _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, pk, 0, 1, &w)
         MIDISendEventList(outPort, to ?? raneDst, &list)
     }
-    /// CUE, a pad … pressed on the deck while its record rests under a hand (or PLAY, always): the deck lets go, so
-    /// the press does what it says (a held deck ignored it).
-    private func transportPressed(_ k: Int, always: Bool = false) {
+    /// CUE, a pad … pressed on the deck while its record rests under a hand: the deck lets go, so the press does what
+    /// it says (a held deck ignored it).
+    private func transportPressed(_ k: Int) {
         platLock.lock(); defer { platLock.unlock() }
-        guard plat.indices.contains(k), plat[k].hand, always || CACurrentMediaTime() - plat[k].lastMsg > 0.15 else { return }
+        guard plat.indices.contains(k), plat[k].hand, CACurrentMediaTime() - plat[k].lastMsg > 0.15 else { return }
         plat[k].hist.removeAll(); plat[k].steadyAt = 0; plat[k].steadyFrom = CACurrentMediaTime()
         letGo(k, &plat[k], "a CUE, pad or transport button pressed")
     }

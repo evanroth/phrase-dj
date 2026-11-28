@@ -23,23 +23,36 @@ def _path(uuid):
     return os.path.join(config.GRID_DIR, f"{uuid}.json")
 
 
-def load(uuid, nbeats):
-    """The overriding firstDownBeatIndex for a grid of `nbeats` beats, or None."""
+def _read(uuid):
+    """The song's file as it is, or None (no file, or one that can't be read)."""
     try:
-        e = json.load(open(_path(uuid)))
+        with open(_path(uuid)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _downbeat(e, nbeats):
+    """A downbeat fix's firstDownBeatIndex for a grid of `nbeats` beats, or None."""
+    try:
         fd = int(e["firstDownBeatIndex"])
         return fd if e.get("beats") == nbeats and 0 <= fd < nbeats else None
-    except (OSError, ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError):
         return None
+
+
+def _edit(e):
+    return e if isinstance(e, dict) and e.get("version") == VERSION else None
+
+
+def load(uuid, nbeats):
+    """The overriding firstDownBeatIndex for a grid of `nbeats` beats, or None."""
+    return _downbeat(_read(uuid), nbeats)
 
 
 def load_edit(uuid):
     """The song's grid edit, or None (no file, a downbeat fix, or a file that can't be read)."""
-    try:
-        e = json.load(open(_path(uuid)))
-    except (OSError, ValueError):
-        return None
-    return e if isinstance(e, dict) and e.get("version") == VERSION else None
+    return _edit(_read(uuid))
 
 
 def all_edits():
@@ -164,7 +177,8 @@ def apply(uuid, grid):
     came. A downbeat fix: djay's value goes to djayFirstDownBeatIndex."""
     if grid is None:
         return grid
-    edit = load_edit(uuid)
+    saved = _read(uuid)   # (read once: an edit, or a downbeat fix)
+    edit = _edit(saved)
     base_estimate(uuid, grid, edit)
     beats = grid.get("beats") or []
     if edit and beats:
@@ -173,36 +187,33 @@ def apply(uuid, grid):
         except (TypeError, ValueError, KeyError, IndexError):
             pass   # an edit that can't be applied never costs the song its grid
         return grid
-    fd = load(uuid, len(beats)) if beats else None
+    fd = _downbeat(saved, len(beats)) if beats else None
     if fd is not None:
         grid["djayFirstDownBeatIndex"] = grid.get("firstDownBeatIndex") or 0
         grid["firstDownBeatIndex"] = fd
     return grid
 
 
-def save(uuid, fd, nbeats, djay_fd, title=None, artist=None):
+def _write(uuid, data):
     config.makedirs_on_drive(config.GRID_DIR)
     out = _path(uuid)
     tmp = f"{out}.{os.getpid()}.tmp"
     with open(tmp, "w") as f:
-        json.dump({"uuid": uuid, "title": title, "artist": artist, "firstDownBeatIndex": fd,
-                   "djayFirstDownBeatIndex": djay_fd, "beats": nbeats,
-                   "updated": datetime.datetime.now().isoformat(timespec="seconds")}, f, indent=1)
+        json.dump({**data, "updated": datetime.datetime.now().isoformat(timespec="seconds")}, f, indent=1)
     os.replace(tmp, out)
+
+
+def save(uuid, fd, nbeats, djay_fd, title=None, artist=None):
+    _write(uuid, {"uuid": uuid, "title": title, "artist": artist, "firstDownBeatIndex": fd, "djayFirstDownBeatIndex": djay_fd,
+                  "beats": nbeats})
 
 
 def save_edit(uuid, edit, base, title=None, artist=None):
     """Save a grid edit made on the grid `base` (the grid as it is underneath the edit)."""
-    config.makedirs_on_drive(config.GRID_DIR)
-    out = _path(uuid)
-    tmp = f"{out}.{os.getpid()}.tmp"
     kept = clean(edit)
-    with open(tmp, "w") as f:
-        json.dump({"version": VERSION, "uuid": uuid, "title": title, "artist": artist,
-                   **({"baseSource": "phrase"} if base.get("estimate") else {}),
-                   "baseSig": djay_grid.signature(base.get("beats") or [], base.get("firstDownBeatIndex") or 0),
-                   **kept, "updated": datetime.datetime.now().isoformat(timespec="seconds")}, f, indent=1)
-    os.replace(tmp, out)
+    _write(uuid, {"version": VERSION, "uuid": uuid, "title": title, "artist": artist,
+                  **({"baseSource": "phrase"} if base.get("estimate") else {}),
+                  "baseSig": djay_grid.signature(base.get("beats") or [], base.get("firstDownBeatIndex") or 0), **kept})
     return kept
 
 

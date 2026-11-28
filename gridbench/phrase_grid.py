@@ -15,7 +15,6 @@ sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "phrasing"), os.path.d
 import numpy as np  # noqa: E402
 
 import audio  # noqa: E402
-import djay_grid  # noqa: E402
 
 # Krumhansl-Schmuckler key profiles, from the tonic up
 MAJOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])

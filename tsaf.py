@@ -9,6 +9,8 @@ Format (reverse-engineered):
 import struct
 import zlib
 
+from tsaf_rw import ARRAYS, NUM
+
 
 class TSAF:
     def __init__(self, buf):
@@ -48,17 +50,10 @@ class TSAF:
         if t == 0x00: return _END
         if t == 0x08: return self.cstr()
         if t == 0x05: return self.strings[self.varint()]
-        if t == 0x0F: return self.num("B", 1)
-        if t == 0x02: return self.num("b", 1)
+        if t in NUM: return self.num(*NUM[t])   # (0x30: NSDate, seconds since 2001-01-01)
         if t == 0x21:                            # NSURL: string + nil base
             u = self.value(); self.value()
             return u
-        if t == 0x10: return self.num("H", 2)
-        if t == 0x11: return self.num("I", 4)
-        if t == 0x12: return self.num("Q", 8)
-        if t == 0x13: return self.num("f", 4)
-        if t == 0x14: return self.num("d", 8)
-        if t == 0x30: return self.num("d", 8)   # NSDate (seconds since 2001-01-01)
         if t == 0x0D: return True
         if t == 0x0E: return False
         if t == 0x18:                            # dictionary: count, then value/key pairs
@@ -69,7 +64,7 @@ class TSAF:
             return out
         if t == 0x2D: return 1
         if t == 0x2E: return 0
-        if t in (0x0A, 0x0B, 0x0C, 0x1A):        # array / set variants
+        if t in ARRAYS:                          # array / set variants
             n = self.num("I", 4)
             return [self.value() for _ in range(n)]
         if t == 0x15:                            # data blob

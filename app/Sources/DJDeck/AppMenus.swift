@@ -134,7 +134,7 @@ extension AppDelegate {
     /// Settings over the page, as the gear opens it (at a section, #id, or a row, #row=<label>); on Settings' own page,
     /// that place in it.
     func openSettings(_ hash: String) {
-        guard let web, let lit = jsString(hash) else { return }
+        guard let web, let lit = jsonText(hash) else { return }
         web.window?.makeKeyAndOrderFront(nil)
         web.evaluateJavaScript("""
         (() => { const h = \(lit);
@@ -146,7 +146,7 @@ extension AppDelegate {
     /// A mode, as the page's own mode menu picks it (so a mode that hands its music on still does); Settings or VIDEO
     /// over the page closes first.
     @objc func goMode(_ item: NSMenuItem) {
-        guard let web, let v = item.representedObject as? String, let lit = jsString(v) else { return }
+        guard let web, let v = item.representedObject as? String, let lit = jsonText(v) else { return }
         web.window?.makeKeyAndOrderFront(nil)
         web.evaluateJavaScript("""
         (() => { const v = \(lit), s = document.getElementById("mode-pick");
@@ -157,10 +157,5 @@ extension AppDelegate {
             location.href = { two: "/twodeck", four: "/fourdeck", auto: "/autodj", mashup: "/mashup", video: "/video", single: "/single" }[v];
           }, 0); })()
         """)
-    }
-
-    private func jsString(_ s: String) -> String? {
-        guard let d = try? JSONSerialization.data(withJSONObject: [s]), let a = String(data: d, encoding: .utf8) else { return nil }
-        return String(a.dropFirst().dropLast())
     }
 }

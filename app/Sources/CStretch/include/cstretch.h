@@ -1,6 +1,6 @@
 // C interface to Signalsmith Stretch (MIT, vendored in ../vendor), for the Swift engine.
 // Time-stretch with pitch kept (keylock). One instance per deck, set up off the audio thread;
-// cstretch_process / cstretch_seek don't allocate, so they're safe to call from the render callback.
+// cstretch_process / cstretch_output_seek don't allocate, so they're safe to call from the render callback.
 #ifndef CSTRETCH_H
 #define CSTRETCH_H
 #ifdef __cplusplus
@@ -13,8 +13,6 @@ CStretch *cstretch_create(int channels, float sampleRate);
 void cstretch_destroy(CStretch *s);
 // read inFrames per channel, write outFrames per channel; the ratio inFrames/outFrames is the speed
 void cstretch_process(CStretch *s, float *const *in, int inFrames, float *const *out, int outFrames);
-// after a jump: prime the stretcher with input at the new position so output continues without a gap
-void cstretch_seek(CStretch *s, float *const *in, int inFrames, double rate);
 // Start output exactly at a new place (after cstretch_reset): `in` = that place's audio, cstretch_output_seek_length(rate) frames.
 void cstretch_output_seek(CStretch *s, float *const *in, int inFrames);
 // The same where the audio is silence (`in`: inFrames of zeros): far cheaper, and its output stays aligned.

@@ -50,7 +50,6 @@ import scnet  # noqa: E402
 import stemfile  # noqa: E402
 
 VOCAL_MODEL = "vocals_mel_band_roformer.ckpt"
-VOCAL_MODEL_BIG = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"   # BS-RoFormer ViperX 1297: tested, not used (stems/QUALITY.md)
 QUALITIES = {"best": ["pass"]}   # what comes after the first Mel-Band RoFormer run
 # drums + bass (+ the vocals the first step missed): ZFTurbo's Music-Source-Separation-Training, release v1.0.12,
 # with its config_bs_roformer_384_8_2_485100.yaml saved under the model's name (audio-separator looks for it there)
@@ -243,11 +242,6 @@ def main():
                 progress(span(i)[0], f"Separating vocals (Mel-Band RoFormer{of})", span(i))
                 out = run_model(VOCAL_MODEL, mix_wav, work, {"Vocals": "vocals0", "Other": "rest0"})
                 vocals = fit(read(out["vocals0"]), n)
-            elif step == "big":    # a second, bigger model, averaged with the first
-                progress(span(i)[0], f"Separating vocals (BS-RoFormer, slow{of})", span(i))
-                out = run_model(VOCAL_MODEL_BIG, mix_wav, work, {"Vocals": "vocals_big", "Other": "rest_big", "Instrumental": "rest_big"},
-                                mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": None, "overlap": 4, "pitch_shift": 0})
-                vocals = (vocals + fit(read(out["vocals_big"]), n)) / 2
             else:                  # again, on what's left: the vocals missed so far
                 progress(span(i)[0], f"Separating vocals (again, on what's left{of})", span(i))
                 rest_wav = os.path.join(work, f"rest_pass{i}.wav")
@@ -308,8 +302,8 @@ def main():
         st = os.stat(src)
         meta = {
             "uuid": a.uuid, "file": dest, "source": src, "sourceMtime": st.st_mtime, "sourceSize": st.st_size,
-            "models": {"vocals": [VOCAL_MODEL] + ([VOCAL_MODEL_BIG] if "big" in QUALITIES[a.quality] else []),
-                       "vocalSteps": ["first"] + QUALITIES[a.quality], "drumsBass": DRUMS_BASS_MODEL, "bass": scnet.MODEL}, "quality": a.quality,
+            "models": {"vocals": [VOCAL_MODEL], "vocalSteps": steps, "drumsBass": DRUMS_BASS_MODEL, "bass": scnet.MODEL},
+            "quality": a.quality,
             "pipeline": PIPELINE,
             "format": "NI STEM (.stem.mp4), AAC 256 kbps", "tracks": ["mix", *paths.STEM_ORDER],
             "bytes": os.path.getsize(dest) if dest and os.path.exists(dest) else 0,

@@ -44,7 +44,7 @@
   }
 
   // the magnifier: one at a time, over the value it shows, its text read again every frame while it's up
-  let mag = null, magOf = null, magUntil = 0, raf = 0;
+  let mag = null, magOf = null, magUntil = 0, raf = 0, magHtml = "";
   const textOf = el => {
     const v = el.getAttribute("aria-valuetext"), name = el.getAttribute("aria-label");
     if (v) return { v, l: name ? name.replace(/^Deck \d+ /, "") : "" };   // (a knob: its value, and what it is)
@@ -59,7 +59,7 @@
     if (performance.now() > magUntil || !shown(magOf)) { mag.classList.remove("on"); magOf = null; return; }
     const r = magOf.getBoundingClientRect(), t = textOf(magOf);
     const html = `${t.l ? `<small>${esc(t.l)}</small>` : ""}${esc(t.v || "–")}`;
-    if (mag.innerHTML !== html) mag.innerHTML = html;
+    if (magHtml !== html) { magHtml = html; mag.innerHTML = html; }   // (kept: reading innerHTML back serialised it every frame)
     const w = mag.offsetWidth / 2 + 8, h = mag.offsetHeight / 2 + 8;
     mag.style.left = `${Math.max(w, Math.min(innerWidth - w, r.left + r.width / 2))}px`;
     mag.style.top = `${Math.max(h, Math.min(innerHeight - h, r.top + r.height / 2))}px`;

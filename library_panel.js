@@ -53,6 +53,7 @@ function pickSource(id) {
   renderSide(); if (LIB.items) renderLib(); loadList(!!LIB.items);
 }
 const camRank = i => { const c = keyOf(i); return c ? parseInt(c.camelot, 10) * 2 + (c.camelot.endsWith("B") ? 1 : 0) : null; };
+const COLL = new Intl.Collator(undefined, { numeric: true });   // (the list's text order: localeCompare with options built one per comparison)
 const CHECK = "00000000-0000-0000-0000-000000000004";   // (Grids to check: in its own order, least reliable first, until you sort it)
 const ART_NONE = new Set();   // songs whose album art came back 404 (renderLib rebuilds the rows often: not asked again)
 const artCell = u => ART_NONE.has(u) ? '<span class="art" aria-hidden="true"></span>' : `<img class="art" src="/api/art/${esc(u)}" loading="lazy" alt="" aria-hidden="true">`;
@@ -520,7 +521,8 @@ function wireDividers(lt) {
     const box = tr.querySelector(".dv-glitch");
     if (box) {
       let timer = 0, k = 0;
-      box.onmouseenter = () => { clearInterval(timer); timer = setInterval(() => box.querySelectorAll("i.fill b").forEach((f, j) => { f.textContent = divNoise(dv.style, `${dv.id}/${++k}/${j}`, 300); }), 90); };
+      // (the list drawn again under the pointer: no mouseleave comes, so the scramble stops itself once its row has gone)
+      box.onmouseenter = () => { clearInterval(timer); timer = setInterval(() => { if (!box.isConnected) { clearInterval(timer); return; } box.querySelectorAll("i.fill b").forEach((f, j) => { f.textContent = divNoise(dv.style, `${dv.id}/${++k}/${j}`, 300); }); }, 90); };
       box.onmouseleave = () => { clearInterval(timer); box.querySelectorAll("i.fill b").forEach(f => { f.textContent = divNoise(dv.style, dv.id, 300); }); };
     }
     tr.ondragstart = e => { e.stopPropagation(); divDragging = dv.id; e.dataTransfer.setData(DIV_DRAG, dv.id); e.dataTransfer.effectAllowed = "move"; tr.classList.add("dragging"); };
@@ -576,10 +578,10 @@ function loadList(quiet) {
   const id = LIB.pl; if (!id) return;
   LIB.loaded = id;
   if (!quiet) { LIB.items = null; renderLib(); }
-  const w = hideIds(), key = w.join(",");
+  const w = hideIds(), key = w.join(","), n = LIB.seq = (LIB.seq || 0) + 1;   // (only the latest read is shown: an older one answering after it was)
   LIB.hideKey = key;
   api(`/api/playlists/${encodeURIComponent(id)}${w.length ? `?without=${w.join(",")}` : ""}`).then(j => {
-    if (LIB.pl === id && LIB.hideKey === key) {
+    if (LIB.seq === n && LIB.pl === id && LIB.hideKey === key) {
       // (the same as what's shown: not drawn again. The page asks every minute while you play, and a redraw of the
       // whole library stalled the waveforms)
       // (the BPM column's % is against the deck playing: its tempo is part of what's shown)
@@ -690,11 +692,12 @@ function renderLib() {
   LIB.playedN = hp ? items.filter(it => hp.has(it.uuid)).length : 0;
   // songs treated as dividers: drawn as one in the playlist's own order; left out when it's sorted or searched
   const sdiv = u => !!(LIB.sdivs && LIB.sdivs[u]), inOrder = so.by === "n" && so.dir > 0 && !f;
-  const shown = items.filter(it => (!f || `${it.title} ${it.artist}`.toLowerCase().includes(f)) && !(LM && LM.hidden(it.uuid)) && !(hp && hp.has(it.uuid)) && (inOrder || !sdiv(it.uuid))).sort((a, b) => {
-    const x = val(a, so.by), y = val(b, so.by);
-    if (x == null || y == null) return (x == null) - (y == null) || a.n - b.n;
-    return so.dir * (typeof x === "string" ? x.localeCompare(y, undefined, { numeric: true }) : x - y) || a.n - b.n;
-  });
+  // (each song's sort key worked out once, not at every comparison)
+  const shown = items.filter(it => (!f || `${it.title} ${it.artist}`.toLowerCase().includes(f)) && !(LM && LM.hidden(it.uuid)) && !(hp && hp.has(it.uuid)) && (inOrder || !sdiv(it.uuid)))
+    .map(it => [it, val(it, so.by)]).sort(([a, x], [b, y]) => {
+      if (x == null || y == null) return (x == null) - (y == null) || a.n - b.n;
+      return so.dir * (typeof x === "string" ? COLL.compare(x, y) : x - y) || a.n - b.n;
+    }).map(p => p[0]);
   const refBpm = h.refBpm();
   LIB.shown = shown.filter(it => !sdiv(it.uuid)).map(it => it.uuid);
   const divAt = dividersAt(items, shown, so);
@@ -766,14 +769,14 @@ function dataIcons(it) {
     : `<span class="di-s ${st[0]}" title="${st[1]}" aria-label="${st[1]}">${STEMS_ICON}</span>`;
   return `<span class="di">${stem}<span class="di-d ${dj[0]}" title="${dj[1]}" aria-label="${dj[1]}">dj</span></span>`;
 }
-// saved stems (Best) for these songs, queued (the activity menu follows them); the rows show them queued at once
+// saved stems (Best) for these songs, queued as a song's menu queues them (LibMarks.separateStems: it says what
+// happened, the activity menu follows them); the rows show them queued at once
 function separateStems(uuids) {
-  return api("/api/stems/batch", { items: uuids.map(uuid => ({ uuid })) }).then(r => {
-    const res = r.results || [], q = res.filter(x => x.result === "queued").length, had = res.filter(x => x.result === "has-stems").length, bad = res.filter(x => x.result === "error");
-    for (const x of res) if (x.result === "queued") for (const it of [...(LIB.items || []), ...(SP.tracks || [])]) if (it.uuid === x.uuid) it.stem = "queued";
-    toast([q && `${q} song${q === 1 ? "" : "s"} queued for stems`, had && `${had} already ha${had === 1 ? "s" : "ve"} them`, bad.length && `${bad.length} couldn't be: ${bad[0].error}`].filter(Boolean).join(" · ") || "Nothing to separate");
+  const LM = window.LibMarks; if (!LM) return Promise.resolve();
+  return LM.separateStems(uuids, toast).then(j => {
+    for (const x of (j && j.results) || []) if (x.result === "queued") for (const it of [...(LIB.items || []), ...(SP.tracks || [])]) if (it.uuid === x.uuid) it.stem = "queued";
     if (spOn()) spRender(); else renderLib();
-  }).catch(e => toast(`Couldn't queue the stems: ${e.message}`));
+  });
 }
 // (once, on the list: its rows are drawn again and again; a click on the button never selects or loads its row)
 function wireStems() {

@@ -178,13 +178,17 @@ enum Diag {
         do { try p.run() } catch { djLog("stack sample failed: %@", "\(error)"); done?(nil) }
     }
 
-    /// The server's threads, dumped into its log (it writes its pid on start: djay_server.py, server_log.py).
+    /// The server's pid, if that process is alive (it writes its pid on start: djay_server.py, server_log.py).
+    static func serverPID() -> pid_t? {
+        guard let s = try? String(contentsOf: dir.appendingPathComponent("server-\(serverPort).pid"), encoding: .utf8),
+              let pid = pid_t(s.trimmingCharacters(in: .whitespacesAndNewlines)), kill(pid, 0) == 0 else { return nil }
+        return pid
+    }
+
+    /// The server's threads, dumped into its log.
     @discardableResult
     static func dumpServerThreads() -> Bool {
-        let port = URL(string: server)?.port ?? 8777
-        guard let s = try? String(contentsOf: dir.appendingPathComponent("server-\(port).pid"), encoding: .utf8),
-              let pid = pid_t(s.trimmingCharacters(in: .whitespacesAndNewlines)), kill(pid, 0) == 0,
-              AppDelegate.run("/bin/ps", ["-o", "command=", "-p", String(pid)]).contains("djay_server.py") else { return false }
+        guard let pid = serverPID(), AppDelegate.isServer(pid) else { return false }
         kill(pid, SIGUSR1)
         djLog("server: asked to dump its threads into its log (pid %d)", pid)
         return true

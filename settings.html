@@ -775,12 +775,11 @@ const libSave = async (body, note) => {
 };
 async function libStatus() { SETUP = await (await fetch("/api/setup", { cache: "no-store" })).json(); libShow(); }
 // ---- watched folders: music folders whose new songs are added on their own (the server looks every couple of minutes)
-const wesc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 let watchT = 0;
 function watchShow() {
   const w = (SETUP && SETUP.watch) || { folders: [] }, fs = w.folders || [];
-  $("watch-list").innerHTML = fs.length ? fs.map((f, i) => `<div><span class="path">${wesc(f.path)}</span> <span class="unit">${f.exists ? `${f.songs.toLocaleString()} song${f.songs === 1 ? "" : "s"} from here` : "not connected"}</span> ` +
-    `<button type="button" data-watch-rm="${i}" aria-label="Stop watching ${wesc(f.path)}" title="Stop watching it (its songs stay)">✕</button></div>`).join("") : `<div class="unit">None yet</div>`;
+  $("watch-list").innerHTML = fs.length ? fs.map((f, i) => `<div><span class="path">${esc(f.path)}</span> <span class="unit">${f.exists ? `${f.songs.toLocaleString()} song${f.songs === 1 ? "" : "s"} from here` : "not connected"}</span> ` +
+    `<button type="button" data-watch-rm="${i}" aria-label="Stop watching ${esc(f.path)}" title="Stop watching it (its songs stay)">✕</button></div>`).join("") : `<div class="unit">None yet</div>`;
   $("watch-scan").hidden = !fs.length;
   const when = w.last ? new Date(w.last * 1000).toLocaleTimeString([], { timeStyle: "short" }) : null;
   if (!$("watch-note").dataset.busy) $("watch-note").textContent = w.scanning ? "Looking…" : w.error ? `Couldn't look: ${w.error}` : fs.length && when ? `Looked at ${when}` : "";
@@ -809,7 +808,7 @@ async function olLoad() {
 function olShow() {
   const job = OL.job || {};
   libAppShow("serato", job); libAppShow("rekordbox", job);
-  $("ol-list").innerHTML = OL.drives.length ? OL.drives.map(d => `<div><span class="path">${wesc(d.name)}</span> <button type="button" data-ol="${wesc(d.root)}"${job.running ? " disabled" : ""}>Import…</button></div>`).join("")
+  $("ol-list").innerHTML = OL.drives.length ? OL.drives.map(d => `<div><span class="path">${esc(d.name)}</span> <button type="button" data-ol="${esc(d.root)}"${job.running ? " disabled" : ""}>Import…</button></div>`).join("")
     : `<div class="unit">None connected. Plug in a USB drive or SD card exported from rekordbox or djay Pro.</div>`;
   $("ol-list").querySelectorAll("[data-ol]").forEach(b => b.onclick = () => olPreview(b.dataset.ol));
   $("ol-export").disabled = !!job.running;
@@ -822,18 +821,18 @@ function olShow() {
   }
   if (job.source === "serato" || job.source === "rekordbox") { $("ol-note").textContent = ""; clearTimeout(olT); if (job.running) olT = setTimeout(olLoad, 1000); return; }
   $("ol-note").textContent = job.running ? `${job.phase}${job.total ? ` ${job.done} of ${job.total}` : ""}…` : job.error ? `Import stopped: ${job.error}`
-    : r ? `Imported from ${job.drive}: ${r.playlists} playlist${r.playlists === 1 ? "" : "s"}, ${r.added} new song${r.added === 1 ? "" : "s"} (${r.grids} with a grid, ${r.cues} with hot cues), ${r.inLibrary} already here${r.missing ? `, ${r.missing} not on the drive` : ""}. In the library under “${wesc(job.folderName || job.drive)}”.` : "";
+    : r ? `Imported from ${job.drive}: ${r.playlists} playlist${r.playlists === 1 ? "" : "s"}, ${r.added} new song${r.added === 1 ? "" : "s"} (${r.grids} with a grid, ${r.cues} with hot cues), ${r.inLibrary} already here${r.missing ? `, ${r.missing} not on the drive` : ""}. In the library under “${esc(job.folderName || job.drive)}”.` : "";
   clearTimeout(olT); if (job.running) olT = setTimeout(olLoad, 1000);
 }
 async function olPreview(root) {
   const box = $("ol-pick"); box.hidden = false; $("ol-xpick").hidden = true; box.innerHTML = `<div class="unit">Reading the drive…</div>`;
   let p;
   try { const r = await fetch("/api/onelibrary/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root }) }); p = await r.json(); if (!r.ok) throw new Error(p.error || r.status); }
-  catch (e) { box.innerHTML = `<div class="unit">Couldn't read it: ${wesc(e.message)}</div>`; return; }
+  catch (e) { box.innerHTML = `<div class="unit">Couldn't read it: ${esc(e.message)}</div>`; return; }
   OL.preview = p; OL.root = root;
   const depth = {}, rows = p.playlists.map(pl => { depth[pl.id] = pl.parent ? (depth[pl.parent] || 0) + 1 : 0;
-    return `<label style="padding-left:${depth[pl.id] * 1.2}em"><input type="checkbox" data-pl="${pl.id}" checked> ${pl.folder ? "📁 " : ""}${wesc(pl.name)}${pl.folder ? "" : ` <span class="unit">${pl.count}</span>`}</label>`; }).join("");
-  box.innerHTML = `<div><b>${wesc(p.name)}</b> <span class="unit">from ${wesc(p.app)} · ${p.songs} song${p.songs === 1 ? "" : "s"}: ${p.inLibrary} already here, ${p.toCopy} to copy${p.toCopy ? ` (${olSize(p.copyBytes)})` : ""}${p.missing ? `, ${p.missing} missing from the drive` : ""}${p.history ? ` · ${p.history} History session${p.history === 1 ? "" : "s"}` : ""}</span></div>
+    return `<label style="padding-left:${depth[pl.id] * 1.2}em"><input type="checkbox" data-pl="${pl.id}" checked> ${pl.folder ? "📁 " : ""}${esc(pl.name)}${pl.folder ? "" : ` <span class="unit">${pl.count}</span>`}</label>`; }).join("");
+  box.innerHTML = `<div><b>${esc(p.name)}</b> <span class="unit">from ${esc(p.app)} · ${p.songs} song${p.songs === 1 ? "" : "s"}: ${p.inLibrary} already here, ${p.toCopy} to copy${p.toCopy ? ` (${olSize(p.copyBytes)})` : ""}${p.missing ? `, ${p.missing} missing from the drive` : ""}${p.history ? ` · ${p.history} History session${p.history === 1 ? "" : "s"}` : ""}</span></div>
     <div class="ol-pls">${rows || `<span class="unit">No playlists: every song is imported.</span>`}</div>
     <div>${p.driveReady ? "" : `<span class="unit">Connect your data drive first: the songs are copied there.</span> `}<button type="button" class="primary" id="ol-go"${p.driveReady ? "" : " disabled"}>Import</button> <button type="button" id="ol-cancel">Cancel</button></div>`;
   $("ol-cancel").onclick = () => { box.hidden = true; };
@@ -852,24 +851,24 @@ const LIBAPP = { serato: { id: "sr", label: "Serato", lists: "crates", none: "No
                  rekordbox: { id: "rb", label: "rekordbox", lists: "playlists", none: "No rekordbox library on this Mac." } };
 function libAppShow(app, job) {
   const A = LIBAPP[app], libs = OL[app] || [], P = A.id;
-  $(`${P}-list`).innerHTML = libs.length ? libs.map(l => `<div><span class="path">${wesc(l.name)}</span> <span class="unit">${l.songs != null ? `${l.songs} song${l.songs === 1 ? "" : "s"}, ${l.crates} crate${l.crates === 1 ? "" : "s"}` : l.version ? `rekordbox ${wesc(l.version)}` : ""}</span> <button type="button" data-lib="${wesc(l.root)}"${job.running ? " disabled" : ""}>Import…</button></div>`).join("")
+  $(`${P}-list`).innerHTML = libs.length ? libs.map(l => `<div><span class="path">${esc(l.name)}</span> <span class="unit">${l.songs != null ? `${l.songs} song${l.songs === 1 ? "" : "s"}, ${l.crates} crate${l.crates === 1 ? "" : "s"}` : l.version ? `rekordbox ${esc(l.version)}` : ""}</span> <button type="button" data-lib="${esc(l.root)}"${job.running ? " disabled" : ""}>Import…</button></div>`).join("")
     : `<div class="unit">${A.none}</div>`;
   $(`${P}-list`).querySelectorAll("[data-lib]").forEach(b => b.onclick = () => libPreview(app, b.dataset.lib));
   if (job.source !== app) return;
   const r = job.result, word = A.lists.slice(0, -1);
   $(`${P}-note`).textContent = job.running ? `${job.phase}${job.total ? ` ${job.done} of ${job.total}` : ""}…` : job.error ? `Import stopped: ${job.error}`
-    : r ? `Imported: ${r.playlists} ${r.playlists === 1 ? word : A.lists}, ${r.added} new song${r.added === 1 ? "" : "s"} (${r.grids} with a grid, ${r.cues} with hot cues), ${r.inLibrary} already here${r.updated ? `, ${r.updated} grid${r.updated === 1 ? "" : "s"} or cue set${r.updated === 1 ? "" : "s"} brought up to date` : ""}${r.missing ? `, ${r.missing} not found` : ""}. In the library under “${wesc(job.folderName || A.label)}”.` : "";
+    : r ? `Imported: ${r.playlists} ${r.playlists === 1 ? word : A.lists}, ${r.added} new song${r.added === 1 ? "" : "s"} (${r.grids} with a grid, ${r.cues} with hot cues), ${r.inLibrary} already here${r.updated ? `, ${r.updated} grid${r.updated === 1 ? "" : "s"} or cue set${r.updated === 1 ? "" : "s"} brought up to date` : ""}${r.missing ? `, ${r.missing} not found` : ""}. In the library under “${esc(job.folderName || A.label)}”.` : "";
 }
 async function libPreview(app, root) {
   const A = LIBAPP[app], P = A.id, box = $(`${P}-pick`); box.hidden = false; box.innerHTML = `<div class="unit">Reading ${A.label}'s library…</div>`;
   let p;
   try { const r = await fetch(`/api/${app}/preview`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root }) }); p = await r.json(); if (!r.ok) throw new Error(p.error || r.status); }
-  catch (e) { box.innerHTML = `<div class="unit">Couldn't read it: ${wesc(e.message)}</div>`; return; }
+  catch (e) { box.innerHTML = `<div class="unit">Couldn't read it: ${esc(e.message)}</div>`; return; }
   const depth = {}, rows = p.playlists.map(pl => { depth[pl.id] = pl.parent ? (depth[pl.parent] || 0) + 1 : 0;
-    return `<label style="padding-left:${depth[pl.id] * 1.2}em"><input type="checkbox" data-pl="${wesc(pl.id)}" checked> ${pl.folder ? "📁 " : ""}${wesc(pl.name)}${pl.folder ? "" : ` <span class="unit">${pl.count}</span>`}</label>`; }).join("");
-  box.innerHTML = `<div><b>${wesc(p.name)}</b> <span class="unit">${A.label} · ${p.songs} song${p.songs === 1 ? "" : "s"}: ${p.inLibrary} already here, ${p.toAdd} to add${p.missing ? `, ${p.missing} not found` : ""}${p.history ? ` · ${p.history} History session${p.history === 1 ? "" : "s"}` : ""}</span></div>
+    return `<label style="padding-left:${depth[pl.id] * 1.2}em"><input type="checkbox" data-pl="${esc(pl.id)}" checked> ${pl.folder ? "📁 " : ""}${esc(pl.name)}${pl.folder ? "" : ` <span class="unit">${pl.count}</span>`}</label>`; }).join("");
+  box.innerHTML = `<div><b>${esc(p.name)}</b> <span class="unit">${A.label} · ${p.songs} song${p.songs === 1 ? "" : "s"}: ${p.inLibrary} already here, ${p.toAdd} to add${p.missing ? `, ${p.missing} not found` : ""}${p.history ? ` · ${p.history} History session${p.history === 1 ? "" : "s"}` : ""}</span></div>
     <div class="ol-pls">${rows || `<span class="unit">No ${A.lists}: every song is imported.</span>`}</div>
-    <div><button type="button" class="primary" id="${P}-go">${p.again ? "Import again" : "Import"}</button> <button type="button" id="${P}-cancel">Cancel</button>${p.again ? ` <span class="unit">The ${A.lists} in “${wesc(p.folderName)}” are made again.</span>` : ""}</div>`;
+    <div><button type="button" class="primary" id="${P}-go">${p.again ? "Import again" : "Import"}</button> <button type="button" id="${P}-cancel">Cancel</button>${p.again ? ` <span class="unit">The ${A.lists} in “${esc(p.folderName)}” are made again.</span>` : ""}</div>`;
   $(`${P}-cancel`).onclick = () => { box.hidden = true; };
   $(`${P}-go`).onclick = async () => {
     const all = [...box.querySelectorAll("[data-pl]")], on = all.filter(c => c.checked).map(c => c.dataset.pl);
@@ -884,13 +883,13 @@ async function olExportPick() {
   await olLoad();
   let side; try { side = await (await fetch("/api/sidebar", { cache: "no-store" })).json(); } catch (e) { box.innerHTML = `<div class="unit">Couldn't read your playlists.</div>`; return; }
   const rows = [], walk = (nodes, depth) => nodes.forEach(n => {
-    rows.push(`<label style="padding-left:${depth * 1.2}em"><input type="checkbox" data-x="${wesc(n.id)}"> ${n.kind === "folder" ? "📁 " : ""}${wesc(n.name)} <span class="unit">${n.count}</span></label>`);
+    rows.push(`<label style="padding-left:${depth * 1.2}em"><input type="checkbox" data-x="${esc(n.id)}"> ${n.kind === "folder" ? "📁 " : ""}${esc(n.name)} <span class="unit">${n.count}</span></label>`);
     if (n.kind === "folder") walk(n.children || [], depth + 1);
   });
   walk(side.tree || [], 0);
   const ts = OL.targets || [];
   box.innerHTML = !ts.length ? `<div class="unit">No drive to export to. Plug in a USB drive or SD card (exFAT or MS-DOS (FAT32)).</div><div><button type="button" id="ol-xcancel">Close</button></div>`
-    : `<div><label>To <select id="ol-xto">${ts.map(t => `<option value="${wesc(t.root)}">${wesc(t.name)} · ${olSize(t.free)} free${t.hasLibrary ? " · has a OneLibrary (kept, added to)" : ""}${t.playerReadable ? "" : ` · ${wesc(t.format)}: players can't read it`}</option>`).join("")}</select></label></div>
+    : `<div><label>To <select id="ol-xto">${ts.map(t => `<option value="${esc(t.root)}">${esc(t.name)} · ${olSize(t.free)} free${t.hasLibrary ? " · has a OneLibrary (kept, added to)" : ""}${t.playerReadable ? "" : ` · ${esc(t.format)}: players can't read it`}</option>`).join("")}</select></label></div>
        <div class="ol-pls">${rows.join("") || `<span class="unit">No playlists yet.</span>`}</div>
        <div><button type="button" class="primary" id="ol-xgo">Export</button> <button type="button" id="ol-xcancel">Cancel</button> <span class="unit">A folder takes everything in it.</span></div>`;
   $("ol-xcancel").onclick = () => { box.hidden = true; };
@@ -917,18 +916,24 @@ async function spLoad() {
   const who = SP.st.user && SP.st.user.id;
   if (who !== SP.who) SP.who = who, SP.pls = SP.open = null;   // (logged in, out, or another account)
   if (who && !SP.pls && !SP.loading) spPlaylists();
-  if (wasRunning && !SP.st.job.running) { if (SP.open) spOpen(SP.open.id, SP.open.name); if (who) spPlaylists(); }   // (what's here now)
+  if (wasRunning && !(SP.st.job || {}).running) { if (SP.open) spOpen(SP.open.id, SP.open.name); if (who) spPlaylists(); }   // (what's here now)
   spShow();
 }
 async function spPlaylists() {
+  const who = SP.who;   // (another account logged in meanwhile: its own list, not this one's)
   SP.loading = true; spShow();
-  try { SP.pls = (await spGet("/api/spotify/playlists")).playlists; } catch (e) { $("sp-note").textContent = `Couldn't list the playlists: ${e.message}`; }
-  SP.loading = false; spShow();
+  try { const pls = (await spGet("/api/spotify/playlists")).playlists; if (SP.who === who) SP.pls = pls; } catch (e) { $("sp-note").textContent = `Couldn't list the playlists: ${e.message}`; }
+  SP.loading = false;
+  if (SP.who !== who && SP.who && !SP.pls) { spPlaylists(); return; }   // (the account changed while it read: the new one's)
+  spShow();
 }
 async function spOpen(id, name) {
   if (!SP.open || SP.open.id !== id) SP.open = { id, name, tracks: null }, $("sp-q").value = "";
+  const o = SP.open;
   spShow();
-  try { SP.open.tracks = (await spGet(`/api/spotify/tracks?id=${encodeURIComponent(id)}`)).tracks; } catch (e) { SP.open = null; $("sp-note").textContent = `Couldn't read “${name}”: ${e.message}`; }
+  // (an answer for a playlist no longer open, Back or another one opened meanwhile: dropped)
+  try { const ts = (await spGet(`/api/spotify/tracks?id=${encodeURIComponent(id)}`)).tracks; if (SP.open === o) o.tracks = ts; }
+  catch (e) { if (SP.open === o) { SP.open = null; $("sp-note").textContent = `Couldn't read “${name}”: ${e.message}`; } }
   spShow();
 }
 async function spSync(id, name, tracks) {
@@ -939,14 +944,14 @@ const spDo = async (act, body) => { try { SP.st = await spPost(act, body); } cat
 function spShow() {
   const st = SP.st; if (!st) return;
   const job = st.job || {}, busy = !!job.running, accts = st.accounts || [];
-  const waiting = `<span class="unit">${st.waiting ? "Finish logging in on Spotify's page, in your browser…" : st.loginError ? wesc(st.loginError) : ""}</span>`;
+  const waiting = `<span class="unit">${st.waiting ? "Finish logging in on Spotify's page, in your browser…" : st.loginError ? esc(st.loginError) : ""}</span>`;
   $("sp-acct").innerHTML = st.linked
-    ? `Logged in as ${accts.length > 1 ? `<select id="sp-who" aria-label="Spotify account">${accts.map(a => `<option value="${wesc(a.id)}"${a.id === st.user.id ? " selected" : ""}>${wesc(a.name)}</option>`).join("")}</select>` : `<b>${wesc(st.user.name)}</b>`} ` +
+    ? `Logged in as ${accts.length > 1 ? `<select id="sp-who" aria-label="Spotify account">${accts.map(a => `<option value="${esc(a.id)}"${a.id === st.user.id ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select>` : `<b>${esc(st.user.name)}</b>`} ` +
       `<button type="button" id="sp-in"${st.waiting ? " disabled" : ""}>Add account…</button> <button type="button" id="sp-out">Log out</button> ${waiting}` +
       // (YouTube asks some Macs to sign in before it lets yt-dlp download: the app's own sign-in window, YouTubeSignIn.swift)
       `<div>${st.youtube ? `YouTube: <b>signed in</b> <button type="button" id="sp-yt-out">Sign out</button>`
         : `<button type="button" id="sp-yt-in">Sign in to YouTube…</button> <span class="unit">when downloads say YouTube wants you signed in</span>`}</div>`
-    : `<label>Client ID <input id="sp-cid" size="34" spellcheck="false" value="${wesc(st.clientId)}" placeholder="from developer.spotify.com"></label> <button type="button" id="sp-csave">Save</button> ` +
+    : `<label>Client ID <input id="sp-cid" size="34" spellcheck="false" value="${esc(st.clientId)}" placeholder="from developer.spotify.com"></label> <button type="button" id="sp-csave">Save</button> ` +
       (st.clientId ? `<button type="button" class="primary" id="sp-in"${st.waiting ? " disabled" : ""}>Log in to Spotify…</button> ` : "") + waiting;
   if ($("sp-who")) $("sp-who").onchange = e => spDo("switch", { user: e.target.value });
   if ($("sp-out")) $("sp-out").onclick = () => spDo("logout", { user: st.user.id });
@@ -961,17 +966,17 @@ function spShow() {
   const list = $("sp-list"); list.hidden = !st.linked || !!o;
   const pls = (SP.pls || []).filter(p => hit(p.name, p.owner) && (!$("sp-mine").checked || p.mine));
   list.innerHTML = !SP.pls ? (SP.loading ? `<div class="unit">Reading the playlists…</div>` : "") : !pls.length ? `<div class="unit">${q || $("sp-mine").checked ? "None match." : "No playlists."}</div>` : pls.map(p =>
-    `<div><span class="path">${wesc(p.name)}</span> <span class="unit">${p.count != null ? `${p.count} track${p.count === 1 ? "" : "s"}` : ""}${p.mine || !p.owner ? "" : ` · ${wesc(p.owner)}`}${p.synced ? " · synced" : ""}</span> ` +
-    `<button type="button" data-sp-open="${wesc(p.id)}">Tracks…</button> <button type="button" data-sp-sync="${wesc(p.id)}">${p.synced ? "Sync again" : "Sync"}</button></div>`).join("");
+    `<div><span class="path">${esc(p.name)}</span> <span class="unit">${p.count != null ? `${p.count} track${p.count === 1 ? "" : "s"}` : ""}${p.mine || !p.owner ? "" : ` · ${esc(p.owner)}`}${p.synced ? " · synced" : ""}</span> ` +
+    `<button type="button" data-sp-open="${esc(p.id)}">Tracks…</button> <button type="button" data-sp-sync="${esc(p.id)}">${p.synced ? "Sync again" : "Sync"}</button></div>`).join("");
   const pl = id => SP.pls.find(p => p.id === id);
   list.querySelectorAll("[data-sp-open]").forEach(b => b.onclick = () => spOpen(b.dataset.spOpen, pl(b.dataset.spOpen).name));
   list.querySelectorAll("[data-sp-sync]").forEach(b => b.onclick = () => spSync(b.dataset.spSync, pl(b.dataset.spSync).name));
   const box = $("sp-tracks"); box.hidden = !o;
   if (o) {
     const ts = o.tracks || [], here = ts.filter(t => t.have).length, shown = ts.filter(t => hit(t.artist, t.title, t.album));
-    box.innerHTML = `<div><b>${wesc(o.name)}</b> <span class="unit">${o.tracks ? `${ts.length} track${ts.length === 1 ? "" : "s"}, ${here} here` : "Reading…"}</span> ` +
+    box.innerHTML = `<div><b>${esc(o.name)}</b> <span class="unit">${o.tracks ? `${ts.length} track${ts.length === 1 ? "" : "s"}, ${here} here` : "Reading…"}</span> ` +
       `<button type="button" id="sp-all"${!o.tracks || here === ts.length ? " disabled" : ""}>Get all</button> <button type="button" id="sp-back">Back</button></div>` +
-      shown.map(t => `<div>${t.have ? "✓" : `<button type="button" data-sp-get="${wesc(t.id)}">Get</button>`} ${wesc(t.artist)} – ${wesc(t.title)} <span class="unit">${spTime(t.duration)}</span></div>`).join("") +
+      shown.map(t => `<div>${t.have ? "✓" : `<button type="button" data-sp-get="${esc(t.id)}">Get</button>`} ${esc(t.artist)} – ${esc(t.title)} <span class="unit">${spTime(t.duration)}</span></div>`).join("") +
       (o.tracks && !shown.length ? `<div class="unit">None match.</div>` : "");
     $("sp-back").onclick = () => { SP.open = null; $("sp-q").value = ""; spShow(); };
     $("sp-all").onclick = () => spSync(o.id, o.name);
@@ -981,7 +986,7 @@ function spShow() {
   $("sp-stop").hidden = !busy;
   $("sp-note").textContent = busy ? `${job.song ? `${job.song} (from ${job.playlist})` : job.playlist}: ${job.phase.toLowerCase()}${job.total && !job.song ? ` ${Math.min(job.done + 1, job.total)} of ${job.total}` : ""}${job.current && !job.song ? `: ${job.current}` : ""}…${queued}`
     : job.error ? `${job.needsYouTube ? `Sync waiting: ${job.error}. Sign in to YouTube (above) and it carries on` : `Sync stopped: ${job.error}`}` : r ? `${job.phase === "Stopped" ? "Stopped" : "Synced"} “${job.playlist}”: ${r.downloaded} downloaded, ${r.already} already here${r.failed ? `, ${r.failed} not found` : ""}. In the library under Spotify ▸ ${job.playlist}.` : "";
-  $("sp-failed").innerHTML = (job.failed || []).map(f => `<div>Not found: ${wesc(f.artist)} – ${wesc(f.title)} (${wesc(f.why)})</div>`).join("");
+  $("sp-failed").innerHTML = (job.failed || []).map(f => `<div>Not found: ${esc(f.artist)} – ${esc(f.title)} (${esc(f.why)})</div>`).join("");
   clearTimeout(spT); if (busy || st.waiting || (SP.ytWait && !st.youtube && Date.now() - SP.ytWait < 600000)) spT = setTimeout(spLoad, 1500);
 }
 $("sp-q").oninput = $("sp-mine").onchange = spShow;
@@ -991,7 +996,7 @@ olLoad();
 $("watch-add").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-watch", prompt: "Watch this folder" });
 function libShow() {
   if (!SETUP) return;
-  const d = SETUP.djay, esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const d = SETUP.djay;
   const when = d.lastSaved ? new Date(d.lastSaved * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : null;
   const own = SETUP.ownSongs || 0;
   watchShow();
@@ -1089,9 +1094,9 @@ async function estShow() {
   $("est-stop").hidden = !s.running;
   $("est-note").textContent = s.running ? `${s.held || "Working"}: ${n(s.done)} of ${n(s.total)} done${s.failed ? `, ${n(s.failed)} couldn't be estimated` : ""}`
     : `${s.estimated ? `${plural(s.estimated)} estimated` : ""}${s.failed ? `${s.estimated ? " · " : ""}${n(s.failed)} couldn't be estimated` : ""}`;
-  if (s.running) estT = setTimeout(estShow, 1500);
+  if (s.running) estT = setTimeout(() => estShow().catch(() => {}), 1500);
 }
-const estPost = (u, body) => fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.status); })).catch(e => { $("est-note").textContent = e.message; }).then(estShow);
+const estPost = (u, body) => fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.status); })).catch(e => { $("est-note").textContent = e.message; }).then(estShow).catch(() => {});
 $("est-all").onclick = () => estPost("/api/estimate", { all: true });
 $("est-stop").onclick = () => estPost("/api/estimate/stop", {});
 estShow().catch(() => {});
@@ -1425,7 +1430,6 @@ function renderLooks() {
     const cols = picked.length ? picked : (BG[base] || ["#FFFFFF", "#000000"]).map(c => v === "dark" ? (c === "#FFFFFF" ? "#000000" : c === "#000000" ? "#FFFFFF" : c) : c);
     return `<span class="sw" aria-hidden="true">${cols.map(c => `<i style="background:${c}"></i>`).join("")}</span>`;
   };
-  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   box.innerHTML = list.map(L => `<div class="lk" role="listitem" data-id="${esc(L.id)}">${swatch(L)}
       <input class="nm" value="${esc(L.name)}" aria-label="User theme name" spellcheck="false">
       ${L.id === def ? `<span class="def">Default</span>` : `<button type="button" class="use">Use</button>`}
@@ -1745,7 +1749,9 @@ async function impLoad(d) {
   box.hidden = !d.generic;
   if (!d.generic || IMP.device === d.device) return;
   IMP.device = d.device; $("map-imp-note").textContent = "";
-  try { IMP.list = (await (await fetch(`/api/midimap/djay?device=${encodeURIComponent(d.name)}`, { cache: "no-store" })).json()).candidates || []; } catch (_) { IMP.list = []; }
+  let list; try { list = (await (await fetch(`/api/midimap/djay?device=${encodeURIComponent(d.name)}`, { cache: "no-store" })).json()).candidates || []; } catch (_) { list = []; }
+  if (IMP.device !== d.device) return;   // (another controller picked meanwhile: its list is the one shown)
+  IMP.list = list;
   const made = IMP.list.filter(c => c.match), mine = IMP.list.filter(c => !c.match);
   const opt = c => `<option value="${esc(c.path)}">${esc(c.name)}${c.source === "djay's" ? " (djay's own)" : ""}</option>`;
   $("map-imp-sel").innerHTML = (made.length ? `<optgroup label="Made for the ${esc(d.name)}">${made.map(opt).join("")}</optgroup>` : "")

@@ -10,6 +10,20 @@ import WebKit
 // 8777, the next 8778, and so on, so one user's app never finds another's server (or their library).
 let userPort = 8777 + (Int(getuid()) - 501 >= 0 ? (Int(getuid()) - 501) % 200 : 0)
 let server = ProcessInfo.processInfo.environment["PHRASEDJ_SERVER"] ?? "http://127.0.0.1:\(userPort)"   // (PHRASEDJ_SERVER: a test copy on its own server)
+let serverPort = URL(string: server)?.port ?? 8777   // (its port: this account's, or PHRASEDJ_SERVER's)
+
+/// `v` as JSON text for a page's script (a string, an array or a dictionary); nil if it isn't JSON (a NaN, say: the
+/// encoder would raise, not throw).
+func jsonText(_ v: Any) -> String? {
+    guard v is String || JSONSerialization.isValidJSONObject(v),
+          let d = try? JSONSerialization.data(withJSONObject: v, options: .fragmentsAllowed) else { return nil }
+    return String(decoding: d, as: UTF8.self)
+}
+
+/// The script calling a page's event hook with `data` as JSON, if the page has one: `window.<hook>("name", data)`.
+func hookScript(_ hook: String, _ name: String, _ data: Any) -> String? {
+    jsonText(data).map { "window.\(hook) && window.\(hook)(\"\(name)\", \($0))" }
+}
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     var window: NSWindow!
@@ -53,7 +67,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var videoStatePending = false
     var wavesTick = 0                                // (the VIDEO waveform layer's feed: every other tick)
     let cast = CastState()                          // BROADCAST (Broadcast.swift, BroadcastUI.swift)
-    var cachedTwitchKey: String?
     var scratchClockOffset = Double.infinity         // the page's clock → this one, while scratching (TwoDeck.swift)
     var scratchArrivals: [CFTimeInterval] = []     // when the last scratch's moves arrived (TwoDeck.swift, for the log)
     var timer: Timer?
@@ -204,12 +217,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
             return
         }
-        let home = AppDelegate.serverHome
-        guard let page = try? String(contentsOf: home.appendingPathComponent("video.html"), encoding: .utf8) else { decisionHandler(.allow); return }
+        guard let page = try? String(contentsOf: AppDelegate.serverHome.appendingPathComponent("video.html"), encoding: .utf8) else { decisionHandler(.allow); return }
         decisionHandler(.cancel)
         videoPageLoading = true
-        webView.loadHTMLString("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">"
-                               + "<style>body{margin:0;font-size:14px}[hidden]{display:none!important}</style></head><body>" + page + "</body></html>", baseURL: url)
+        webView.loadHTMLString(pageSkeleton(page), baseURL: url)
     }
 
     // a new track page: stop the old track
@@ -280,9 +291,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             handleAutoDJ(c, m)
         case "app.resync":   // Settings ▸ Resync with djay Pro, while the server is one without /api/resync: the Auto-DJ
             // helper (the server's child) starts over, re-reading every song's analysis on its next use
-            let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/pkill"); p.arguments = ["-f", "autodj/service.py"]
-            try? p.run(); p.waitUntilExit()
-            djLog("resync: the Auto-DJ helper was restarted")
+            DispatchQueue.global(qos: .utility).async {   // (off the main thread: it waits for pkill)
+                _ = AppDelegate.run("/usr/bin/pkill", ["-f", "autodj/service.py"])
+                djLog("resync: the Auto-DJ helper was restarted")
+            }
         case "app.chooseFolder":   // {id, start, prompt}: a folder chosen (the onboarding's / Settings' data folder, djay's
             // library somewhere else); the page gets "chosenFolder" {id, path} (path: null if cancelled)
             let p = NSOpenPanel()
@@ -341,7 +353,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                     guard let src = st["source"] as? String else { throw DecodeError.noAudio(URL(fileURLWithPath: "/")) }
                     let whole = try await decodeTracks(URL(fileURLWithPath: src), only: [0], cancel: cancel)[0]
                     mix = whole
-                    if let (m, s) = whole.flatMap({ liveStems(for: $0, engine: st["live"] as? String) }) { mix = m; stems = s }
+                    // (the song copied into live stems' memory, off the main thread: a whole song is ~100 MB)
+                    let engine = st["live"] as? String
+                    if let whole, let (m, s) = await Task.detached(priority: .userInitiated, operation: { self.liveStems(for: whole, engine: engine) }).value { mix = m; stems = s }
                 }
                 let measured = mix.map { [$0] } ?? stems!   // (loudness: the mix, or the STEM file's stems)
                 let known = await MainActor.run { self.adjLevels[uuid] }
@@ -399,8 +413,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let now = CACurrentMediaTime()
         if now - lagAsked > 1 || lagAsked == 0 { lagCached = deck.outputLatencySeconds; lagAsked = now }
         d["lag"] = lagCached
-        guard let json = try? JSONSerialization.data(withJSONObject: d), let s = String(data: json, encoding: .utf8) else { return }
-        web.evaluateJavaScript("window.__engineEvent && window.__engineEvent(\"\(name)\", \(s))")
+        guard let js = hookScript("__engineEvent", name, d) else { return }
+        web.evaluateJavaScript(js)
     }
 
     func buildMenu() {

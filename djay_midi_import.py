@@ -144,9 +144,30 @@ def _why(kp):
     return next((w for p, w in LEFT_OUT if re.search(p, kp)), None)
 
 
+def _bind(tr, c, ckind):
+    """A control's binding: what it does (tr: translate_keypath's), as a `ckind` control bound by djay's binding c."""
+    action, deck, v, kind = tr
+    b = {"action": action}
+    if deck:
+        b["deck"] = deck
+    if v is not None:
+        b["v"] = v
+    if action in JOG:
+        b["v"] = _steps(c)
+    if ckind == "button":
+        bm = c.get("buttonMode")
+        b["mode"] = "toggle" if bm == "toggle" else "hold" if kind == "hold" or bm == "hold" else "press"
+        if action in HOLD_NEG and b["mode"] == "hold":
+            b["off"] = -(v or 1)
+    elif c.get("flipped"):
+        b["invert"] = True
+    return b
+
+
 def translate(path, device=None):
     """{device, from, overrides: {device, added, controls}, mapped, controls, left: [[what, count]], conditional}."""
-    d = plistlib.load(open(path, "rb"))
+    with open(path, "rb") as f:
+        d = plistlib.load(f)
     ep = d.get("endpointName")
     device = device or (ep[0] if isinstance(ep, list) and ep else ep if isinstance(ep, str) else None) or os.path.splitext(os.path.basename(path))[0]
     msgs, section, order = {}, "", []
@@ -166,7 +187,6 @@ def translate(path, device=None):
             order.append(key)
         msgs[key]["binds"].append(c)
     added, controls, mapped = [], {}, 0
-    cc_used = {(m, ch, n) for m, ch, n in msgs if m == "cc"}
     for key in order:
         msg, ch, num = key
         e = msgs[key]
@@ -213,7 +233,7 @@ def translate(path, device=None):
         else:
             ckind, value = "knob", "unit"
         lsb = None
-        if msg == "cc" and ckind == "knob" and num < 32 and ("cc", ch, num + 32) in cc_used:
+        if msg == "cc" and ckind == "knob" and num < 32 and ("cc", ch, num + 32) in msgs:
             other = msgs[("cc", ch, num + 32)]["binds"]
             if any(o.get("keyPath") == c0.get("keyPath") for o in other):
                 lsb = num + 32
@@ -233,29 +253,11 @@ def translate(path, device=None):
                 ctl["lightOn"] = int(out.get("midiMaxValue", 127))
                 ctl["lightOff"] = int(out.get("midiMinValue", 0))
         added.append(ctl)
-
-        def bind(tr, c):
-            action, deck, v, kind = tr
-            b = {"action": action}
-            if deck:
-                b["deck"] = deck
-            if v is not None:
-                b["v"] = v
-            if action in JOG:
-                b["v"] = _steps(c)
-            if ckind == "button":
-                bm = c.get("buttonMode")
-                b["mode"] = "toggle" if bm == "toggle" else "hold" if kind == "hold" or bm == "hold" else "press"
-                if action in HOLD_NEG and b["mode"] == "hold":
-                    b["off"] = -(v or 1)
-            elif c.get("flipped"):
-                b["invert"] = True
-            return b
         if plain:
-            controls[cid] = bind(*plain)
+            controls[cid] = _bind(*plain, ckind)
             mapped += 1
         if shifted:
-            controls[cid + "@shift"] = bind(*shifted)
+            controls[cid + "@shift"] = _bind(*shifted, ckind)
             mapped += 1
     return {"device": device, "from": os.path.basename(path), "overrides": {"device": device, "added": added, "controls": controls},
             "controls": len(added), "mapped": mapped, "left": sorted(([w, n] for w, n in left.items()), key=lambda x: -x[1]),
@@ -264,7 +266,8 @@ def translate(path, device=None):
 
 def _endpoint(path):
     try:
-        d = plistlib.load(open(path, "rb"))
+        with open(path, "rb") as f:
+            d = plistlib.load(f)
         return d.get("endpointName") or "", d.get("endpointNameRegex") or ""
     except Exception:  # noqa: BLE001 - not a mapping
         return None

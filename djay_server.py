@@ -8,6 +8,7 @@ Only listens on 127.0.0.1. Reads a copy of djay's library and re-copies it when
 djay writes changes, so cues and grids you edit show up on the next drop.
 """
 import argparse
+import datetime
 import glob
 import json
 import os
@@ -29,6 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 import config  # (where things are: the settings, the packaged app's paths)
+from config import url_path
 import datafile
 import djay_export as dx
 import sidebar
@@ -49,20 +51,13 @@ def norm(s):
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
-def url_path(u):
-    """file:///a/b%20c.m4a -> /a/b c.m4a ; plain paths pass through."""
-    u = (u or "").strip()
-    if u.startswith("file://"):
-        u = unquote(urlparse(u).path)
-    return unicodedata.normalize("NFC", u)
-
-
 class Library:
     def __init__(self):
         self.db = None
         self.tmp = None
         self.stamp = None
         self.tracks = []
+        self.by_id = {}      # uuid -> its row in tracks
         self.playlists = []  # djay's playlists in sidebar order: {id, name, path (folder names), tracks (uuids)}
         self.folders, self.order = {}, []   # folders by id (all their playlists' tracks); folders and playlists in sidebar order
         self.history = []    # djay's History sessions, newest first: {id, name, date, tracks (uuids, in play order)}
@@ -141,6 +136,7 @@ class Library:
                 continue
             add_row(key, item, [p for p in locs.get(key, []) if not p.startswith("/.file/")])
         self.add_own_songs(add_row)
+        self.by_id = {t["uuid"]: t for t in reversed(self.tracks)}   # (reversed: a repeated id finds its first row, as a scan did)
 
         self.load_playlists()
         self.load_history()
@@ -329,7 +325,7 @@ class Library:
 
     def page(self, uuid):
         self.refresh()
-        t = next((t for t in self.tracks if t["uuid"] == uuid), None)
+        t = self.by_id.get(uuid)
         if not t:
             return None
         item = dx.get(self.db, "mediaItems", uuid)
@@ -363,7 +359,7 @@ def unanalyzed(d):
     from html import escape as e
     t, u = d["track"], d["user"]
     cues = "".join(f"<li>Cue {c['hotcue']} at {int(c['time'] // 60)}:{c['time'] % 60:05.2f}</li>" for c in u["hotCues"])
-    files = "".join(f"<li>{e(dx_unquote(f))}</li>" for f in d["files"] if "/.file/" not in f)
+    files = "".join(f"<li>{e(url_path(f))}</li>" for f in d["files"] if "/.file/" not in f)
     return f"""<title>{e(t['title'] or '')}</title>
 <style>
 :root {{ --bg:#f4f6f9; --panel:#fff; --ink:#12161d; --muted:#6b7382; --line:#dfe3ea; }}
@@ -401,10 +397,6 @@ h1 {{ margin:0; font-size:34px; }} .m {{ color:var(--muted); }} ul {{ margin:0; 
 </div>"""
 
 
-def dx_unquote(f):
-    return url_path(f)
-
-
 PHRASING_PY = config.HELPER_PY
 
 # ---- stem separation: runs in the native-ARM venv (this server runs under Rosetta) ----
@@ -428,7 +420,6 @@ def _cleanup_partial(dest, uuid=None):
         os.rmdir(rec)
 
 
-import config  # noqa: E402
 import play_history  # noqa: E402  (your sets: what you played, kept in Phrase DJ)
 import onelibrary  # noqa: E402  (OneLibrary drives: rekordbox's and djay's USB format)
 import serato_lib  # noqa: E402  (Serato DJ's library: imported in place, through the OneLibrary import)
@@ -679,16 +670,10 @@ def songs_add(paths, sources=None):
     moves there: it keeps everything kept by its id."""
     sources = sources or {}
     files, skipped = own_songs.expand(paths, limit=None if sources else own_songs.MAX_FILES)
-    tags = []
-    if files:
-        r = subprocess.run([*config.STEMS_RUN, os.path.join(HERE, "song_tags.py")], input=json.dumps(files), capture_output=True, text=True,
-                           timeout=60 + len(files))
-        if r.returncode:
-            raise ValueError("couldn't read the files' tags")
-        tags = json.loads(r.stdout)
+    tags = _song_tags(files) if files else []
     with LOCK:
         LIB.refresh()
-        by_id = {t["uuid"]: t for t in LIB.tracks}
+        by_id = LIB.by_id
         by_file = {own_songs.same_path(p): t for t in LIB.tracks for p in t["paths"]}
     added, existing, rows, seen, moves = [], [], [], set(), {}
     brief = lambda u, title, artist: {"uuid": u, "title": title, "artist": artist}
@@ -724,6 +709,15 @@ def songs_add(paths, sources=None):
         except ValueError as e:
             note = str(e)
     return {"added": added, "existing": existing, "moved": len(moves), "skipped": skipped, "note": note, "estimating": bool(rows) and not note}
+
+
+def _song_tags(files):
+    """The files' title, artist and length (song_tags.py, in the stems Python): [{path, title, artist, duration} or {path, error}]."""
+    r = subprocess.run([*config.STEMS_RUN, os.path.join(HERE, "song_tags.py")], input=json.dumps(files), capture_output=True, text=True,
+                       timeout=60 + len(files))
+    if r.returncode:
+        raise ValueError("couldn't read the files' tags")
+    return json.loads(r.stdout)
 
 
 def songs_remove(uuids):
@@ -803,7 +797,7 @@ def onelib_match(r):
     by file name and size."""
     with LOCK:
         LIB.refresh()
-        by_id = {t["uuid"]: t for t in LIB.tracks}
+        by_id = LIB.by_id
         by_file, by_path = {}, {}
         for t in LIB.tracks:
             for p in t["paths"]:
@@ -891,11 +885,7 @@ def _lib_run(read, playlist_ids, copy_from=None, label="OneLibrary"):
                 copied.append((s, dest))
                 onelibrary._set(done=k + 1)
         onelibrary._set(phase="Adding songs")
-        tags = []
-        if copied:
-            pr = subprocess.run([*config.STEMS_RUN, os.path.join(HERE, "song_tags.py")], input=json.dumps([d for _, d in copied]),
-                                capture_output=True, text=True, timeout=60 + len(copied))
-            tags = json.loads(pr.stdout) if not pr.returncode else []
+        tags = _song_tags([d for _, d in copied]) if copied else []   # (no tags read: the import stops, and says so)
         tag_of = {t["path"]: t for t in tags if not t.get("error")}
         with LOCK:
             LIB.refresh()
@@ -1079,7 +1069,7 @@ def onelib_export_songs(uuids):
     """Our songs as an export takes them: details, the file, the grid as it's used (your edits too), key, hot cues."""
     with LOCK:
         LIB.refresh()
-        by = {t["uuid"]: t for t in LIB.tracks}
+        by = LIB.by_id
     out, missing = [], 0
     for u in dict.fromkeys(uuids):
         t = by.get(u)
@@ -1239,7 +1229,7 @@ def estimate_request(uuids, urgent=False):
     if not config.drive_ready():
         raise ValueError(f"{config.drive_label()} isn't connected, so an estimate can't be saved right now")
     with LOCK:
-        by_id = {t["uuid"]: t for t in LIB.tracks}
+        by_id = LIB.by_id
     added = []
     for u in uuids:
         t = by_id.get(u)
@@ -1279,7 +1269,7 @@ def analyse_request(uuids, urgent=False):
     if not config.drive_ready():
         raise ValueError(f"{config.drive_label()} isn't connected, so an analysis can't be saved right now")
     with LOCK:
-        by_id = {t["uuid"]: t for t in LIB.tracks}
+        by_id = LIB.by_id
     made = phrase_grids.summaries()
     out = {"queued": 0, "hasGrid": 0, "estimated": 0, "noFile": 0, "gone": 0}
     need = []
@@ -1432,7 +1422,7 @@ def estimate_worker():
             EST["urgent"].discard(uuid)
             warm = bool(p and p.poll() is None)
         with LOCK:
-            dur = next((t.get("duration") for t in LIB.tracks if t["uuid"] == uuid), None) or 300
+            dur = (LIB.by_id.get(uuid) or {}).get("duration") or 300
         with EST_COND:
             EST["startedAt"], EST["expected"] = time.time(), round((0 if warm else EST_START) + 1 + EST_PER_SECOND * dur, 1)
         err = None
@@ -1443,9 +1433,10 @@ def estimate_worker():
                 with EST_COND:
                     EST["proc"] = p
             with LOCK:
-                t = next((t for t in LIB.tracks if t["uuid"] == uuid), {})
+                t = LIB.by_id.get(uuid, {})
             if not _est_one(p, uuid, t):
                 err = "the estimate stopped before it finished"
+                p.kill(); p.wait()   # (gone, stopped or hung: reaped, not left a zombie)
                 p = None
         except Exception as e:  # noqa: BLE001 - one song's failure doesn't stop the rest
             err = str(e) or type(e).__name__
@@ -1558,7 +1549,7 @@ def run_job(uuid, job):
 def track_by_id(uuid):
     with LOCK:
         LIB.refresh()
-        return next((t for t in LIB.tracks if t["uuid"] == uuid), None)
+        return LIB.by_id.get(uuid)
 
 
 def stems_status(uuid):
@@ -1741,16 +1732,10 @@ def stems_library():
         return {"driveReady": False, "items": []}
     with LOCK:
         LIB.refresh()
-        by_id = {t["uuid"]: t for t in LIB.tracks}
+        by_id = LIB.by_id
     items, ed = [], edited_uuids()
-    for mp in glob.glob(os.path.join(stempaths.CACHE, "*", "meta.json")):
-        try:
-            m = json.load(open(mp))
-        except (OSError, ValueError):
-            continue
-        f = m.get("file")
-        if not f or not os.path.isfile(f):
-            continue
+    for m in _stem_metas():
+        f = m["file"]
         t = by_id.get(m.get("uuid")) or {}
         items.append({"uuid": m.get("uuid"), "title": t.get("title"), "artist": t.get("artist"), "bpm": t.get("bpm"),
                       "key": t.get("key"), "estimated": t.get("estimated"), "keyEstimated": t.get("keyEstimated"), "own": t.get("own"), "rating": t.get("rating"), "plays": t.get("plays"), "duration": t.get("duration"),
@@ -1758,16 +1743,33 @@ def stems_library():
     return {"driveReady": True, "items": items}
 
 
-def stem_states():
-    """uuid -> "done" for tracks with a STEM file, else the queue state (queued/running/error)."""
-    out = {}
+_STEM_METAS = {}   # meta.json path -> ((mtime, size), its JSON): the lists ask on every request, a record rarely changes
+
+
+def _stem_metas():
+    """Every STEM record (stems/<uuid>/meta.json) whose file is there. A record is read again only when it changed."""
+    out, seen = [], set()
     for mp in glob.glob(os.path.join(stempaths.CACHE, "*", "meta.json")):
         try:
-            m = json.load(open(mp))
+            st = os.stat(mp)
+            hit = _STEM_METAS.get(mp)
+            if not hit or hit[0] != (st.st_mtime_ns, st.st_size):
+                with open(mp) as f:
+                    hit = _STEM_METAS[mp] = ((st.st_mtime_ns, st.st_size), json.load(f))
         except (OSError, ValueError):
             continue
+        seen.add(mp)
+        m = hit[1]
         if m.get("file") and os.path.isfile(m["file"]):
-            out[m.get("uuid")] = "done"
+            out.append(m)
+    for mp in _STEM_METAS.keys() - seen:   # (records gone: forgotten)
+        _STEM_METAS.pop(mp, None)
+    return out
+
+
+def stem_states():
+    """uuid -> "done" for tracks with a STEM file, else the queue state (queued/running/error)."""
+    out = {m.get("uuid"): "done" for m in _stem_metas()}
     for u, j in list(JOBS.items()):
         if u not in out and j["state"] in ("queued", "running", "error"):
             out[u] = j["state"]
@@ -1880,10 +1882,9 @@ def grids_to_check_playlist():
 def find_playlist(pid, st=None):
     """A playlist or folder (djay's, or Phrase DJ's own: sidebar.py; a folder's songs as the sidebar has it), All
     Stems or Music. Call holding LOCK."""
-    if pid == ALL_STEMS:
-        LIB.refresh()
-        return all_stems_playlist(st if st is not None else (stem_states() if config.drive_ready() else {}))
     LIB.refresh()
+    if pid == ALL_STEMS:
+        return all_stems_playlist(st if st is not None else (stem_states() if config.drive_ready() else {}))
     if pid == ALL_MUSIC:
         return all_music_playlist()
     if pid == ADDED:
@@ -1953,7 +1954,7 @@ def playlist_detail(pid, without=()):
     """A playlist's songs; without: ids of playlists, folders or History sessions whose songs are left out."""
     with LOCK:
         p = find_playlist(pid)
-        by_id = {t["uuid"]: t for t in LIB.tracks}
+        by_id = LIB.by_id
         gone = without_tracks(without) if p and without else set()
         checks = {c["uuid"]: c for c in grid_checks()} if pid == GRIDS_TO_CHECK else {}
     if not p:
@@ -1979,16 +1980,25 @@ def playlist_detail(pid, without=()):
             "dividers": divs, "dividerStyle": style, "songDividers": sidebar.song_dividers()}
 
 
-def playlist_m3u8(pid, without=(), only=None):
-    """A playlist as an .m3u8 (to import into djay: File > Import): only songs with a local file (streaming ones are
-    left out, counted). only: the uuids to keep, in this order (the list as shown: search, Hide played)."""
+def _shown_items(pid, without, only):
+    """A playlist's detail and its items as the list shows them (only: the uuids to keep, in this order); (None, None)
+    if there's no such playlist."""
     d = playlist_detail(pid, without)
     if not d:
-        return None
+        return None, None
     items = d["items"]
     if only is not None:
         by = {it["uuid"]: it for it in items}
         items = [by[u] for u in only if u in by]
+    return d, items
+
+
+def playlist_m3u8(pid, without=(), only=None):
+    """A playlist as an .m3u8 (to import into djay: File > Import): only songs with a local file (streaming ones are
+    left out, counted). only: the uuids to keep, in this order (the list as shown: search, Hide played)."""
+    d, items = _shown_items(pid, without, only)
+    if not d:
+        return None
     lines, skipped = ["#EXTM3U"], 0
     for it in items:
         if not it.get("file"):
@@ -1997,7 +2007,6 @@ def playlist_m3u8(pid, without=(), only=None):
         name = " - ".join(x for x in (it.get("artist"), it.get("title")) if x) or os.path.basename(it["file"])
         lines += [f"#EXTINF:{round(it.get('duration') or 0) or -1},{name}", it["file"]]
     return {"name": d["name"], "text": "\n".join(lines) + "\n", "songs": len(items) - skipped, "skipped": skipped}
-
 
 
 DJ_KIND = {".mp3": "MP3 File", ".m4a": "M4A File", ".mp4": "M4A File", ".aac": "M4A File", ".alac": "M4A File", ".wav": "WAV File",
@@ -2010,13 +2019,9 @@ def playlist_djay_xml(pid, without=(), only=None):
     Songs point at djay's own files (the first of its locations on this Mac), never Phrase's stems; streaming ones are left
     out, counted. only: the uuids to keep, in this order (the list as shown)."""
     from xml.sax.saxutils import quoteattr as qa
-    d = playlist_detail(pid, without)
+    d, items = _shown_items(pid, without, only)
     if not d:
         return None
-    items = d["items"]
-    if only is not None:
-        by = {it["uuid"]: it for it in items}
-        items = [by[u] for u in only if u in by]
     tracks, keys, ids, skipped = [], [], {}, 0
     for it in items:
         f = it.get("file")
@@ -2047,8 +2052,8 @@ def activity():
     with EST_COND:
         failed = list(EST["failed"].items())[-10:]
     with LOCK:
-        name = {t["uuid"]: (t.get("title"), t.get("artist")) for t in LIB.tracks}
-    named = lambda u: dict(zip(("title", "artist"), name.get(u, (None, None))))
+        by_id = LIB.by_id
+    named = lambda u: {k: (by_id.get(u) or {}).get(k) for k in ("title", "artist")}
     est.update(song=named(est["current"]) if est["current"] else None, failedItems=[{"uuid": u, **named(u), "error": e} for u, e in failed])
     return {"stems": stems_queue(), "grids": est, "spotify": spotify_sync.job()}
 
@@ -2065,9 +2070,17 @@ def stems_queue():
             left += (j.get("est") or 0) * (1 - (j.get("pct") or 0) / 100)
     return {"items": items, "secondsLeft": round(left), "driveReady": config.drive_ready(), "paused": queue_paused(),
             "active": sum(j["state"] in ("queued", "running") for j in jobs)}
-import config  # noqa: E402
+
 
 EDITS_DIR = config.EDITS_DIR  # hand fixes to section boundaries (META-DATA in the data folder); never written to djay
+
+
+def _save_json(path, data):
+    """Replace one of our JSON files in the data folder atomically."""
+    tmp = f"{path}.{threading.get_ident()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1)
+    os.replace(tmp, path)
 
 
 RETRAIN = {"timer": None, "running": False, "again": False}
@@ -2153,21 +2166,17 @@ def save_edits(uuid, body):
         if (end["bar"], end["beat"]) <= pos[-1] or end["bar"] > bars + 1 or not 1 <= end["beat"] <= 16:
             raise ValueError("the trimmed end must come after the last section starts")
     with LOCK:
-        t = next((t for t in LIB.tracks if t["uuid"] == uuid), None)
+        t = LIB.by_id.get(uuid)
     sig = stamp_times(uuid, clean, end, current_grid(uuid))
     colors = {str(k): str(v) for k, v in (body.get("colors") or {}).items()
               if str(k) in config.SECTION_TYPES and re.fullmatch(r"[A-Za-z]{3,24}", str(v))}  # type -> HTML color name
     data = {"uuid": uuid, "title": (t or {}).get("title"), "artist": (t or {}).get("artist"), "bars": bars,
             "sections": clean, "colors": colors, "end": end, "gridSig": sig,
-            "updated": __import__("datetime").datetime.now().isoformat(timespec="seconds")}
+            "updated": datetime.datetime.now().isoformat(timespec="seconds")}
     if not config.drive_ready():
         raise ValueError(f"{config.drive_label()} isn't connected, so edits can't be saved right now")
     config.makedirs_on_drive(EDITS_DIR)
-    out = os.path.join(EDITS_DIR, f"{uuid}.json")
-    tmp = f"{out}.{threading.get_ident()}.tmp"
-    with open(tmp, "w") as f:
-        json.dump(data, f, indent=1)
-    os.replace(tmp, out)
+    _save_json(os.path.join(EDITS_DIR, f"{uuid}.json"), data)
     djson_touch(uuid)
 
 
@@ -2179,7 +2188,7 @@ def djson_export(uuid):
         raise ValueError(f"{config.drive_label()} isn't connected, so the DJSON file can't be saved right now")
     with LOCK:
         doc, path = dp.export(LIB.db, uuid, hash_audio=False), dp.audio_path(LIB.db, uuid)
-        t = next((t for t in LIB.tracks if t["uuid"] == uuid), {})
+        t = LIB.by_id.get(uuid, {})
     if not doc:
         raise ValueError("no such song")
     tags = (doc.get("audio") or {}).get("tags")
@@ -2400,16 +2409,14 @@ def save_section_colors(uuid, body):
         raise ValueError(f"{config.drive_label()} isn't connected, so colors can't be saved right now")
     path = os.path.join(EDITS_DIR, f"{uuid}.json")
     if os.path.exists(path):
-        data = json.load(open(path))
+        with open(path) as f:
+            data = json.load(f)
         data["colors"] = colors
     else:
         config.makedirs_on_drive(config.COLORS_DIR)
         path, data = os.path.join(config.COLORS_DIR, f"{uuid}.json"), {"uuid": uuid, "colors": colors}
-    data["updated"] = __import__("datetime").datetime.now().isoformat(timespec="seconds")
-    tmp = f"{path}.{threading.get_ident()}.tmp"
-    with open(tmp, "w") as f:
-        json.dump(data, f, indent=1)
-    os.replace(tmp, path)
+    data["updated"] = datetime.datetime.now().isoformat(timespec="seconds")
+    _save_json(path, data)
     djson_touch(uuid)
     return colors
 
@@ -2437,7 +2444,7 @@ def save_grid(uuid, edit):
     base = grid_underneath(uuid)
     clean = grid_edits.clean(edit)
     with LOCK:
-        t = next((t for t in LIB.tracks if t["uuid"] == uuid), None) or {}
+        t = LIB.by_id.get(uuid) or {}
     if clean:
         grid_edits.save_edit(uuid, clean, base, t.get("title"), t.get("artist"))
     else:
@@ -2485,7 +2492,7 @@ def set_downbeat(uuid, beat):
     if new_fd != old_fd:
         renumber_edits(uuid, old_fd, new_fd, bpb, len(beats))
     with LOCK:
-        t = next((t for t in LIB.tracks if t["uuid"] == uuid), None) or {}
+        t = LIB.by_id.get(uuid) or {}
     if new_fd == djay_fd:
         grid_edits.delete(uuid)
     else:
@@ -2500,7 +2507,8 @@ def renumber_edits(uuid, old_fd, new_fd, bpb, nbeats):
     path = os.path.join(EDITS_DIR, f"{uuid}.json")
     if not os.path.exists(path):
         return
-    e = json.load(open(path))
+    with open(path) as f:
+        e = json.load(f)
     to_gb = lambda bar, beat: old_fd + (int(bar) - 1) * bpb + (int(beat or 1) - 1)
     to_pos = lambda gb: ((gb - new_fd) // bpb + 1, (gb - new_fd) % bpb + 1)
     nbars = len(range(new_fd, nbeats, bpb))
@@ -2525,10 +2533,7 @@ def renumber_edits(uuid, old_fd, new_fd, bpb, nbeats):
     beats = (current_grid(uuid).get("beats") or [])  # same beats, new downbeat: times unchanged, signature updated
     if beats:
         e["gridSig"] = djay_grid.signature(beats, new_fd)
-    tmp = f"{path}.{threading.get_ident()}.tmp"
-    with open(tmp, "w") as f:
-        json.dump(e, f, indent=1)
-    os.replace(tmp, path)
+    _save_json(path, e)
 
 
 AUTODJ = {"proc": None}
@@ -2886,14 +2891,15 @@ SAFE_CODECS = {"mp3", "aac", "flac", "pcm_s16le", "pcm_s24le", "pcm_f32le", "opu
 MIME = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".mp4": "audio/mp4", ".flac": "audio/flac",
         ".wav": "audio/wav", ".ogg": "audio/ogg", ".opus": "audio/ogg"}
 AUDIO_CACHE = config.AUDIO_CACHE
-_playable = {}
+_playable = {}   # (path, its mtime) -> (file, mime)
 
 
 def playable(path, uuid):
     """(file, mime) the browser can play. Formats browsers can't decode (AIFF, Apple Lossless,
     .mov) get a one-time AAC copy in audio_cache/; the original file is only read."""
-    if path in _playable:
-        return _playable[path]
+    key = (path, os.path.getmtime(path))   # (a file replaced since: looked at again)
+    if key in _playable:
+        return _playable[key]
     ext = os.path.splitext(path)[1].lower()
     codec = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
                             "stream=codec_name", "-of", "csv=p=0", path],
@@ -2909,7 +2915,7 @@ def playable(path, uuid):
                             "-b:a", "256k", "-movflags", "+faststart", tmp], check=True, timeout=600)
             os.replace(tmp, out)
         res = (out, "audio/mp4")
-    _playable[path] = res
+    _playable[key] = res
     return res
 
 
@@ -3008,6 +3014,39 @@ def video_model_file(kind, name):
     return path if os.path.exists(path) else None
 
 
+# Served as they are, read on every request (--reload changes them): path -> (file here, content type)
+FILES = {
+    "/video3d.js": ("video3d.js", "application/javascript"),   # VIDEO's 3D layer (on the waveform layer's page, ?kind=3d)
+    "/keyboard-map.js": ("keyboard_map.js", "application/javascript"),   # the keyboard layouts, for TWO / FOUR DECK and Settings ▸ Keyboard
+    "/section-dice.js": ("section_dice.js", "application/javascript"),   # the section color dice, for the deck modes
+    "/set-log.js": ("set_log.js", "application/javascript"),   # one line about a song for the app's log (the deck modes)
+    "/autodj-shared.js": ("autodj_shared.js", "application/javascript"),   # the code AUTO-MODE and MASHUP share (autodj.html, mashup.html)
+    "/song-drop.js": ("song_drop.js", "application/javascript"),   # music files dropped on the app: the app's window hands them to the page
+    "/library-panel.js": ("library_panel.js", "application/javascript"),   # the library itself, shared by PHRASE EDITOR, TWO DECK and FOUR DECK
+    "/library-panel.css": ("library_panel.css", "text/css"),
+    "/library-marks.js": ("library_marks.js", "application/javascript"),   # excluded (⊘) and played-this-session (✓) marks, shared by the libraries
+    "/no-library.js": ("no_library.js", "application/javascript"),   # the deck pages' notice when there's no djay library (turned off, or not found)
+    "/controller-lights.js": ("controller_lights.js", "application/javascript"),   # the controller's lights, by action (TWO DECK, AUTO-MODE, MASHUP)
+    "/hw-highlight.js": ("hw_highlight.js", "application/javascript"),   # Settings ▸ Controllers: the controls a controller works, highlighted / magnified
+    "/videowave": ("videowave.html", "text/html"),   # VIDEO's waveform layer: the decks' waveforms on a transparent page (as it is)
+}
+# The pages, each in skeleton(): path -> file here
+PAGES = {
+    "/": "drop_page.html",   # the outer viewer (search, drop a file); DJ Deck's SINGLE with no song is /single
+    "/autodj": "autodj.html",   # the Auto-DJ screen (plays in DJ Deck's two-deck engine)
+    "/mashup": "mashup.html",   # MASHUP: acapellas over instrumentals (DJ Deck's four-deck engine)
+    "/twodeck": "twodeck.html", "/fourdeck": "twodeck.html",   # two- / four-deck mode: mixing by hand on the same engine (one page)
+    "/welcome": "welcome.html",   # the onboarding (first launch; Settings ▸ Run setup again)
+    "/settings": "settings.html",   # settings for every mode (tempo range, audio outputs, …)
+    "/video": "video.html",   # VIDEO: clips on a second screen (DJ Deck also serves this page itself)
+}
+
+
+def _text(name):
+    with open(os.path.join(HERE, name)) as f:
+        return f.read()
+
+
 class Handler(BaseHTTPRequestHandler):
     def send_file(self, path, mime):
         size = os.path.getsize(path)
@@ -3050,7 +3089,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, json.dumps({"error": "bad track id"}))
         with LOCK:
             LIB.refresh()
-            t = next((t for t in LIB.tracks if t["uuid"] == uuid), None)
+            t = LIB.by_id.get(uuid)
         path = next((p for p in (t or {}).get("paths", []) if os.path.isfile(p)), None)
         if not path or not os.path.exists(PHRASING_PY):
             return self.send(404, json.dumps({"error": "no reachable audio file"}))
@@ -3084,7 +3123,7 @@ class Handler(BaseHTTPRequestHandler):
     def audio(self, uuid):
         with LOCK:
             LIB.refresh()
-            t = next((t for t in LIB.tracks if t["uuid"] == uuid), None)
+            t = LIB.by_id.get(uuid)
         path = next((p for p in (t or {}).get("paths", []) if os.path.isfile(p)), None)
         if not path:
             return self.send(404, json.dumps({"error": "audio file not found on any connected drive"}))
@@ -3096,7 +3135,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def art(self, uuid):
         with LOCK:
-            t = next((t for t in LIB.tracks if t["uuid"] == uuid), None)
+            t = LIB.by_id.get(uuid)
         path = next((p for p in (t or {}).get("paths", []) if os.path.isfile(p)), None)
         f = album_art(path, uuid) if path else None
         if not f:   # (204, not 404: the image's error event still fires, and the console stays quiet)
@@ -3120,6 +3159,10 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def json_body(self):
+        """The request's JSON body ({} when it has none)."""
+        return json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+
     def do_GET(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
@@ -3142,7 +3185,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/track/nogrid/([0-9a-f]{32})", u.path)
         if m:   # Load without analysis: the song as a deck shows it with no beat grid (it plays; nothing counts beats)
             with LOCK:
-                t = next((t for t in LIB.tracks if t["uuid"] == m.group(1)), None)
+                t = LIB.by_id.get(m.group(1))
             if not t:
                 return self.send(404, json.dumps({"error": "that song isn't in your library"}))
             return self.send(200, json.dumps({"uuid": t["uuid"], "title": t.get("title"), "artist": t.get("artist"), "bpm": None, "beats": [],
@@ -3154,11 +3197,11 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             out = autodj({"cmd": "track", "uuid": m.group(1)})
             # (no grid yet: Phrase DJ's own, now, waited for; ?now=0: not (TWO DECK shows the analysis, with Load without analysis)
-            if out.get("error") == "that track can't be analysed" and parse_qs(u.query).get("now") != ["0"] and estimate_now(m.group(1)):
+            if out.get("error") == "that track can't be analysed" and q.get("now") != ["0"] and estimate_now(m.group(1)):
                 out = autodj({"cmd": "track", "uuid": m.group(1)})
             if "error" not in out:   # (Phrase's estimate is labelled on the deck; its key isn't keyIndex, so nothing matches on it)
                 with LOCK:
-                    t = next((t for t in LIB.tracks if t["uuid"] == m.group(1)), {})
+                    t = LIB.by_id.get(m.group(1), {})
                 if t.get("mine"):   # (your title / artist on the deck)
                     out["title"], out["artist"] = t["title"], t["artist"]
                 if "key" in (t.get("mine") or []):   # your key (set in PHRASE EDITOR): a key like djay's, so key sync uses it
@@ -3174,7 +3217,7 @@ class Handler(BaseHTTPRequestHandler):
                     if t.get("keyEstimated"):
                         out["keyEstimate"] = t.get("key")
                 if c:   # (a confirmed grid needs no warning)
-                    out["gridNote"] = f"djay's automatic grid: your shift in djay isn't read here" if c["level"] == 3 else f"Estimated grid, {'edited, ' if edit else ''}not confirmed: {c['label'].lower()}"
+                    out["gridNote"] = "djay's automatic grid: your shift in djay isn't read here" if c["level"] == 3 else f"Estimated grid, {'edited, ' if edit else ''}not confirmed: {c['label'].lower()}"
             return self.send(404 if "error" in out else 200, json.dumps(out))
         if u.path == "/api/grid-check":   # the grids to check, in order
             with LOCK:
@@ -3183,7 +3226,6 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/stems/live":   # real-time stems: the engine chosen, each one's, and whether it loads at launch
             return self.send(200, json.dumps(live_settings()))
         if u.path == "/api/estimate":   # ?uuid=: how that song is doing; ?candidates=1: how many songs could have one
-            q = parse_qs(u.query)
             out = estimate_status((q.get("uuid") or [None])[0], bool(q.get("queue")))
             if q.get("candidates"):
                 out.update(candidates=len(estimate_candidates()), estimated=sum(1 for e in phrase_grids.summaries().values() if not e.get("trusted")))
@@ -3203,38 +3245,21 @@ class Handler(BaseHTTPRequestHandler):
             if f.startswith(os.path.join(HERE, "vendor", "three") + os.sep) and f.endswith(".js") and os.path.isfile(f):
                 return self.send_file(f, "application/javascript")
             return self.send(404, json.dumps({"error": "no such file"}))
-        if u.path == "/video3d.js":   # VIDEO's 3D layer (on the waveform layer's page, ?kind=3d)
-            return self.send(200, open(os.path.join(HERE, "video3d.js")).read(), "application/javascript")
+        if u.path in FILES:   # (outside LOCK, as the pages: a file never waits for the library)
+            name, ctype = FILES[u.path]
+            return self.send(200, _text(name), ctype)
+        if u.path in PAGES:
+            return self.send(200, skeleton(_text(PAGES[u.path])), "text/html")
         if u.path == "/api/video/models":
             return self.send(200, json.dumps(video_models()))
         m = re.fullmatch(r"/video-models/(library|custom)/([^/]+)", u.path)
         if m:
             f = video_model_file(m.group(1), unquote(m.group(2)))
             return self.send_file(f, "model/gltf-binary" if f.endswith(".glb") else "text/plain") if f else self.send(404, json.dumps({"error": "no such model"}))
-        if u.path == "/keyboard-map.js":   # the keyboard layouts, for TWO / FOUR DECK and Settings ▸ Keyboard
-            return self.send(200, open(os.path.join(HERE, "keyboard_map.js")).read(), "application/javascript")
-        if u.path == "/section-dice.js":   # the section color dice, for the deck modes
-            return self.send(200, open(os.path.join(HERE, "section_dice.js")).read(), "application/javascript")
-        if u.path == "/set-log.js":   # one line about a song for the app's log (the deck modes)
-            return self.send(200, open(os.path.join(HERE, "set_log.js")).read(), "application/javascript")
-        if u.path == "/song-drop.js":   # music files dropped on the app: the app's window hands them to the page
-            return self.send(200, open(os.path.join(HERE, "song_drop.js")).read(), "application/javascript")
-        if u.path == "/library-panel.js":   # the library itself, shared by PHRASE EDITOR, TWO DECK and FOUR DECK
-            return self.send(200, open(os.path.join(HERE, "library_panel.js")).read(), "application/javascript")
-        if u.path == "/library-panel.css":
-            return self.send(200, open(os.path.join(HERE, "library_panel.css")).read(), "text/css")
-        if u.path == "/library-marks.js":   # excluded (⊘) and played-this-session (✓) marks, shared by the libraries
-            return self.send(200, open(os.path.join(HERE, "library_marks.js")).read(), "application/javascript")
         if u.path == "/api/excluded":
             return self.send(200, json.dumps({"uuids": sorted(excluded())}))
-        if u.path == "/no-library.js":   # the deck pages' notice when there's no djay library (turned off, or not found)
-            return self.send(200, open(os.path.join(HERE, "no_library.js")).read(), "application/javascript")
-        if u.path == "/controller-lights.js":   # the controller's lights, by action (TWO DECK, AUTO-MODE, MASHUP)
-            return self.send(200, open(os.path.join(HERE, "controller_lights.js")).read(), "application/javascript")
-        if u.path == "/hw-highlight.js":   # Settings ▸ Controllers: the controls a controller works, highlighted / magnified
-            return self.send(200, open(os.path.join(HERE, "hw_highlight.js")).read(), "application/javascript")
         if u.path == "/activity.js":   # the background-activity indicator (stems, grids, downloads), shared by the pages
-            return self.send(200, config.with_drive(open(os.path.join(HERE, "activity.js")).read()), "application/javascript")
+            return self.send(200, config.with_drive(_text("activity.js")), "application/javascript")
         if u.path == "/api/library/stems":
             return self.send(200, json.dumps(stems_library()))
         if u.path == "/api/stems/missing":   # every library song without stems: how many could be separated
@@ -3282,7 +3307,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, json.dumps({"playlists": spotify_sync.playlists(fresh)}))
                 ts = spotify_sync.with_have(spotify_sync.tracks((q.get("id") or [""])[0], fresh=fresh))
                 with LOCK:   # (a song taken out of the library since: not loadable from here)
-                    by_id = {t["uuid"]: t for t in LIB.tracks}
+                    by_id = LIB.by_id
                 st = stem_states() if config.drive_ready() else {}
                 # (the songs here: their tempo, and how sure it is (djay's analysis or Phrase DJ's estimate), and stems)
                 here = lambda t, L: {**t, "bpm": L.get("bpm"), "estimated": L.get("estimated"), "djay": L.get("djay"), "stem": st.get(t["uuid"])}
@@ -3294,29 +3319,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def get_locked(self, u, q):
         try:
-            if u.path == "/":  # the outer viewer (search, drop a file); DJ Deck's SINGLE with no song is /single
-                return self.send(200, skeleton(open(os.path.join(HERE, "drop_page.html")).read()), "text/html")
             if u.path == "/single":  # SINGLE with no song loaded: the usual page, the library to pick from
                 return self.send(200, skeleton(render_empty()), "text/html")
-            if u.path == "/autodj":  # the Auto-DJ screen (plays in DJ Deck's two-deck engine)
-                return self.send(200, skeleton(open(os.path.join(HERE, "autodj.html")).read()), "text/html")
-            if u.path == "/mashup":  # MASHUP: acapellas over instrumentals (DJ Deck's four-deck engine)
-                return self.send(200, skeleton(open(os.path.join(HERE, "mashup.html")).read()), "text/html")
-            if u.path in ("/twodeck", "/fourdeck"):  # two- / four-deck mode: mixing by hand on the same engine (one page)
-                return self.send(200, skeleton(open(os.path.join(HERE, "twodeck.html")).read()), "text/html")
             if u.path == "/start":   # the app's first page: the onboarding until it's done, else TWO DECK
                 self.send_response(302); self.send_header("Location", "/twodeck" if config.load_settings().get("onboarded") else "/welcome")
                 self.send_header("Content-Length", "0"); self.end_headers(); return
-            if u.path == "/welcome":   # the onboarding (first launch; Settings ▸ Run setup again)
-                return self.send(200, skeleton(open(os.path.join(HERE, "welcome.html")).read()), "text/html")
             if u.path == "/api/setup":
                 return self.send(200, json.dumps(setup_status()))
-            if u.path == "/settings":  # settings for every mode (tempo range, audio outputs, …)
-                return self.send(200, skeleton(open(os.path.join(HERE, "settings.html")).read()), "text/html")
-            if u.path == "/videowave":   # VIDEO's waveform layer: the decks' waveforms on a transparent page (as it is)
-                return self.send(200, open(os.path.join(HERE, "videowave.html")).read(), "text/html")
-            if u.path == "/video":  # VIDEO: clips on a second screen (DJ Deck also serves this page itself)
-                return self.send(200, skeleton(open(os.path.join(HERE, "video.html")).read()), "text/html")
             if u.path == "/api/search":
                 return self.send(200, json.dumps(LIB.search(q.get("q", [""])[0])))
             if u.path.startswith("/track/"):
@@ -3344,13 +3353,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send(500, json.dumps({"error": f"{type(e).__name__}: {e}"}))
 
     def do_DELETE(self):
-        m = re.fullmatch(r"/api/grid/([0-9a-f]{32})", urlparse(self.path).path)
+        path = urlparse(self.path).path
+        m = re.fullmatch(r"/api/grid/([0-9a-f]{32})", path)
         if m:
             try:
                 return self.send(200, json.dumps(set_downbeat(m.group(1), None)))
             except (ValueError, KeyError, TypeError, OSError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        m = re.fullmatch(r"/api/phrasing-edits/([0-9a-f]{32})", urlparse(self.path).path)
+        m = re.fullmatch(r"/api/phrasing-edits/([0-9a-f]{32})", path)
         if not m:
             return self.send(404, json.dumps({"error": "not found"}))
         if not config.drive_ready():
@@ -3366,14 +3376,13 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/song-edit":   # {uuid, field: title / artist / rating, value (null: djay's again)}: song_edits (never djay's library)
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 uuid, field = body.get("uuid"), body.get("field")
                 if not isinstance(uuid, str) or not re.fullmatch(r"[0-9a-f]{32}", uuid):
                     raise ValueError("no such song")
                 with LOCK:
                     LIB.refresh()
-                    t = next((t for t in LIB.tracks if t["uuid"] == uuid), None)
+                    t = LIB.by_id.get(uuid)
                     if t is None:
                         raise ValueError("that song isn't in the library")
                     v = song_edits.clean(field, body.get("value"))
@@ -3390,11 +3399,10 @@ class Handler(BaseHTTPRequestHandler):
         if m:   # {cues: [{hotcue, time, endTime?, name?}] | null}: your hot cues in Phrase DJ (phrase_cues; null: djay's again)
             uuid = m.group(1)
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 with LOCK:
                     LIB.refresh()
-                    t = next((t for t in LIB.tracks if t["uuid"] == uuid), None)
+                    t = LIB.by_id.get(uuid)
                 if t is None:
                     raise ValueError("that song isn't in the library")
                 kept = phrase_cues.set_cues(uuid, body.get("cues"), t.get("duration"))
@@ -3415,8 +3423,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(500, json.dumps({"error": str(e)}))
         if path == "/api/sidebar":   # a change to the library sidebar: sidebar.change (never djay's library)
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 with LOCK:
                     LIB.refresh()
                     return self.send(200, json.dumps(sidebar.change(LIB, body)))
@@ -3424,8 +3431,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, json.dumps({"error": str(e)}))
         if path in ("/api/m3u8", "/api/djay-xml"):   # {id, without, only}: the list as shown, as an .m3u8 / djay's import XML (nothing written here)
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 ids = lambda v: [str(w).upper() for w in v or [] if re.fullmatch(r"[0-9A-Fa-f-]{36}", str(w))]
                 only = body.get("only")
                 d = (playlist_djay_xml if path == "/api/djay-xml" else playlist_m3u8)(str(body.get("id") or "").upper(), ids(body.get("without")),
@@ -3435,8 +3441,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, json.dumps({"error": str(e)}))
         if path in ("/api/match-playlist", "/api/drop-log"):
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 if path == "/api/drop-log":  # the last drop's raw contents, to learn what djay sends
                     os.makedirs(config.WORK_DIR, exist_ok=True)
                     with open(os.path.join(config.WORK_DIR, "last_drop.json"), "w") as f:
@@ -3465,14 +3470,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps({"ok": True, "name": name}))
         if path == "/api/analyse":   # {uuids: [...], urgent}: Analyse (a library's menu), or a song loaded on a deck
             try:
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                body = self.json_body()
                 return self.send(200, json.dumps(analyse_request(list(body.get("uuids") or []), bool(body.get("urgent")))))
             except ValueError as e:
                 return self.send(400, json.dumps({"error": str(e)}))
         if path in ("/api/estimate", "/api/estimate/stop", "/api/estimate/clear"):   # {uuids: [...]} or {all: true}: only songs with no djay grid
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 if path.endswith("stop"):
                     return self.send(200, json.dumps(estimate_stop()))
                 if path.endswith("clear"):
@@ -3482,8 +3486,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, json.dumps({"error": str(e)}))
         if path == "/api/midimap/translate":   # {path (a .djayMidiMapping), device}: as a Phrase DJ mapping for that device
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 f = str(body.get("path") or "")
                 if not f.endswith(".djayMidiMapping") or not os.path.isfile(f):
                     raise ValueError("not a djay mapping file (.djayMidiMapping)")
@@ -3494,8 +3497,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, json.dumps({"error": f"couldn't read it: {e}"}))
         if path == "/api/onelibrary/export":   # {root, ids: sidebar playlists and folders}
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 ids = body.get("ids")
                 if not isinstance(ids, list) or not ids:
                     raise ValueError("choose a playlist to export")
@@ -3505,8 +3507,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/(serato|rekordbox)/(preview|import)", path)
         if m:   # {root (a _Serato_ folder, rekordbox's master.db)[, playlists: ids | null]}
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 root = str(body.get("root") or "")
                 if m.group(2) == "preview":
                     return self.send(200, json.dumps(lib_preview(m.group(1), root)))
@@ -3516,8 +3517,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, json.dumps({"error": str(e)}))
         if path in ("/api/onelibrary/preview", "/api/onelibrary/import"):   # {root[, playlists: ids | null]}
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 root = str(body.get("root") or "")
                 if path.endswith("preview"):
                     return self.send(200, json.dumps(onelib_preview(root)))
@@ -3527,8 +3527,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, json.dumps({"error": str(e)}))
         if path == "/api/history/played":   # {uuid, page}: a song heard 15 s on a deck (library_marks.js): your play history
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 sid = play_history.played(body.get("uuid"), str(body.get("page") or ""))
                 return self.send(200, json.dumps({"ok": True, "set": sid}))
             except (ValueError, TypeError, OSError) as e:
@@ -3545,15 +3544,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps({**res, "status": watch_status()}))
         if path in ("/api/songs/add", "/api/songs/remove"):   # {paths: [...]} from a drop on the app; {uuids: [...]} to take them off the list
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 return self.send(200, json.dumps(songs_add(list(body.get("paths") or [])) if path.endswith("add") else songs_remove(list(body.get("uuids") or []))))
             except (ValueError, OSError, subprocess.SubprocessError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
         if path.startswith("/api/spotify/"):   # login, logout {user?}, switch {user}, client {clientId, redirectUri?}, sync {id, name, tracks?}, stop
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 act = path.rpartition("/")[2]
                 if act == "sync":
                     ids = body.get("tracks")
@@ -3576,8 +3573,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(missing_stems(queue=True)))
         if path in ("/api/stems/live", "/api/stems/upgrade"):
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 if path == "/api/stems/live":   # {"engine"} and / or {"preload"}
                     if "engine" in body:
                         set_live_engine(body["engine"])
@@ -3595,8 +3591,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(stems_queue()))
         if path in ("/api/stems/batch", "/api/stems/queue/clear", "/api/stems/queue/cancel-waiting") or re.fullmatch(r"/api/stems/[0-9a-f]{32}/cancel", path):
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 if path == "/api/stems/batch":
                     return self.send(200, json.dumps({"results": batch_stems(body.get("items", [])), **stems_queue()}))
                 if path == "/api/stems/queue/cancel-waiting":
@@ -3611,29 +3606,26 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps(stems_queue()))
             except (ValueError, KeyError, TypeError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        m = re.fullmatch(r"/api/stems/([0-9a-f]{32})", urlparse(self.path).path)
+        m = re.fullmatch(r"/api/stems/([0-9a-f]{32})", path)
         if m:
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                start_stems(m.group(1), json.loads(self.rfile.read(n) or b"{}"))
+                start_stems(m.group(1), self.json_body())
                 return self.send(200, json.dumps(stems_status(m.group(1))))
             except (ValueError, KeyError, TypeError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        if urlparse(self.path).path in ("/api/djson/bulk", "/api/djson/bulk/stop"):   # DJSON for many songs
+        if path in ("/api/djson/bulk", "/api/djson/bulk/stop"):   # DJSON for many songs
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
-                if self.path.endswith("/stop"):
+                body = self.json_body()
+                if path.endswith("/stop"):
                     DJSON_BULK["stop"] = True
                     return self.send(200, json.dumps(djson_bulk_status()))
                 return self.send(200, json.dumps(djson_bulk_start(body)))
             except (ValueError, KeyError, TypeError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        m = re.fullmatch(r"/api/djson/([0-9a-f]{32})/(export|preview|accept)", urlparse(self.path).path)
+        m = re.fullmatch(r"/api/djson/([0-9a-f]{32})/(export|preview|accept)", path)
         if m:   # DJSON: export (writes <song file>.djson beside the song), preview {doc} or {path}, accept {…, claims}
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 if m.group(2) == "export":
                     return self.send(200, json.dumps(djson_export(m.group(1))))
                 if m.group(2) == "preview":
@@ -3641,36 +3633,32 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps(djson_accept(m.group(1), djson_doc(body), body.get("claims") or [])))
             except (ValueError, KeyError, TypeError, OSError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        m = re.fullmatch(r"/api/grid/([0-9a-f]{32})/(preview|edit)", urlparse(self.path).path)
+        m = re.fullmatch(r"/api/grid/([0-9a-f]{32})/(preview|edit)", path)
         if m:   # Grid mode: {edit}
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 do = preview_grid if m.group(2) == "preview" else save_grid
                 return self.send(200, json.dumps(do(m.group(1), body["edit"])))
             except (ValueError, KeyError, TypeError, OSError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        m = re.fullmatch(r"/api/grid/([0-9a-f]{32})", urlparse(self.path).path)
+        m = re.fullmatch(r"/api/grid/([0-9a-f]{32})", path)
         if m:
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 return self.send(200, json.dumps(set_downbeat(m.group(1), body["beat"])))
             except (ValueError, KeyError, TypeError, OSError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        if urlparse(self.path).path == "/api/excluded":   # {uuids: [...], excluded: true | false}
+        if path == "/api/excluded":   # {uuids: [...], excluded: true | false}
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 cur = set_excluded(body.get("uuids") or [], bool(body.get("excluded", True)))
                 return self.send(200, json.dumps({"uuids": sorted(cur)}))
             except (ValueError, TypeError, OSError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        if urlparse(self.path).path in ("/api/autodj/next", "/api/autodj/played"):
+        if path in ("/api/autodj/next", "/api/autodj/played"):
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
-                if urlparse(self.path).path == "/api/autodj/next":
+                body = self.json_body()
+                if path == "/api/autodj/next":
                     out = autodj_next(body)
                 else:
                     if not config.drive_ready():
@@ -3679,11 +3667,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400 if "error" in out and "next" not in out else 200, json.dumps(out))
             except (ValueError, KeyError, TypeError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        if urlparse(self.path).path in ("/api/mashup/next", "/api/mashup/played"):
+        if path in ("/api/mashup/next", "/api/mashup/played"):
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
-                if urlparse(self.path).path == "/api/mashup/next":
+                body = self.json_body()
+                if path == "/api/mashup/next":
                     out = mashup_next(body)
                 else:
                     if not config.drive_ready():
@@ -3692,19 +3679,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400 if "error" in out and "next" not in out and "inst" not in out else 200, json.dumps(out))
             except (ValueError, KeyError, TypeError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        if urlparse(self.path).path == "/api/setup":
+        if path == "/api/setup":
             try:
-                n = int(self.headers.get("Content-Length", 0))
+                body = self.json_body()   # (read before taking the lock: a slow upload never holds up the library)
                 with LOCK:
-                    code, out = save_setup(json.loads(self.rfile.read(n) or b"{}"))
+                    code, out = save_setup(body)
                 return self.send(code, json.dumps(out))
             except (ValueError, OSError) as e:
                 return self.send(400, json.dumps({"error": f"{type(e).__name__}: {e}"}))
-        m = re.fullmatch(r"/api/djay-cues/([0-9a-f]{32})", urlparse(self.path).path)
+        m = re.fullmatch(r"/api/djay-cues/([0-9a-f]{32})", path)
         if m:  # "Update djay Pro": the only write to djay's library (see djay_cues.py for the safeguards)
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(n) or b"{}")
+                body = self.json_body()
                 t = track_by_id(m.group(1)) or {}
                 if t.get("own"):
                     raise djay_cues.CueWriteError("djay doesn't have this song: you dropped it into Phrase DJ. Add it to djay first")
@@ -3717,27 +3703,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(409, json.dumps({"error": str(e)}))
             except (ValueError, KeyError, TypeError, OSError, sqlite3.Error) as e:
                 return self.send(400, json.dumps({"error": f"{type(e).__name__}: {e}"}))
-        m = re.fullmatch(r"/api/section-colors/([0-9a-f]{32})", urlparse(self.path).path)
+        m = re.fullmatch(r"/api/section-colors/([0-9a-f]{32})", path)
         if m:
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                return self.send(200, json.dumps({"ok": True, "colors": save_section_colors(m.group(1), json.loads(self.rfile.read(n) or b"{}"))}))
+                return self.send(200, json.dumps({"ok": True, "colors": save_section_colors(m.group(1), self.json_body())}))
             except (ValueError, KeyError, TypeError, OSError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        m = re.fullmatch(r"/api/phrasing-edits/([0-9a-f]{32})", urlparse(self.path).path)
+        m = re.fullmatch(r"/api/phrasing-edits/([0-9a-f]{32})", path)
         if m:
             try:
-                n = int(self.headers.get("Content-Length", 0))
-                save_edits(m.group(1), json.loads(self.rfile.read(n) or b"{}"))
+                save_edits(m.group(1), self.json_body())
                 schedule_retrain()  # your edits teach the automatic phrasing (debounced, in the background)
                 return self.send(200, json.dumps({"ok": True}))
             except (ValueError, KeyError, TypeError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
-        if urlparse(self.path).path != "/api/match":
+        if path != "/api/match":
             return self.send(404, json.dumps({"error": "not found"}))
         try:
-            n = int(self.headers.get("Content-Length", 0))
-            body = json.loads(self.rfile.read(n) or b"{}")
+            body = self.json_body()
             with LOCK:
                 res = LIB.match(body.get("names", []), body.get("uris", []), body.get("texts", []))
             self.send(200, json.dumps(res))
@@ -3873,7 +3856,7 @@ def main():
     finally:
         global SHUTTING_DOWN
         SHUTTING_DOWN = True
-        for proc in [AUTODJ.get("proc")] + [j.get("proc") for j in list(JOBS.values())]:
+        for proc in [AUTODJ.get("proc"), EST.get("proc")] + [j.get("proc") for j in list(JOBS.values())]:
             if proc is not None and proc.poll() is None:
                 proc.terminate()
         shutil.rmtree(LIB.tmp or "", ignore_errors=True)

@@ -8,7 +8,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "phrasing")]
 
 import librosa  # noqa: E402
-import numpy as np  # noqa: E402
 
 import audio  # noqa: E402
 import eval_grid as ev  # noqa: E402

@@ -6,7 +6,6 @@ A song's id is made as djay makes its own (song_id), so a song later added to dj
 everything kept by id (edits, sections, stems, playlists) is simply still there. djay_export.get answers for these songs
 where djay's library has no row; the server's library hands one over to djay when djay gets it (Library.refresh)."""
 import hashlib
-import json
 import os
 import threading
 import time
