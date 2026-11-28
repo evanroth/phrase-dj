@@ -24,3 +24,6 @@ dist/
 
 # the demo songs' audio and records (tools/make_demo.py; tools/package.sh puts them in the app)
 demo/files/
+
+# working notes: their own private repo (evanroth/phrase-dj-notes), checked out here
+NOTES/

@@ -112,6 +112,8 @@ Tools:
 
 ## Conventions
 
+- `NOTES/` (to-test list, plans, reviews, the licence audit) is its own private repo, `evanroth/phrase-dj-notes`,
+  checked out inside this folder and ignored here. Commit notes there: `git -C NOTES commit …`, `git -C NOTES push`.
 - Match the code around you. Comments say what something does and why, briefly. The code shows the how.
 - The Swift package uses Swift 5 language mode and builds arm64 (`app/build.sh` forces it).
 - Log with `djLog` in the app and `engineLog` in DeckEngine. Log one line per event, never per tick or audio block.
