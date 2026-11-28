@@ -22,6 +22,15 @@ extension AppDelegate {
         sep.environment = env
         sep.logFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/PhraseDJ-server.log")
         sep.log = { msg in djLog("%@", msg) }
+        // an engine's speed on this Mac, measured as its model loaded: the server keeps it (Settings and the pages' advice)
+        sep.onMeasured = { engine, x, device in
+            var req = URLRequest(url: URL(string: "\(server)/api/stems/live")!); req.httpMethod = "POST"; req.timeoutInterval = 5
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: ["measured": [
+                "engine": engine, "x": x, "device": device, "mac": Diag.sysctl("machdep.cpu.brand_string") ?? "",
+                "ramGB": Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824)]])
+            URLSession.shared.dataTask(with: req).resume()
+        }
         preloadLiveEngine()
     }
 

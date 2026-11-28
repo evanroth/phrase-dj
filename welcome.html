@@ -115,6 +115,7 @@ a { color: var(--seq); }
     <h2>You're set up</h2>
     <div class="status" id="done-status"></div>
     <div class="status" id="serato-status" hidden></div>
+    <div class="status" id="live-status" hidden></div>
     <p>Separate a song's stems from its page or the library, then mix: TWO DECK and FOUR DECK by hand, AUTO-MODE by itself. You can change any of this in Settings ▸ Library.</p>
     <div class="row"><button type="button" data-back>Back</button><span class="grow"></span><button type="button" class="primary" id="done-go">Open TWO DECK</button></div>
   </section>
@@ -231,6 +232,28 @@ async function doneStep() {
   $("done-status").innerHTML = (dj.enabled ? `<b class="ok">djay Pro library:</b> ${n0(dj.tracks)} songs, ${n0(dj.playlists)} playlists (read only).` : `<b class="ok">${djayHere() ? "Phrase DJ on its own." : "Phrase DJ's own library."}</b> Drag music files or folders onto any Phrase DJ window to add them${s.ownSongs ? ` (${n0(s.ownSongs)} added so far)` : ""}.${djayHere() ? " You can connect your djay Pro library later in Settings ▸ Library." : ""}`) +
     `<div><b>Phrase DJ's files:</b> <span class="path">${esc(s.data.root)}</span></div>`;
   seratoOffer().catch(() => {});
+  liveAdvice(0);
+}
+// real-time stems on this Mac: how fast the app measured them as their model loaded (it loads at launch), and what to
+// do if that's too slow. Said here, so the pages' dialog (activity.js) doesn't say it again
+let lvT = 0;
+async function liveAdvice(tries) {
+  const box = $("live-status"), set = body => fetch("/api/stems/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
+  clearTimeout(lvT);
+  let j; try { j = await (await fetch("/api/stems/live", { cache: "no-store" })).json(); } catch (_) { return; }
+  const a = j.advice || {};
+  if (j.engine === "off" && !a.text || !NATIVE && !a.text) { box.hidden = true; return; }
+  box.hidden = false;
+  if (!a.text) {   // (not measured yet: the model's still loading)
+    box.innerHTML = tries < 30 ? `<b>Real-time stems:</b> checking how fast this Mac separates them…` : `<b>Real-time stems:</b> a song without saved stems is separated while it plays. Settings ▸ Stems says how fast this Mac does it.`;
+    if (tries < 30) lvT = setTimeout(() => { if (step === 4) liveAdvice(tries + 1); }, 2000);
+    return;
+  }
+  const off = j.engine === "off";
+  box.innerHTML = `<b class="${a.verdict === "fast" ? "ok" : a.verdict === "ok" ? "warn" : "bad"}">Real-time stems${off ? " (off)" : ""}:</b> ${esc(a.text)}` +
+    (a.suggest === "off" && !off ? ` <button type="button" id="live-off">Turn real-time stems off</button>` : "");
+  if (a.pending) set({ advised: true }).catch(() => {});
+  const b = $("live-off"); if (b) b.onclick = () => set({ engine: "off", advised: true }).then(() => liveAdvice(0)).catch(() => {});
 }
 // rekordbox's and Serato's libraries: offered here, once Phrase DJ's files have a place (an import keeps its grids there)
 let srT = 0;
