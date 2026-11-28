@@ -2,7 +2,7 @@
 profile's), file, djay (its mapping's name in djay Pro), mixxx (its file in Mixxx's res/controllers), family ("pioneer":
 it sends its Shift layer as messages of its own), match (its MIDI port's names, as djay lists them), audio (its sound
 card's name: the mix on outputs 1-2, the headphones on 3-4), init / keepAlive (messages sent when it connects / every
-`every` seconds, from the Mixxx scripts), jogValue / jogSteps (its jog wheels: offset 64 still, or signed; steps a turn),
+`every` seconds, from the Mixxx scripts), maker and models (Settings' list of them), jogValue / jogSteps (its jog wheels: offset 64 still, or signed; steps a turn),
 cc14 [(ch, msb, lsb)], padChannels (its pads' MIDI channels: a beat jump there is a pad), over {id: fields} (fixes:
 id as the generator names a message, n<ch>.<num hex> or c<ch>.<num hex>), add [controls], drop [ids]."""
 
@@ -108,7 +108,7 @@ def mixtour_pro():
 
 SPECS = [
     {
-        "name": "DDJ-FLX4", "file": "ddj_flx4.json", "djay": "Pioneer DDJ-FLX4", "mixxx": "Pioneer-DDJ-FLX4.midi.xml",
+        "name": "DDJ-FLX4", "maker": "Pioneer DJ", "file": "ddj_flx4.json", "djay": "Pioneer DDJ-FLX4", "mixxx": "Pioneer-DDJ-FLX4.midi.xml",
         "family": "pioneer", "match": ["DDJ-FLX4"], "audio": "DDJ-FLX4",
         "init": [PIONEER_KEEPALIVE], "keepAlive": {"msg": PIONEER_KEEPALIVE, "every": 0.2},
         "jogValue": "offset", "jogSteps": 720, "padChannels": (8, 9, 10, 11),
@@ -119,7 +119,7 @@ SPECS = [
         "over": flx4_like("DDJ-FLX4", True),
     },
     {
-        "name": "DDJ-400", "file": "ddj_400.json", "djay": "Pioneer DDJ-400", "mixxx": "Pioneer-DDJ-400.midi.xml",
+        "name": "DDJ-400", "maker": "Pioneer DJ", "file": "ddj_400.json", "djay": "Pioneer DDJ-400", "mixxx": "Pioneer-DDJ-400.midi.xml",
         "family": "pioneer", "match": ["DDJ-400"], "audio": "DDJ-400",
         "init": ["F0 00 40 05 00 00 02 06 00 03 01 F7"],
         "jogValue": "offset", "jogSteps": 720, "padChannels": (8, 9, 10, 11),
@@ -128,27 +128,27 @@ SPECS = [
         "over": flx4_like("DDJ-400", False),
     },
     {
-        "name": "DDJ-SB3", "file": "ddj_sb3.json", "djay": "Pioneer DDJ-SB3", "mixxx": "Pioneer-DDJ-SB3.midi.xml",
+        "name": "DDJ-SB3", "maker": "Pioneer DJ", "file": "ddj_sb3.json", "djay": "Pioneer DDJ-SB3", "mixxx": "Pioneer-DDJ-SB3.midi.xml",
         "family": "pioneer", "match": ["DDJ-SB3"], "audio": "DDJ-SB3", "init": ["F0 00 20 7F 03 01 F7"],
         "jogValue": "offset", "jogSteps": 720, "padChannels": (8, 9, 10, 11, 12, 13, 14, 15),
         "about": f"The Pioneer DJ DDJ-SB3 (two decks, four with DECK 3/4, its own sound card). Chosen as the output in Settings ▸ Audio, {PIONEER_SOUND}.",
         "over": {"n7.41": {"bind": b("libToggle", mode="press"), "label": "BROWSE pressed"}},
     },
     {   # (the FLX4's little one, 2025; Mixxx has no mapping for it yet: djay's alone)
-        "name": "DDJ-FLX2", "file": "ddj_flx2.json", "djay": "AlphaTheta DDJ-FLX2",
+        "name": "DDJ-FLX2", "maker": "AlphaTheta", "file": "ddj_flx2.json", "djay": "AlphaTheta DDJ-FLX2",
         "family": "pioneer", "match": ["DDJ-FLX2"], "jogValue": "offset", "jogSteps": 720, "padChannels": (8, 9, 10, 11),
         "about": "The AlphaTheta DDJ-FLX2 (two decks; no sound card of its own: the mix plays on the Mac's output).",
         "over": {},
     },
     {
-        "name": "DDJ-200", "file": "ddj_200.json", "djay": "Pioneer DDJ-200", "mixxx": "Pioneer DDJ-200.midi.xml",
+        "name": "DDJ-200", "maker": "Pioneer DJ", "file": "ddj_200.json", "djay": "Pioneer DDJ-200", "mixxx": "Pioneer DDJ-200.midi.xml",
         "family": "pioneer", "match": ["DDJ-200"], "init": ["F0 00 40 05 00 00 02 0A 00 03 01 F7"],
         "jogValue": "offset", "jogSteps": 720, "padChannels": (8, 9, 10, 11),
         "about": "The Pioneer DJ DDJ-200 (two decks; no sound card of its own: the mix plays on the Mac's output).",
         "over": {},
     },
     {
-        "name": "Mixtrack Platinum FX", "file": "numark_mixtrack_platinum_fx.json", "djay": "Numark Mixtrack Platinum FX",
+        "name": "Mixtrack Platinum FX", "maker": "Numark", "file": "numark_mixtrack_platinum_fx.json", "djay": "Numark Mixtrack Platinum FX",
         "mixxx": "Numark Mixtrack Platinum FX.midi.xml", "match": ["MixTrack Platinum FX"], "audio": "Platinum FX",
         "init": [NUMARK_DEMO_OFF, NUMARK_STATUS], "jogValue": "signed", "padChannels": (5, 6, 7, 8),
         "about": "The Numark Mixtrack Platinum FX (two decks, four with DECK 3/4, its own sound card). Chosen as the output "
@@ -156,7 +156,7 @@ SPECS = [
         "over": {},
     },
     {
-        "name": "Mixtrack Pro FX", "file": "numark_mixtrack_pro_fx.json", "djay": "Numark Mixtrack Pro FX",
+        "name": "Mixtrack Pro FX", "maker": "Numark", "file": "numark_mixtrack_pro_fx.json", "djay": "Numark Mixtrack Pro FX",
         "mixxx": "Numark Mixtrack Pro FX.midi.xml", "match": ["MixTrack Pro FX"], "audio": "Pro FX",
         "init": [NUMARK_DEMO_OFF, "F0 00 20 7F 03 F7", NUMARK_STATUS], "jogValue": "signed", "padChannels": (5, 6, 7, 8),
         "about": "The Numark Mixtrack Pro FX (two decks, its own sound card). Chosen as the output in Settings ▸ Audio, the "
@@ -164,7 +164,7 @@ SPECS = [
         "over": {},
     },
     {
-        "name": "DJ2GO2 Touch", "file": "numark_dj2go2_touch.json", "djay": "Numark DJ2GO2 Touch",
+        "name": "DJ2GO2 Touch", "maker": "Numark", "file": "numark_dj2go2_touch.json", "djay": "Numark DJ2GO2 Touch",
         "mixxx": "Numark_DJ2GO2_Touch.midi.xml", "match": ["DJ2GO2 Touch"], "audio": "DJ2GO2",
         "init": ["F0 00 01 3F 3C 48 F7"], "jogValue": "signed", "padChannels": (5, 6, 7, 8),
         "about": "The Numark DJ2GO2 Touch (two decks, its own sound card). Chosen as the output in Settings ▸ Audio, the mix "
@@ -172,7 +172,7 @@ SPECS = [
         "over": {},
     },
     {
-        "name": "Party Mix Live", "file": "numark_party_mix_live.json", "djay": "Numark Party Mix 2",
+        "name": "Party Mix Live", "maker": "Numark", "models": "Party Mix Live / Party Mix II", "file": "numark_party_mix_live.json", "djay": "Numark Party Mix 2",
         "mixxx": "Numark-Party-Mix.midi.xml", "match": ["Party Mix Live", "Party Mix 2", "Party Mix II"], "audio": "Party Mix",
         "init": ["F0 00 01 3F 38 48 F7"], "jogValue": "signed", "padChannels": (5, 6, 7, 8),
         "about": "The Numark Party Mix Live and Party Mix II (two decks, its own sound card). Chosen as the output in "
@@ -180,7 +180,7 @@ SPECS = [
         "over": {},
     },
     {
-        "name": "DJControl Inpulse 200", "file": "hercules_inpulse_200.json", "djay": "Hercules DJControl Inpulse 200",
+        "name": "DJControl Inpulse 200", "maker": "Hercules", "file": "hercules_inpulse_200.json", "djay": "Hercules DJControl Inpulse 200",
         "mixxx": "Hercules_DJControl_Inpulse_200.midi.xml", "match": ["DJControl Inpulse 200"], "audio": "Inpulse 200",
         "jogValue": "signed", "padChannels": (6, 7, 8, 9),
         "about": "The Hercules DJControl Inpulse 200, the first one (two decks, its own sound card). Chosen as the output in "
@@ -188,7 +188,7 @@ SPECS = [
         "over": {},
     },
     {   # (Mixxx's Inpulse 200 mapping is the first one's: the MK2's pads are laid out otherwise; djay's alone)
-        "name": "DJControl Inpulse 200 MK2", "file": "hercules_inpulse_200_mk2.json", "djay": "Hercules DJ Control Inpulse 200 MK2",
+        "name": "DJControl Inpulse 200 MK2", "maker": "Hercules", "file": "hercules_inpulse_200_mk2.json", "djay": "Hercules DJ Control Inpulse 200 MK2",
         "match": ["DJControl Inpulse 200 Mk2"], "audio": "Inpulse 200",
         "jogValue": "signed", "padChannels": (6, 7, 8, 9),
         "about": "The Hercules DJControl Inpulse 200 MK2 (two decks, its own sound card). Chosen as the output in Settings ▸ "
@@ -196,7 +196,7 @@ SPECS = [
         "over": {},
     },
     {
-        "name": "DJControl Inpulse 300", "file": "hercules_inpulse_300.json", "djay": "Hercules DJControl Inpulse 300 MK2",
+        "name": "DJControl Inpulse 300", "maker": "Hercules", "models": "DJControl Inpulse 300 / 300 MK2", "file": "hercules_inpulse_300.json", "djay": "Hercules DJControl Inpulse 300 MK2",
         "mixxx": "Hercules_DJControl_Inpulse_300.midi.xml", "match": ["DJControl Inpulse 300"], "audio": "Inpulse 300",
         "jogValue": "signed", "padChannels": (6, 7, 8, 9),
         "about": "The Hercules DJControl Inpulse 300 and 300 MK2 (two decks, its own sound card). Chosen as the output in "
@@ -204,7 +204,7 @@ SPECS = [
         "over": {},
     },
     {
-        "name": "DJControl Inpulse 500", "file": "hercules_inpulse_500.json", "djay": "Hercules DJ Control Inpulse 500",
+        "name": "DJControl Inpulse 500", "maker": "Hercules", "file": "hercules_inpulse_500.json", "djay": "Hercules DJ Control Inpulse 500",
         "mixxx": "Hercules_DJControl_Inpulse_500.midi.xml", "match": ["DJControl Inpulse 500"], "audio": "Inpulse 500",
         "jogValue": "signed", "padChannels": (6, 7, 8, 9),
         "about": "The Hercules DJControl Inpulse 500 (two decks, its own sound card). Chosen as the output in Settings ▸ "
@@ -212,7 +212,7 @@ SPECS = [
         "over": {},
     },
     {
-        "name": "MC7000", "file": "denon_mc7000.json", "djay": "Denon DJ MC7000", "mixxx": "Denon-MC7000.midi.xml",
+        "name": "MC7000", "maker": "Denon DJ", "file": "denon_mc7000.json", "djay": "Denon DJ MC7000", "mixxx": "Denon-MC7000.midi.xml",
         "match": ["DENON DJ MC7000", "MC7000"], "audio": "MC7000", "init": ["F0 00 20 7F 03 01 F7"],
         "cc14": [(1, 0x09, 0x77), (2, 0x09, 0x77)],   # (its pitch faders: MSB 9, LSB 119, as Mixxx's script has them)
         "jogValue": "signed", "padChannels": (),
@@ -221,7 +221,7 @@ SPECS = [
         "over": {},
     },
     {
-        "name": "Mixtour Pro", "file": "reloop_mixtour_pro.json", "djay": "Reloop MIXTOUR PRO",
+        "name": "Mixtour Pro", "maker": "Reloop", "file": "reloop_mixtour_pro.json", "djay": "Reloop MIXTOUR PRO",
         "match": ["Reloop Mixtour Pro", "Mixtour Pro"], "audio": "Mixtour Pro",
         "jogValue": "signed", "padChannels": (5, 6),
         "about": "The Reloop Mixtour Pro (four channels: Phrase DJ's two decks on 1 and 2; its own sound card). Chosen as the "

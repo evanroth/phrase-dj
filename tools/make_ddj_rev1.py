@@ -92,7 +92,7 @@ ctl("master", "MASTER LEVEL (the Mac's volume does it)", ms, "cc14", 7, 0x08, 1,
 ctl("masterCue", "MASTER CUE", ms, "note", 7, 0x63, 1, {"action": ""})
 ctl("shift", "SHIFT (the REV1 sends its own Shift messages)", "Other", "note", 7, 0x3F, 1, {"action": ""}, light=False)
 prof = {
-    "name": "DDJ-REV1", "match": ["DDJ-REV1"], "generic": True, "audioDevice": "DDJ-REV1",
+    "name": "DDJ-REV1", "maker": "Pioneer DJ", "match": ["DDJ-REV1"], "generic": True, "audioDevice": "DDJ-REV1",
     "about": "The Pioneer DJ DDJ-REV1 (two decks, its own sound card). Its messages are as djay Pro's mapping and the Mixxx "
              "community's (made on the hardware) have them; the REV1 sends its Shift layer and each pad mode's pads as "
              "messages of their own. Chosen as the output in Settings ▸ Audio, the mix plays on its outputs 1-2 (MASTER) "

@@ -1,5 +1,6 @@
 {
  "name": "Rane ONE MKII",
+ "maker": "Rane",
  "match": ["Rane ONE MKII"],
  "hotCueColors": [48, 52, 7, 60, 12, 50, 13, 19],
  "about": "The Rane ONE MKII as djay Pro maps it. Channels are 1-16, decks 1-4. Each control's `bind` is its default, and its light (a button's, unless `light` is false: one light for two notes) shows the state of what it's bound to; your changes are kept apart, in ~/Library/Application Support/PhraseDJ/MIDI Mappings/Rane ONE MKII.json.",

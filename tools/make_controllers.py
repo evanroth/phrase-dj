@@ -373,7 +373,9 @@ def build(spec, mixxx_dir, report):
         for k in ks:
             assert k not in seen, (spec["name"], c["id"], seen[k])
             seen[k] = c["id"]
-    prof = {"name": spec["name"], "match": spec["match"], "generic": True}
+    prof = {"name": spec["name"], "maker": spec["maker"], "match": spec["match"], "generic": True}
+    if spec.get("models"):
+        prof["models"] = spec["models"]   # (the models it's for, said in Settings, if more than its name)
     if spec.get("audio"):
         prof["audioDevice"] = spec["audio"]
     if spec.get("init"):

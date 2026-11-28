@@ -187,6 +187,18 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
 .kc.add { color: var(--muted); font-weight: 400; min-width: 26px; padding: 3px 6px; opacity: 0.35; }
 .krow:hover .kc.add, .kc.add:focus-visible, .kc.add.rec { opacity: 1; }
 .kc.rec { background: var(--seq); color: #fff; border-color: var(--seq); }
+/* the controllers known out of the box, by maker */
+.map-known { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.map-known summary { cursor: pointer; padding: 8px 12px; font: 600 13px var(--body); color: var(--ink); }
+.map-known summary small { font-weight: 400; color: var(--muted); }
+.map-known-list { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: 6px 14px; padding: 2px 12px 4px; }
+.map-known-list .mk { font: 600 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-top: 4px; }
+.map-known-list .ms { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.map-known-list .mc { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.map-known-list .mc small { color: var(--muted); }
+.map-known-list .mc .cd { width: 7px; height: 7px; border-radius: 50%; background: #2e9d4f; flex: none; }
+.map-known-note { margin: 4px 12px 10px; font-size: 12.5px; color: var(--ink-2); }
+@media (max-width: 520px) { .map-known-list { grid-template-columns: minmax(0, 1fr); gap: 2px 0; } .map-known-list .ms { margin-bottom: 6px; } }
 .map-devs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .map-devs button { display: inline-flex; align-items: center; gap: 7px; font: 600 13px var(--body); padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
 .map-devs button[aria-checked="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -427,6 +439,11 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       <h2 id="h-map">Controller mapping <small id="map-dev"></small></h2>
       <p class="map-intro">What each button, pad and knob on your controller does. While this section is on screen, touching a control on the controller finds it here; with <b>Learn</b> on, the controller doesn't act at the same time. Pick what it should do: it applies at once. Your changes are kept apart from the defaults, so each can be reset.
         <b>Any other MIDI controller</b> works too: plug it in, pick it above, and touch each button, pad, knob and fader you want to use. Each one appears in the list as you touch it (Phrase DJ works out whether it's a button, a knob or fader, or an endless knob); then choose what it does. A control can be your Shift button (Other ▸ Shift), and buttons can light up if the controller lights them by MIDI.</p>
+      <details class="map-known" id="map-known" hidden>
+        <summary>Works as soon as it's plugged in <small id="map-known-n"></small></summary>
+        <div class="map-known-list" id="map-known-list"></div>
+        <p class="map-known-note">Each one is mapped from the start; change anything you like below. Choose one with its own sound card as the output in <b>Audio</b>: the mix plays on its master outputs and the headphones on its own. Something not working as it should? <b>Help ▸ Save Debug Report</b> and send it to us.</p>
+      </details>
       <div class="map-devs" id="map-devs" role="radiogroup" aria-label="Which controller" hidden></div>
       <div class="map-bar">
         <button type="button" id="map-learn" aria-pressed="false">Learn</button>
@@ -1581,6 +1598,33 @@ function actionOptions(c, cur, none) {
 function eff(c) { return c.bind || c.default || { action: "" }; }
 // with Shift: yours ("=": the same as without), else its default Shift action, else the same (null)
 function shEff(c) { return c.shiftBind ? (c.shiftBind.action === "=" ? null : c.shiftBind) : c.shiftDefault || null; }
+// the controllers known out of the box (/api/controllers: controllers/*.json), by maker; one connected has a dot (its
+// port's name matched as the app does: the name itself, else the longest name in it)
+const KNOWN = { list: [] };
+function knownFor(dev) {
+  const n = String(dev || "").toLowerCase();
+  let best = null, score = 0;
+  for (const c of KNOWN.list) for (const m of c.match) {
+    const k = m.toLowerCase(), sc = n === k ? 1000 : n.includes(k) ? k.length : 0;
+    if (sc > score) { score = sc; best = c; }
+  }
+  return best;
+}
+function renderKnown() {
+  const box = $("map-known-list"), list = KNOWN.list;
+  $("map-known").hidden = !list.length;
+  if (!list.length) return;
+  const on = new Set(((M.d && M.d.devices) || []).filter(v => v.connected).map(v => knownFor(v.name)).filter(Boolean));
+  const makers = new Map();
+  for (const c of list) { const k = c.maker || "Other"; if (!makers.has(k)) makers.set(k, []); makers.get(k).push(c); }
+  $("map-known-n").textContent = `${list.length} controllers`;
+  box.innerHTML = [...makers].map(([mk, cs]) => `<div class="mk">${esc(mk)}</div><div class="ms">${cs.map(c =>
+    `<span class="mc"${on.has(c) ? ' title="Connected"' : ""}>${on.has(c) ? '<span class="cd" aria-label="connected"></span>' : ""}${esc(c.models || c.name)}${c.sound ? "" : " <small>(no sound card)</small>"}</span>`).join("")}</div>`).join("");
+}
+fetch("/api/controllers", { cache: "no-store" }).then(r => r.ok ? r.json() : { controllers: [] }).then(j => {
+  KNOWN.list = j.controllers || []; renderKnown();
+  if (location.hash === "#map-known" && KNOWN.list.length) { $("map-known").open = true; $("map-known").scrollIntoView(); }   // (a link to the list)
+}).catch(() => {});
 // the controllers the editor can show: picked here (the connected one until you pick)
 function renderDevs(d) {
   const box = $("map-devs"), devs = d.devices || [];
@@ -1738,7 +1782,7 @@ window.__adjEvent = (name, d) => {
   if (name === "mapping") {
     if (M.d && M.d.device !== d.device) { M.sel = null; $("map-mon").textContent = "Open in"; }   // (another controller: its own list)
     M.d = d; M.acts = new Map(((d.actions && d.actions.actions) || []).map(a => [a.id, a]));
-    renderDevs(d); impLoad(d);
+    renderDevs(d); renderKnown(); impLoad(d);
     if (d.padColors && !PC.saveT) { PC.colors = [...d.padColors]; if (PC.open) { pcRender(); pcPreview(); } }
     if (M.learn !== !!d.learn) { M.learn = !!d.learn; $("map-learn").setAttribute("aria-pressed", String(M.learn)); }
     if ($("map-mon").textContent.startsWith("Open in")) mon(d.connected ? "Press any control on the controller to see it here." : `The ${esc(d.name)} isn't connected: you can still change its mapping.`);

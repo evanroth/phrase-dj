@@ -1,11 +1,13 @@
 {
  "name": "Party Mix Live",
+ "maker": "Numark",
  "match": [
   "Party Mix Live",
   "Party Mix 2",
   "Party Mix II"
  ],
  "generic": true,
+ "models": "Party Mix Live / Party Mix II",
  "audioDevice": "Party Mix",
  "init": [
   "F0 00 01 3F 38 48 F7"

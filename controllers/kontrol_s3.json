@@ -1,5 +1,6 @@
 {
  "name": "Traktor Kontrol S3",
+ "maker": "Native Instruments",
  "match": ["Traktor Kontrol S3"],
  "about": "The Traktor Kontrol S3 over USB HID (no MIDI): its buttons and knobs are given here as notes and CCs the app makes up (channel 1 the left deck, 2 the right, 3 the mixer), so they map like any controller's. A deck's controls act on the deck that side plays (FOUR DECK: its deck buttons) unless you pick a deck. Your changes are kept apart, in ~/Library/Application Support/PhraseDJ/MIDI Mappings/Traktor Kontrol S3.json.",
  "controls": [

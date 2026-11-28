@@ -1,9 +1,11 @@
 {
  "name": "DJControl Inpulse 300",
+ "maker": "Hercules",
  "match": [
   "DJControl Inpulse 300"
  ],
  "generic": true,
+ "models": "DJControl Inpulse 300 / 300 MK2",
  "audioDevice": "Inpulse 300",
  "about": "The Hercules DJControl Inpulse 300 and 300 MK2 (two decks, its own sound card). Chosen as the output in Settings ▸ Audio, the mix plays on its master output and the headphones on its headphone socket. Its messages: from djay Pro's mapping (Hercules DJControl Inpulse 300 MK2) and the Mixxx community's (Hercules_DJControl_Inpulse_300.midi.xml, mixxxdj/mixxx f8d7c4e8); 229 of 364 in both. Your changes are kept apart, in ~/Library/Application Support/PhraseDJ/MIDI Mappings.",
  "sources": {

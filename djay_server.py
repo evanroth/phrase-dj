@@ -2105,6 +2105,33 @@ def without_tracks(ids):
     return out
 
 
+_KNOWN = {"sig": None, "list": []}
+
+
+def known_controllers():
+    """The controllers Phrase DJ knows out of the box (controllers/*.json; Settings ▸ Controller mapping lists them):
+    [{name, maker, models, match, sound (its own sound card, the headphones on it), own (worked by the app's own code:
+    the Rane, the S3), controls}], by maker. Read again only when a file changes."""
+    d = os.path.join(HERE, "controllers")
+    files = sorted(f for f in os.listdir(d) if f.endswith(".json") and f != "actions.json")
+    sig = [(f, os.path.getmtime(os.path.join(d, f))) for f in files]
+    if sig != _KNOWN["sig"]:
+        out = []
+        for f in files:
+            try:
+                with open(os.path.join(d, f), encoding="utf-8") as fh:
+                    p = json.load(fh)
+            except (OSError, ValueError):
+                continue
+            own = not p.get("generic")
+            out.append({"name": p.get("name") or f, "maker": p.get("maker") or "", "models": p.get("models") or "",
+                        "match": p.get("match") or [], "sound": own or bool(p.get("audioDevice")), "own": own,
+                        "controls": len(p.get("controls") or [])})
+        out.sort(key=lambda c: (c["maker"].lower(), c["name"].lower()))
+        _KNOWN.update(sig=sig, list=out)
+    return _KNOWN["list"]
+
+
 def sidebar_summary():
     """The library sidebar (TWO / FOUR DECK): Music and All Stems, then the tree of folders and playlists."""
     st = stem_states() if config.drive_ready() else {}
@@ -3461,6 +3488,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(sidebar_summary()))
         if u.path == "/api/history":
             return self.send(200, json.dumps(history_summary()))
+        if u.path == "/api/controllers":   # the controllers known out of the box (Settings ▸ Controller mapping)
+            return self.send(200, json.dumps({"controllers": known_controllers()}))
         if u.path == "/api/midimap/djay":   # ?device=<MIDI name>: djay's mappings for it (and all of yours)
             return self.send(200, json.dumps({"candidates": djay_midi_import.candidates(q.get("device", [""])[0])}))
         if u.path == "/api/onelibrary":   # drives with a OneLibrary, Serato's libraries, and the import running (or last done)
