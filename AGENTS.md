@@ -87,6 +87,12 @@ Every launch starts the log with a `====` line: version, commit, macOS and Mac m
 - output device changes and engine restarts, with timings
 - slow server requests (over 1 s)
 - sleep and wake, memory pressure, and heat
+- a set (`SetLog.swift`, lines starting `set:` and `action:`): every command the page sends the engine, with knobs,
+  faders and scratches as one line once they settle; each deck's song, BPM and grid as it loads (`set_log.js`);
+  AUTO-MODE's picks, transitions and why no next song was found; and while music plays, every 30 s, each process's
+  CPU and memory, the GPU, the audio's worst render and late callbacks, and how far ahead live stems are. A deck's
+  live stems falling behind is said as it happens; the set's summary comes at quit or after 3 minutes of silence
+- in the server's log: each grid estimate, grid edit, downbeat move and stem separation
 
 Tools:
 

@@ -1347,6 +1347,8 @@ public final class Mixer: @unchecked Sendable {
     /// The chosen output device (nil: the system default); kept across device changes while it's connected.
     public var outputUID: String?
     public let callbacks = Atomic<Int>(0), lateCallbacks = Atomic<Int>(0), maxRenderNanos = Atomic<Int>(0)
+    /// The worst render since the app's telemetry last took it (it sets this back to 0: SetLog.swift).
+    public let windowMaxRenderNanos = Atomic<Int>(0)
     private var lastTicks: UInt64 = 0
     private let timebase: mach_timebase_info_data_t = { var t = mach_timebase_info_data_t(); mach_timebase_info(&t); return t }()
 
@@ -1688,6 +1690,7 @@ public final class Mixer: @unchecked Sendable {
         }
         let took = Int((mach_absolute_time() - t0) * UInt64(timebase.numer) / UInt64(timebase.denom))
         if took > maxRenderNanos.load(ordering: .relaxed) { maxRenderNanos.store(took, ordering: .relaxed) }
+        if took > windowMaxRenderNanos.load(ordering: .relaxed) { windowMaxRenderNanos.store(took, ordering: .relaxed) }
     }
 
     /// Headroom, then a peak limiter: the gain drops at once to keep a sample under the ceiling and recovers smoothly.

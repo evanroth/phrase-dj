@@ -117,9 +117,11 @@ extension AppDelegate {
             if ["dd.play", "dd.pause", "dd.sync", "dd.seek", "dd.jumpAt", "dd.beatJump"].contains(cmd) {
                 // (from the controller's PLAY / CUE: how long the press took to get here, through the page)
                 let press = ["dd.play", "dd.pause"].contains(cmd) ? controllers?.sincePress(d).map { String(format: " · %.0f ms after the controller's press", $0 * 1000) } ?? "" : ""
-                djLog("%@ deck %d → playing %@ · frame %d · master deck %d · synced %@ · playing decks %@%@", cmd, d + 1, "\(dk.isPlaying)", dk.position,
+                // (sync: how many of its beats per master beat (½, 1, 2) and the speed that takes)
+                let sync = cmd == "dd.sync" && mx.isSynced(d) ? String(format: " · ×%g of the master's beat, speed %+.1f%%", mx.syncMul(d), (mx.rate(of: d) - 1) * 100) : ""
+                djLog("%@ deck %d → playing %@ · frame %d · master deck %d · synced %@ · playing decks %@%@%@", cmd, d + 1, "\(dk.isPlaying)", dk.position,
                       mx.masterIndex + 1, mx.decks.indices.filter { mx.isSynced($0) }.map { "\($0 + 1)" }.joined(separator: ","),
-                      mx.decks.indices.filter { mx.decks[$0].isPlaying }.map { "\($0 + 1)" }.joined(separator: ","), press)
+                      mx.decks.indices.filter { mx.decks[$0].isPlaying }.map { "\($0 + 1)" }.joined(separator: ","), sync, press)
             }
         }
         switch cmd {
