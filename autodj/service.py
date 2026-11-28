@@ -33,6 +33,7 @@ import choose  # noqa: E402
 import config  # noqa: E402
 import mashup  # noqa: E402
 import planner  # noqa: E402
+import phrase_grids  # noqa: E402
 import track as tr  # noqa: E402
 
 CACHE = {}
@@ -52,8 +53,9 @@ def _djay_changed():
 
 
 def _stamp(uuid):
+    # (your edits, colours and stems; Phrase DJ's estimate, and whether it or djay's grid wins: Settings ▸ Library)
     paths = [os.path.join(config.EDITS_DIR, f"{uuid}.json"), os.path.join(config.COLORS_DIR, f"{uuid}.json"), os.path.join(config.GRID_DIR, f"{uuid}.json"),
-             os.path.join(config.STEMS_META, uuid, "meta.json")]
+             os.path.join(config.STEMS_META, uuid, "meta.json"), os.path.join(phrase_grids.DIR, f"{uuid}.json")]
     _djay_changed()
     try:   # your cues (named ones are section starts) and djay grid edits
         ud = tr.dx.get(tr.db(), "mediaItemUserData", uuid) or {}
@@ -62,7 +64,7 @@ def _stamp(uuid):
         mine = ""
     # djay's own analysis (its beat grid, BPM, key): a song djay analysed again is analysed again here
     paths += glob.glob(os.path.join(tr.dx.META, "*", uuid + ".djayMetadata"))[:1]
-    return tuple(os.path.getmtime(p) if os.path.exists(p) else 0 for p in paths) + (mine,)
+    return tuple(os.path.getmtime(p) if os.path.exists(p) else 0 for p in paths) + (mine, config.grids().get("useDjay", True))
 
 
 def _djay_extras(uuid):
