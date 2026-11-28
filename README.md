@@ -71,7 +71,10 @@ sets, which you can export and share. The layouts are plain `"key": "action"` li
 - `phrasing/`: finds a song's sections (see `phrasing/README.md`).
 - `stems/`: stem separation. A song with no STEM file is separated while it plays (real-time stems:
   `stems/LIVE.md`). Best stems are separated offline and saved, for good (`stems/separate.py`).
-- `controllers/`: MIDI mappings. The Traktor Kontrol S3 is read over HID (`app/Sources/DJDeck/KontrolS3.swift`).
+- `controllers/`: MIDI mappings. The Traktor Kontrol S3 is read over HID (`app/Sources/DJDeck/KontrolS3.swift`). The
+  controllers that work as soon as they're plugged in (DDJ-FLX4, DDJ-400, Mixtrack Platinum FX, Inpulse 500, Mixtour
+  Pro …) are made by `tools/make_controllers.py` from djay Pro's and Mixxx's mappings, checked against each other
+  (`tools/controller_specs.py` says what neither does); the DDJ-REV1's by `tools/make_ddj_rev1.py`.
 - `spotify_sync.py`: Spotify login and playlist sync (Settings ▸ Library ▸ Spotify). Each track is found on YouTube and
   downloaded with yt-dlp into the data folder's `Spotify/`. Source builds only: the installer leaves it out.
 - `djson/`: DJSON, an open format for DJ metadata (its own licence, `djson/LICENSE.md`).

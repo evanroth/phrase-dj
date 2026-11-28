@@ -60,6 +60,9 @@ public final class MappingEngine {
     public let generic: Bool                        // (any MIDI device: no profile of its own, lights on / off)
     public let audioDevice: String?                 // (a MIDI controller's own sound card, by name: the mix on its
                                                     // outputs 1-2, the headphones on 3-4, when it's the chosen output)
+    public let initMessages: [[UInt8]]              // (sent when it connects: "init", hex; a sysex or a short message)
+    public let keepAlive: (msg: [UInt8], every: Double)?   // (sent every `every` s while it's connected, or it drops
+                                                           // into its demo: the DDJ-FLX4's)
     public private(set) var padColors: [Int]?       // (yours: nil, the profile's)
     public private(set) var controls: [Control] = []
     private var byMsg: [Int: (Int, Bool)] = [:]   // msg key → (control index, is the 14-bit's LSB)
@@ -94,9 +97,19 @@ public final class MappingEngine {
         hotCueColors = root["hotCueColors"] as? [Int] ?? []
         generic = root["generic"] as? Bool ?? false
         audioDevice = root["audioDevice"] as? String
+        initMessages = (root["init"] as? [String] ?? []).compactMap(Self.bytes)
+        if let k = root["keepAlive"] as? [String: Any], let m = (k["msg"] as? String).flatMap(Self.bytes),
+           let e = (k["every"] as? NSNumber)?.doubleValue, e >= 0.05 { keepAlive = (m, e) } else { keepAlive = nil }
         for d in list { try addControl(d) }
         baseCount = controls.count
         try setOverrides(ov)
+    }
+
+    /// A message written as hex bytes ("F0 7E 00 06 01 F7"): its bytes, or nil if it isn't one.
+    public static func bytes(_ hex: String) -> [UInt8]? {
+        let b = hex.split(whereSeparator: { $0 == " " || $0 == "," }).map { UInt8($0, radix: 16) }
+        guard !b.isEmpty, !b.contains(nil), b[0]! & 0x80 != 0 else { return nil }
+        return b.map { $0! }
     }
 
     private var baseCount = 0                       // the profile's own controls (after them: the ones you added)

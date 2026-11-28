@@ -159,7 +159,8 @@ def _bind(tr, c, ckind):
         b["mode"] = "toggle" if bm == "toggle" else "hold" if kind == "hold" or bm == "hold" else "press"
         if action in HOLD_NEG and b["mode"] == "hold":
             b["off"] = -(v or 1)
-    elif c.get("flipped"):
+    elif c.get("flipped") and (kind != "relative" or action in JOG):   # (djay "flips" nearly every browse knob: they turn as
+        # Phrase DJ's unflipped ones do, the Rane's)
         b["invert"] = True
     return b
 

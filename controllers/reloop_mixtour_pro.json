@@ -1,0 +1,4199 @@
+{
+ "name": "Mixtour Pro",
+ "match": [
+  "Reloop Mixtour Pro",
+  "Mixtour Pro"
+ ],
+ "generic": true,
+ "audioDevice": "Mixtour Pro",
+ "about": "The Reloop Mixtour Pro (four channels: Phrase DJ's two decks on 1 and 2; its own sound card). Chosen as the output in Settings ▸ Audio, the mix plays on its master output and the headphones on its headphone socket. Its pads play the deck's pad mode, as Phrase DJ's own pads do (djay keeps the Mixtour Pro's pad modes in its own code); with SHIFT, the pads' second row (in hot cues: clear one). Its messages: from djay Pro's mapping (Reloop MIXTOUR PRO); 0 of 250 in both. Your changes are kept apart, in ~/Library/Application Support/PhraseDJ/MIDI Mappings.",
+ "sources": {
+  "both": 0,
+  "djayOnly": 250,
+  "mixxxOnly": 0
+ },
+ "controls": [
+  {
+   "id": "c1.06",
+   "label": "Deck 1 encoder (a beat a click)",
+   "section": "Deck 1",
+   "msg": "cc",
+   "ch": 1,
+   "num": 6,
+   "kind": "encoder",
+   "value": "offset",
+   "deck": 1,
+   "bind": {
+    "action": "beatJump",
+    "v": 1
+   }
+  },
+  {
+   "id": "c1.16",
+   "label": "Deck 1: gain",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 1,
+   "num": 22,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "trim"
+   }
+  },
+  {
+   "id": "c1.17",
+   "label": "Deck 1: high EQ",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 1,
+   "num": 23,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "eqHi"
+   }
+  },
+  {
+   "id": "c1.18",
+   "label": "Deck 1: mid EQ",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 1,
+   "num": 24,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "eqMid"
+   }
+  },
+  {
+   "id": "c1.19",
+   "label": "Deck 1: low EQ",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 1,
+   "num": 25,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "eqLo"
+   }
+  },
+  {
+   "id": "c1.1A",
+   "label": "Deck 1: filter",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 1,
+   "num": 26,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "filter"
+   }
+  },
+  {
+   "id": "c1.1C",
+   "label": "Mixer: line Volume1",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 1,
+   "num": 28,
+   "kind": "fader14",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "fader"
+   }
+  },
+  {
+   "id": "n1.00",
+   "label": "Deck 1: play Pause",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "play",
+    "v": -1,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n1.01",
+   "label": "Deck 1: cue Position Or Jump Considering Play State1",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 1,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "cue",
+    "mode": "hold",
+    "v": 1,
+    "off": 0
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n1.02",
+   "label": "Deck 1: bpm Sync",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 2,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "sync",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n1.03",
+   "label": "Deck 1 LOOP",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "loop",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n1.0B",
+   "label": "Deck 1: pitch Bend Plus",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 11,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "bend",
+    "v": 1,
+    "mode": "hold"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n1.0C",
+   "label": "Deck 1: pitch Bend Minus",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 12,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "bend",
+    "v": -1,
+    "mode": "hold"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n1.12",
+   "label": "Mixer: crossfade FXToggle",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 1,
+   "num": 18,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n1.1B",
+   "label": "Mixer: monitor Active1",
+   "section": "Mixer",
+   "msg": "note",
+   "ch": 1,
+   "num": 27,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pfl",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 1
+  },
+  {
+   "id": "n1.27",
+   "label": "Deck 1: pitch Minus",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 39,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "keyDown",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n1.28",
+   "label": "Deck 1: pitch Plus",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 40,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "keyUp",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n1.29",
+   "label": "Deck 1: match Key",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 41,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "key",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n1.2A",
+   "label": "Deck 1: auto Loop Duration Half",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 42,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "loopHalf",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n1.2B",
+   "label": "Deck 1: auto Loop Duration Double",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 43,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "loopDouble",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n1.2C",
+   "label": "Deck 1: loop In Or Move In Point",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 44,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "loopIn",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n1.2D",
+   "label": "Deck 1: goto Beginning And Play",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 1,
+   "num": 45,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n1.2E",
+   "label": "Deck 1: loop Out Or Move Out Point",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 46,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "loopOut",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n1.2F",
+   "label": "Deck 1: speed Minus",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 47,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "tempoStep",
+    "v": -0.1,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n1.30",
+   "label": "Deck 1: speed Plus",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 48,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "tempoStep",
+    "v": 0.1,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n1.31",
+   "label": "Deck 1: goto Beginning And Play",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 1,
+   "num": 49,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n1.40",
+   "label": "Deck 1: auto Loop On Off",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 64,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "loop",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "c2.06",
+   "label": "Deck 2 encoder (a beat a click)",
+   "section": "Deck 2",
+   "msg": "cc",
+   "ch": 2,
+   "num": 6,
+   "kind": "encoder",
+   "value": "offset",
+   "deck": 2,
+   "bind": {
+    "action": "beatJump",
+    "v": 1
+   }
+  },
+  {
+   "id": "c2.16",
+   "label": "Deck 2: gain",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 2,
+   "num": 22,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "trim"
+   }
+  },
+  {
+   "id": "c2.17",
+   "label": "Deck 2: high EQ",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 2,
+   "num": 23,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "eqHi"
+   }
+  },
+  {
+   "id": "c2.18",
+   "label": "Deck 2: mid EQ",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 2,
+   "num": 24,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "eqMid"
+   }
+  },
+  {
+   "id": "c2.19",
+   "label": "Deck 2: low EQ",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 2,
+   "num": 25,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "eqLo"
+   }
+  },
+  {
+   "id": "c2.1A",
+   "label": "Deck 2: filter",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 2,
+   "num": 26,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "filter"
+   }
+  },
+  {
+   "id": "c2.1C",
+   "label": "Mixer: line Volume2",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 2,
+   "num": 28,
+   "kind": "fader14",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "fader"
+   }
+  },
+  {
+   "id": "n2.00",
+   "label": "Deck 2: play Pause",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "play",
+    "v": -1,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n2.01",
+   "label": "Deck 2: cue Position Or Jump Considering Play State1",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 1,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "cue",
+    "mode": "hold",
+    "v": 1,
+    "off": 0
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n2.02",
+   "label": "Deck 2: bpm Sync",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 2,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "sync",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n2.03",
+   "label": "Deck 2 LOOP",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "loop",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n2.0B",
+   "label": "Deck 2: pitch Bend Plus",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 11,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "bend",
+    "v": 1,
+    "mode": "hold"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n2.0C",
+   "label": "Deck 2: pitch Bend Minus",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 12,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "bend",
+    "v": -1,
+    "mode": "hold"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n2.12",
+   "label": "Mixer: crossfade FXTempo Blend Toggle",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 2,
+   "num": 18,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n2.1B",
+   "label": "Mixer: monitor Active2",
+   "section": "Mixer",
+   "msg": "note",
+   "ch": 2,
+   "num": 27,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pfl",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 1
+  },
+  {
+   "id": "n2.27",
+   "label": "Deck 2: pitch Minus",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 39,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "keyDown",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n2.28",
+   "label": "Deck 2: pitch Plus",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 40,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "keyUp",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n2.29",
+   "label": "Deck 2: match Key",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 41,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "key",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "n2.2A",
+   "label": "Deck 2: auto Loop Duration Half",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 42,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "loopHalf",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n2.2B",
+   "label": "Deck 2: auto Loop Duration Double",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 43,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "loopDouble",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n2.2C",
+   "label": "Deck 2: loop In Or Move In Point",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 44,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "loopIn",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n2.2D",
+   "label": "Deck 2: goto Beginning And Play",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 2,
+   "num": 45,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n2.2E",
+   "label": "Deck 2: loop Out Or Move Out Point",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 46,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "loopOut",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n2.2F",
+   "label": "Deck 2: speed Minus",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 47,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "tempoStep",
+    "v": -0.1,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n2.30",
+   "label": "Deck 2: speed Plus",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 48,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "tempoStep",
+    "v": 0.1,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n2.31",
+   "label": "Deck 2: goto Beginning And Play",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 2,
+   "num": 49,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n2.40",
+   "label": "Deck 2: auto Loop On Off",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 64,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "loop",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 6,
+   "lightOff": 2
+  },
+  {
+   "id": "c3.06",
+   "label": "Deck 3: jog Seek Move",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 3,
+   "num": 6,
+   "kind": "encoder",
+   "value": "offset",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c3.16",
+   "label": "Deck 3: gain",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 3,
+   "num": 22,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c3.17",
+   "label": "Deck 3: high EQ",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 3,
+   "num": 23,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c3.18",
+   "label": "Deck 3: mid EQ",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 3,
+   "num": 24,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c3.19",
+   "label": "Deck 3: low EQ",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 3,
+   "num": 25,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c3.1A",
+   "label": "Deck 3: filter",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 3,
+   "num": 26,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c3.1C",
+   "label": "Mixer: line Volume3",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 3,
+   "num": 28,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "n3.00",
+   "label": "Deck 3: play Pause",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n3.01",
+   "label": "Deck 3: cue Position Or Jump Considering Play State1",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 1,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n3.02",
+   "label": "Deck 3: bpm Sync",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 2,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n3.03",
+   "label": "Deck 3: loop In Out",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n3.0B",
+   "label": "Deck 3: pitch Bend Plus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 11,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n3.0C",
+   "label": "Deck 3: pitch Bend Minus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 12,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n3.12",
+   "label": "Mixer: crossfade FXToggle",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 18,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n3.1B",
+   "label": "Mixer: monitor Active3",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 27,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 1
+  },
+  {
+   "id": "n3.27",
+   "label": "Deck 3: pitch Minus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 39,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n3.28",
+   "label": "Deck 3: pitch Plus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 40,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n3.29",
+   "label": "Deck 3: match Key",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 41,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n3.2A",
+   "label": "Deck 3: auto Loop Duration Half",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 42,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n3.2B",
+   "label": "Deck 3: auto Loop Duration Double",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 43,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n3.2C",
+   "label": "Deck 3: loop In Or Move In Point",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 44,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n3.2D",
+   "label": "Deck 3: goto Beginning And Play",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 45,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n3.2E",
+   "label": "Deck 3: loop Out Or Move Out Point",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 46,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n3.2F",
+   "label": "Deck 3: speed Minus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 47,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n3.30",
+   "label": "Deck 3: speed Plus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 48,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n3.31",
+   "label": "Deck 3: goto Beginning And Play",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 49,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n3.40",
+   "label": "Deck 3: auto Loop On Off",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 3,
+   "num": 64,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "c4.06",
+   "label": "Deck 4: jog Seek Move",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 4,
+   "num": 6,
+   "kind": "encoder",
+   "value": "offset",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c4.16",
+   "label": "Deck 4: gain",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 4,
+   "num": 22,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c4.17",
+   "label": "Deck 4: high EQ",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 4,
+   "num": 23,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c4.18",
+   "label": "Deck 4: mid EQ",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 4,
+   "num": 24,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c4.19",
+   "label": "Deck 4: low EQ",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 4,
+   "num": 25,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c4.1A",
+   "label": "Deck 4: filter",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 4,
+   "num": 26,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c4.1C",
+   "label": "Mixer: line Volume4",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 4,
+   "num": 28,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "n4.00",
+   "label": "Deck 4: play Pause",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n4.01",
+   "label": "Deck 4: cue Position Or Jump Considering Play State1",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 1,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n4.02",
+   "label": "Deck 4: bpm Sync",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 2,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n4.03",
+   "label": "Deck 4: loop In Out",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n4.0B",
+   "label": "Deck 4: pitch Bend Plus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 11,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n4.0C",
+   "label": "Deck 4: pitch Bend Minus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 12,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n4.12",
+   "label": "Mixer: crossfade FXTempo Blend Toggle",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 18,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n4.1B",
+   "label": "Mixer: monitor Active4",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 27,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 1
+  },
+  {
+   "id": "n4.27",
+   "label": "Deck 4: pitch Minus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 39,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n4.28",
+   "label": "Deck 4: pitch Plus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 40,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n4.29",
+   "label": "Deck 4: match Key",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 41,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n4.2A",
+   "label": "Deck 4: auto Loop Duration Half",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 42,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n4.2B",
+   "label": "Deck 4: auto Loop Duration Double",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 43,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n4.2C",
+   "label": "Deck 4: loop In Or Move In Point",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 44,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n4.2D",
+   "label": "Deck 4: goto Beginning And Play",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 45,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n4.2E",
+   "label": "Deck 4: loop Out Or Move Out Point",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 46,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n4.2F",
+   "label": "Deck 4: speed Minus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 47,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n4.30",
+   "label": "Deck 4: speed Plus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 48,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 3
+  },
+  {
+   "id": "n4.31",
+   "label": "Deck 4: goto Beginning And Play",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 49,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n4.40",
+   "label": "Deck 4: auto Loop On Off",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 4,
+   "num": 64,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 5,
+   "lightOff": 1
+  },
+  {
+   "id": "n5.00",
+   "label": "Pad mode: HOT CUE",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "padMode",
+    "v": 0
+   },
+   "light": false
+  },
+  {
+   "id": "n5.01",
+   "label": "Pad mode: ROLL",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 1,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "padMode",
+    "v": 1
+   },
+   "light": false
+  },
+  {
+   "id": "n5.02",
+   "label": "Pad mode: PITCH PLAY",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 2,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n5.03",
+   "label": "Pad mode: INSTANT FX",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n5.04",
+   "label": "Pad mode: AUTO LOOP",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 4,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "padMode",
+    "v": 4
+   },
+   "light": false
+  },
+  {
+   "id": "n5.05",
+   "label": "Pad mode: SAMPLER",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 5,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n5.06",
+   "label": "Pad mode: SAVED LOOP",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 6,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n5.07",
+   "label": "Pad mode: STEMS",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 7,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "padMode",
+    "v": 3
+   },
+   "light": false
+  },
+  {
+   "id": "n5.0A",
+   "label": "Library: load1",
+   "section": "Browse",
+   "msg": "note",
+   "ch": 5,
+   "num": 10,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "load",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.10",
+   "label": "Library: previous Section",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 5,
+   "num": 16,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.14",
+   "label": "PAD pad 1",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 20,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 1,
+    "off": -1
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.15",
+   "label": "PAD pad 2",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 21,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 2,
+    "off": -2
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.16",
+   "label": "PAD pad 3",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 22,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 3,
+    "off": -3
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.17",
+   "label": "PAD pad 4",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 23,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 4,
+    "off": -4
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.18",
+   "label": "PAD pad 5",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 24,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 5,
+    "off": -5
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.19",
+   "label": "PAD pad 6",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 25,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 6,
+    "off": -6
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.1A",
+   "label": "PAD pad 7",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 26,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 7,
+    "off": -7
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.1B",
+   "label": "PAD pad 8",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 27,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 8,
+    "off": -8
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.1C",
+   "label": "SHIFT + PAD pad 1",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 28,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 1,
+    "off": -1
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.1D",
+   "label": "SHIFT + PAD pad 2",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 29,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 2,
+    "off": -2
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.1E",
+   "label": "SHIFT + PAD pad 3",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 30,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 3,
+    "off": -3
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.1F",
+   "label": "SHIFT + PAD pad 4",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 31,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 4,
+    "off": -4
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.20",
+   "label": "SHIFT + PAD pad 5",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 32,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 5,
+    "off": -5
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.21",
+   "label": "SHIFT + PAD pad 6",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 33,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 6,
+    "off": -6
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.22",
+   "label": "SHIFT + PAD pad 7",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 34,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 7,
+    "off": -7
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.23",
+   "label": "SHIFT + PAD pad 8",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 5,
+   "num": 35,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 8,
+    "off": -8
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n5.24",
+   "label": "Deck 1: toggle Unmixer EQMode",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 5,
+   "num": 36,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 1
+  },
+  {
+   "id": "n5.25",
+   "label": "application.toggle Show Waveforms",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 5,
+   "num": 37,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n6.00",
+   "label": "Pad mode: HOT CUE",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "padMode",
+    "v": 0
+   },
+   "light": false
+  },
+  {
+   "id": "n6.01",
+   "label": "Pad mode: ROLL",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 1,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "padMode",
+    "v": 1
+   },
+   "light": false
+  },
+  {
+   "id": "n6.02",
+   "label": "Pad mode: PITCH PLAY",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 2,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n6.03",
+   "label": "Pad mode: INSTANT FX",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n6.04",
+   "label": "Pad mode: AUTO LOOP",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 4,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "padMode",
+    "v": 4
+   },
+   "light": false
+  },
+  {
+   "id": "n6.05",
+   "label": "Pad mode: SAMPLER",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 5,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n6.06",
+   "label": "Pad mode: SAVED LOOP",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 6,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n6.07",
+   "label": "Pad mode: STEMS",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 7,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "padMode",
+    "v": 3
+   },
+   "light": false
+  },
+  {
+   "id": "n6.0A",
+   "label": "Library: load2",
+   "section": "Browse",
+   "msg": "note",
+   "ch": 6,
+   "num": 10,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "load",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.10",
+   "label": "Library: next Section",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 6,
+   "num": 16,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.14",
+   "label": "PAD pad 1",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 20,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 1,
+    "off": -1
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.15",
+   "label": "PAD pad 2",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 21,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 2,
+    "off": -2
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.16",
+   "label": "PAD pad 3",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 22,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 3,
+    "off": -3
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.17",
+   "label": "PAD pad 4",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 23,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 4,
+    "off": -4
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.18",
+   "label": "PAD pad 5",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 24,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 5,
+    "off": -5
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.19",
+   "label": "PAD pad 6",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 25,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 6,
+    "off": -6
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.1A",
+   "label": "PAD pad 7",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 26,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 7,
+    "off": -7
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.1B",
+   "label": "PAD pad 8",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 27,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 8,
+    "off": -8
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.1C",
+   "label": "SHIFT + PAD pad 1",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 28,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 1,
+    "off": -1
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.1D",
+   "label": "SHIFT + PAD pad 2",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 29,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 2,
+    "off": -2
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.1E",
+   "label": "SHIFT + PAD pad 3",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 30,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 3,
+    "off": -3
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.1F",
+   "label": "SHIFT + PAD pad 4",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 31,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 4,
+    "off": -4
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.20",
+   "label": "SHIFT + PAD pad 5",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 32,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 5,
+    "off": -5
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.21",
+   "label": "SHIFT + PAD pad 6",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 33,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 6,
+    "off": -6
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.22",
+   "label": "SHIFT + PAD pad 7",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 34,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 7,
+    "off": -7
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.23",
+   "label": "SHIFT + PAD pad 8",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 6,
+   "num": 35,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "mode": "hold",
+    "v": 8,
+    "off": -8
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n6.24",
+   "label": "Deck 2: toggle Unmixer EQMode",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 6,
+   "num": 36,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 1
+  },
+  {
+   "id": "n6.25",
+   "label": "application.view Mode Next",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 6,
+   "num": 37,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n7.00",
+   "label": "Deck 3: pad Mode Hot Cue",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n7.01",
+   "label": "Deck 3: pad Mode Bounce Loop",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 1,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n7.02",
+   "label": "Deck 3: pad Mode Pitch Play",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 2,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n7.03",
+   "label": "Deck 3: pad Mode Instant FX",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n7.04",
+   "label": "Deck 3: pad Mode Auto Loop",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 4,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n7.05",
+   "label": "Deck 3: pad Mode Sampler",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 5,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n7.06",
+   "label": "Deck 3: pad Mode Saved Loop",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 6,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n7.07",
+   "label": "Deck 3: pad Mode Unmixer",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 7,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n7.0A",
+   "label": "Library: load3",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 10,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.10",
+   "label": "Library: previous Section",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 16,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.14",
+   "label": "Deck 3: cue Or Jump If Already Set1",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 20,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.15",
+   "label": "Deck 3: cue Or Jump If Already Set2",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 21,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.16",
+   "label": "Deck 3: cue Or Jump If Already Set3",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 22,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.17",
+   "label": "Deck 3: cue Or Jump If Already Set4",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 23,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.18",
+   "label": "Deck 3: cue Or Jump If Already Set5",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 24,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.19",
+   "label": "Deck 3: cue Or Jump If Already Set6",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 25,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.1A",
+   "label": "Deck 3: cue Or Jump If Already Set7",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 26,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.1B",
+   "label": "Deck 3: cue Or Jump If Already Set8",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 27,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.1C",
+   "label": "Deck 3: clear Cue Point1",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 28,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.1D",
+   "label": "Deck 3: clear Cue Point2",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 29,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.1E",
+   "label": "Deck 3: clear Cue Point3",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 30,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.1F",
+   "label": "Deck 3: clear Cue Point4",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 31,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.20",
+   "label": "Deck 3: clear Cue Point5",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 32,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.21",
+   "label": "Deck 3: clear Cue Point6",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 33,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.22",
+   "label": "Deck 3: clear Cue Point7",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 34,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.23",
+   "label": "Deck 3: clear Cue Point8",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 35,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.24",
+   "label": "Deck 3: toggle Unmixer EQMode",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 36,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 1
+  },
+  {
+   "id": "n7.25",
+   "label": "application.toggle Show Waveforms",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 37,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n8.00",
+   "label": "Deck 4: pad Mode Hot Cue",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n8.01",
+   "label": "Deck 4: pad Mode Bounce Loop",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 1,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n8.02",
+   "label": "Deck 4: pad Mode Pitch Play",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 2,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n8.03",
+   "label": "Deck 4: pad Mode Instant FX",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n8.04",
+   "label": "Deck 4: pad Mode Auto Loop",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 4,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n8.05",
+   "label": "Deck 4: pad Mode Sampler",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 5,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n8.06",
+   "label": "Deck 4: pad Mode Saved Loop",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 6,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n8.07",
+   "label": "Deck 4: pad Mode Unmixer",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 7,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n8.0A",
+   "label": "Library: load4",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 10,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.10",
+   "label": "Library: next Section",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 16,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.14",
+   "label": "Deck 4: cue Or Jump If Already Set1",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 20,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.15",
+   "label": "Deck 4: cue Or Jump If Already Set2",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 21,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.16",
+   "label": "Deck 4: cue Or Jump If Already Set3",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 22,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.17",
+   "label": "Deck 4: cue Or Jump If Already Set4",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 23,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.18",
+   "label": "Deck 4: cue Or Jump If Already Set5",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 24,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.19",
+   "label": "Deck 4: cue Or Jump If Already Set6",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 25,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.1A",
+   "label": "Deck 4: cue Or Jump If Already Set7",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 26,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.1B",
+   "label": "Deck 4: cue Or Jump If Already Set8",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 27,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.1C",
+   "label": "Deck 4: clear Cue Point1",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 28,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.1D",
+   "label": "Deck 4: clear Cue Point2",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 29,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.1E",
+   "label": "Deck 4: clear Cue Point3",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 30,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.1F",
+   "label": "Deck 4: clear Cue Point4",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 31,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.20",
+   "label": "Deck 4: clear Cue Point5",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 32,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.21",
+   "label": "Deck 4: clear Cue Point6",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 33,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.22",
+   "label": "Deck 4: clear Cue Point7",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 34,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.23",
+   "label": "Deck 4: clear Cue Point8",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 35,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.24",
+   "label": "Deck 4: toggle Unmixer EQMode",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 36,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 1
+  },
+  {
+   "id": "n8.25",
+   "label": "application.view Mode Next",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 8,
+   "num": 37,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "c9.03",
+   "label": "Deck 1: fx1Parameter Value",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 9,
+   "num": 3,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "n9.00",
+   "label": "Deck 1: backspin",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 9,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n9.05",
+   "label": "Deck 1: fx1Enabled",
+   "section": "Effects, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 5,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "fxArm",
+    "v": 0,
+    "mode": "hold"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 1
+  },
+  {
+   "id": "n9.0B",
+   "label": "Deck 1: fx1Select Prev",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 9,
+   "num": 11,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n9.0C",
+   "label": "Deck 1: fx1Select Next",
+   "section": "Effects, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 12,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "fxSlot",
+    "mode": "press"
+   },
+   "light": false
+  },
+  {
+   "id": "c10.03",
+   "label": "Deck 2: fx1Parameter Value",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 10,
+   "num": 3,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "n10.00",
+   "label": "Deck 2: backspin",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 10,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n10.05",
+   "label": "Deck 2: fx1Enabled",
+   "section": "Effects, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 5,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "fxArm",
+    "v": 0,
+    "mode": "hold"
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 1
+  },
+  {
+   "id": "n10.0B",
+   "label": "Deck 2: fx1Select Prev",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 10,
+   "num": 11,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n10.0C",
+   "label": "Deck 2: fx1Select Next",
+   "section": "Effects, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 12,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "fxSlot",
+    "mode": "press"
+   },
+   "light": false
+  },
+  {
+   "id": "c11.03",
+   "label": "Deck 3: fx1Parameter Value",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 11,
+   "num": 3,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "n11.00",
+   "label": "Deck 3: backspin",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 11,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n11.05",
+   "label": "Deck 3: fx1Enabled",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 11,
+   "num": 5,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 1
+  },
+  {
+   "id": "n11.0B",
+   "label": "Deck 3: fx1Select Prev",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 11,
+   "num": 11,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n11.0C",
+   "label": "Deck 3: fx1Select Next",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 11,
+   "num": 12,
+   "kind": "button",
+   "value": "unit",
+   "deck": 3,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "c12.03",
+   "label": "Deck 4: fx1Parameter Value",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 12,
+   "num": 3,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "n12.00",
+   "label": "Deck 4: backspin",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 12,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n12.05",
+   "label": "Deck 4: fx1Enabled",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 12,
+   "num": 5,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 7,
+   "lightOff": 1
+  },
+  {
+   "id": "n12.0B",
+   "label": "Deck 4: fx1Select Prev",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 12,
+   "num": 11,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n12.0C",
+   "label": "Deck 4: fx1Select Next",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 12,
+   "num": 12,
+   "kind": "button",
+   "value": "unit",
+   "deck": 4,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "c16.00",
+   "label": "Library: library Rotary",
+   "section": "Browse",
+   "msg": "cc",
+   "ch": 16,
+   "num": 0,
+   "kind": "encoder",
+   "value": "offset",
+   "deck": 1,
+   "bind": {
+    "action": "browse"
+   }
+  },
+  {
+   "id": "c16.01",
+   "label": "Library: source Rotary",
+   "section": "Not mapped (yours to bind)",
+   "msg": "cc",
+   "ch": 16,
+   "num": 1,
+   "kind": "encoder",
+   "value": "offset",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   }
+  },
+  {
+   "id": "c16.02",
+   "label": "Deck 1: fx1Wet Dry Value",
+   "section": "Effects, deck 1",
+   "msg": "cc",
+   "ch": 16,
+   "num": 2,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "fxDepth"
+   }
+  },
+  {
+   "id": "c16.08",
+   "label": "Mixer: crossfade",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 16,
+   "num": 8,
+   "kind": "fader14",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "xf"
+   }
+  },
+  {
+   "id": "c16.0D",
+   "label": "Mixer: monitor Mix",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 16,
+   "num": 13,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "hpMix"
+   }
+  },
+  {
+   "id": "n16.00",
+   "label": "SHIFT",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 16,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "shift",
+    "mode": "hold"
+   },
+   "light": false
+  },
+  {
+   "id": "n16.03",
+   "label": "Deck 1: fx1Parameter Value Minus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 16,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n16.04",
+   "label": "Deck 1: fx1Parameter Value Plus",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 16,
+   "num": 4,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n16.06",
+   "label": "BROWSE pressed",
+   "section": "Browse",
+   "msg": "note",
+   "ch": 16,
+   "num": 6,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "libToggle",
+    "mode": "press"
+   },
+   "light": false
+  },
+  {
+   "id": "n16.07",
+   "label": "BACK",
+   "section": "Browse",
+   "msg": "note",
+   "ch": 16,
+   "num": 7,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "back",
+    "mode": "press"
+   },
+   "light": false
+  }
+ ]
+}

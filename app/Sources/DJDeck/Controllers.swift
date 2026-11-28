@@ -156,6 +156,7 @@ final class Controllers {
         var mapping: MappingEngine?
         var shift = false
         var lights: [Int: Int] = [:]   // (as sent: cc << 16 | channel << 8 | number → value)
+        var keepAlive: DispatchSourceTimer?   // (its profile's keep-alive message, sent while it's connected)
         init(id: Int, name: String) { self.id = id; self.name = name }
         var key: String { "midi:" + name }
     }
@@ -191,13 +192,14 @@ final class Controllers {
         var changed = false
         for (id, d) in generics where found[d.name] == nil {
             MIDIPortDisconnectSource(inPort, d.src); generics[id] = nil; changed = true
+            d.keepAlive?.cancel(); d.keepAlive = nil
             djLog("controllers: %@ gone", d.name)
             for (key, var j) in gjog where key.hasPrefix("\(id).") { if j.hand { jogLetGo(&j) }; gjog[key] = nil }   // (a hand on its wheel lets go)
         }
         for (n, (src, dst)) in found {
             if let d = generics.values.first(where: { $0.name == n }) {
                 if d.src != src { MIDIPortDisconnectSource(inPort, d.src); d.src = src; MIDIPortConnectSource(inPort, src, UnsafeMutableRawPointer(bitPattern: d.id)) }
-                if d.dst != dst { d.dst = dst; d.lights = [:] }
+                if d.dst != dst { d.dst = dst; d.lights = [:]; greet(d) }
                 continue
             }
             let id = genericIds[n] ?? (genericIds.count + 1); genericIds[n] = id
@@ -205,7 +207,9 @@ final class Controllers {
             d.mapping = Self.loadGeneric(n)
             MIDIPortConnectSource(inPort, src, UnsafeMutableRawPointer(bitPattern: id))
             generics[id] = d; changed = true
-            djLog("controllers: %@ connected (MIDI%@): %d controls mapped", n, dst != 0 ? ", lights" : ", no way back for lights", d.mapping?.controls.count ?? 0)
+            djLog("controllers: %@ connected (MIDI%@): %d controls mapped%@", n, dst != 0 ? ", lights" : ", no way back for lights",
+                  d.mapping?.controls.count ?? 0, d.mapping?.generic == true && (d.mapping?.controls.count ?? 0) > 0 ? " (\(d.mapping!.name), built in)" : "")
+            greet(d)
         }
         guard changed else { return }
         DispatchQueue.main.async { [weak self] in
@@ -215,19 +219,62 @@ final class Controllers {
             if self.hasCuePairController || self.app.mixer.cuePairOn { self.applyRouting() }   // (its sound card: the mix follows)
         }
     }
-    static func fileName(_ device: String) -> String { device.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-") }
-    /// A MIDI controller the app knows (controllers/*.json with "generic": true and its port's name in "match", as the
-    /// DDJ-REV1's): its profile, else none (it starts empty).
-    private static func builtInProfile(_ device: String) -> Data? {
-        let dir = profileURL("")
-        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-        for f in files where f.pathExtension == "json" {
-            guard let d = try? Data(contentsOf: f), let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                  root["generic"] as? Bool == true, let match = root["match"] as? [String],
-                  match.contains(where: { device.caseInsensitiveCompare($0) == .orderedSame || device.localizedCaseInsensitiveContains($0) }) else { continue }
-            return d
+    /// A device's profile's start-up messages (sent once it connects: the Mixtracks' demo light show off, every knob's
+    /// place asked for), and its keep-alive one every so often (the DDJ-FLX4 drops into its demo without it).
+    private func greet(_ d: MidiDevice) {
+        d.keepAlive?.cancel(); d.keepAlive = nil
+        guard d.dst != 0, let m = d.mapping else { return }
+        for msg in m.initMessages { sendBytes(msg, to: d.dst) }
+        if !m.initMessages.isEmpty { djLog("controllers: %@: %d start-up messages sent", d.name, m.initMessages.count) }
+        guard let (msg, every) = m.keepAlive else { return }
+        let t = DispatchSource.makeTimerSource(queue: .global(qos: .utility)), dst = d.dst
+        t.schedule(deadline: .now() + every, repeating: every, leeway: .milliseconds(20))
+        t.setEventHandler { [weak self] in self?.sendBytes(msg, to: dst) }
+        t.resume(); d.keepAlive = t
+    }
+    /// Any MIDI 1.0 message (a sysex too: as MIDI 2.0's 7-bit data packets, 6 bytes each) to a device.
+    private func sendBytes(_ b: [UInt8], to dst: MIDIEndpointRef) {
+        guard let st = b.first else { return }
+        if st != 0xF0 {
+            guard b.count == 3 || b.count == 2 else { return }
+            send(st, b[1], b.count == 3 ? b[2] : 0, to: dst); return
         }
-        return nil
+        let data = Array(b.dropFirst().prefix { $0 != 0xF7 })
+        var list = MIDIEventList()
+        var pk = MIDIEventListInit(&list, ._1_0)
+        let chunks = stride(from: 0, to: max(data.count, 1), by: 6).map { Array(data[$0..<min($0 + 6, data.count)]) }
+        for (i, c) in chunks.enumerated() {
+            let status: UInt32 = chunks.count == 1 ? 0 : i == 0 ? 1 : i == chunks.count - 1 ? 3 : 2   // (complete, start, go on, end)
+            var p = [UInt8](repeating: 0, count: 6); for (j, x) in c.enumerated() { p[j] = x }
+            var w: [UInt32] = [0x3000_0000 | status << 20 | UInt32(c.count) << 16 | UInt32(p[0]) << 8 | UInt32(p[1]),
+                               UInt32(p[2]) << 24 | UInt32(p[3]) << 16 | UInt32(p[4]) << 8 | UInt32(p[5])]
+            pk = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, pk, 0, 2, &w)
+        }
+        MIDISendEventList(outPort, dst, &list)
+    }
+    static func fileName(_ device: String) -> String { device.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-") }
+    /// The MIDI controllers the app knows (controllers/*.json with "generic": true): each one's port names ("match")
+    /// and file, read once.
+    private static let builtIns: [(match: [String], file: URL)] = {
+        let files = (try? FileManager.default.contentsOfDirectory(at: profileURL(""), includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap { f in
+            guard let d = try? Data(contentsOf: f), let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  root["generic"] as? Bool == true, let match = root["match"] as? [String] else { return nil }
+            return (match, f)
+        }
+    }()
+    /// A MIDI controller the app knows, by its port's name (the DDJ-REV1's, the DDJ-FLX4's …): its profile, else none
+    /// (it starts empty). The name itself first, else the longest name in it ("DJControl Inpulse 200 Mk2 MIDI" is the
+    /// MK2, not the first Inpulse 200).
+    static func builtInProfile(_ device: String) -> Data? {
+        var best: (Int, URL)? = nil
+        for (match, f) in builtIns {
+            for m in match {
+                let score = device.caseInsensitiveCompare(m) == .orderedSame ? 1000 : device.localizedCaseInsensitiveContains(m) ? m.count : 0
+                if score > (best?.0 ?? 0) { best = (score, f) }
+            }
+        }
+        return best.flatMap { try? Data(contentsOf: $0.1) }
     }
     private static func loadGeneric(_ device: String) -> MappingEngine? {
         let mine = mappingsFolder.appendingPathComponent("\(fileName(device)).json")

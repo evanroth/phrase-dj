@@ -1,0 +1,1365 @@
+{
+ "name": "DDJ-200",
+ "match": [
+  "DDJ-200"
+ ],
+ "generic": true,
+ "init": [
+  "F0 00 40 05 00 00 02 0A 00 03 01 F7"
+ ],
+ "about": "The Pioneer DJ DDJ-200 (two decks; no sound card of its own: the mix plays on the Mac's output). Its messages: from djay Pro's mapping (Pioneer DDJ-200) and the Mixxx community's (Pioneer DDJ-200.midi.xml, mixxxdj/mixxx f8d7c4e8); 74 of 77 in both. Your changes are kept apart, in ~/Library/Application Support/PhraseDJ/MIDI Mappings.",
+ "sources": {
+  "both": 74,
+  "djayOnly": 2,
+  "mixxxOnly": 1
+ },
+ "controls": [
+  {
+   "id": "c1.00",
+   "label": "Deck 1: Playback speed control",
+   "section": "Deck 1",
+   "msg": "cc14",
+   "ch": 1,
+   "num": 0,
+   "kind": "fader14",
+   "value": "unit",
+   "deck": 1,
+   "lsb": 32,
+   "bind": {
+    "action": "pitch"
+   }
+  },
+  {
+   "id": "c1.07",
+   "label": "Deck 1: Adjust High EQ",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 1,
+   "num": 7,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "eqHi"
+   }
+  },
+  {
+   "id": "c1.0B",
+   "label": "Deck 1: Adjust Mid EQ",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 1,
+   "num": 11,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "eqMid"
+   }
+  },
+  {
+   "id": "c1.0F",
+   "label": "Deck 1: Adjust Low EQ",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 1,
+   "num": 15,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "eqLo"
+   }
+  },
+  {
+   "id": "c1.13",
+   "label": "Deck 1: Volume Fader",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 1,
+   "num": 19,
+   "kind": "fader14",
+   "value": "unit",
+   "deck": 1,
+   "lsb": 51,
+   "bind": {
+    "action": "fader"
+   }
+  },
+  {
+   "id": "c1.21",
+   "label": "Deck 1: Jog",
+   "section": "Deck 1",
+   "msg": "cc",
+   "ch": 1,
+   "num": 33,
+   "kind": "encoder",
+   "value": "offset",
+   "deck": 1,
+   "bind": {
+    "action": "jogNudge",
+    "v": 720
+   }
+  },
+  {
+   "id": "c1.22",
+   "label": "Deck 1: Scratch",
+   "section": "Deck 1",
+   "msg": "cc",
+   "ch": 1,
+   "num": 34,
+   "kind": "encoder",
+   "value": "offset",
+   "deck": 1,
+   "bind": {
+    "action": "jog",
+    "v": 720
+   }
+  },
+  {
+   "id": "c1.29",
+   "label": "Deck 1: Seek",
+   "section": "Deck 1",
+   "msg": "cc",
+   "ch": 1,
+   "num": 41,
+   "kind": "encoder",
+   "value": "offset",
+   "deck": 1,
+   "bind": {
+    "action": "jogSearch",
+    "v": 720
+   }
+  },
+  {
+   "id": "n1.0B",
+   "label": "Deck 1: Play button",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 11,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "play",
+    "v": -1,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n1.0C",
+   "label": "Deck 1: Cue button",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 12,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "cue",
+    "mode": "hold",
+    "v": 1,
+    "off": 0
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n1.36",
+   "label": "Deck 1: Touch",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 54,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "jogTouch",
+    "mode": "hold"
+   },
+   "light": false
+  },
+  {
+   "id": "n1.3F",
+   "label": "Deck 1: Shift pressed",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 1,
+   "num": 63,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n1.47",
+   "label": "Deck 1: Set cue point",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 1,
+   "num": 71,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n1.48",
+   "label": "Deck 1: Go to cue point and stop",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 72,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "start",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n1.54",
+   "label": "Deck 1: Headphone listen (pfl) button",
+   "section": "Mixer",
+   "msg": "note",
+   "ch": 1,
+   "num": 84,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pfl",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n1.58",
+   "label": "Deck 1: Tap to sync tempo (and phase with quantize enabled), hold to e",
+   "section": "Deck 1",
+   "msg": "note",
+   "ch": 1,
+   "num": 88,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "sync",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n1.60",
+   "label": "Deck 1: BPM tap button",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 1,
+   "num": 96,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n1.67",
+   "label": "turntable1",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 1,
+   "num": 103,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n1.68",
+   "label": "Deck 1: Headphone (pfl) + shift",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 1,
+   "num": 104,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "c2.00",
+   "label": "Deck 2: Playback speed control",
+   "section": "Deck 2",
+   "msg": "cc14",
+   "ch": 2,
+   "num": 0,
+   "kind": "fader14",
+   "value": "unit",
+   "deck": 2,
+   "lsb": 32,
+   "bind": {
+    "action": "pitch"
+   }
+  },
+  {
+   "id": "c2.07",
+   "label": "Deck 2: Adjust High EQ",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 2,
+   "num": 7,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "eqHi"
+   }
+  },
+  {
+   "id": "c2.0B",
+   "label": "Deck 2: Adjust Mid EQ",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 2,
+   "num": 11,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "eqMid"
+   }
+  },
+  {
+   "id": "c2.0F",
+   "label": "Deck 2: Adjust Low EQ",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 2,
+   "num": 15,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "eqLo"
+   }
+  },
+  {
+   "id": "c2.13",
+   "label": "Deck 2: Volume Fader",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 2,
+   "num": 19,
+   "kind": "fader14",
+   "value": "unit",
+   "deck": 2,
+   "lsb": 51,
+   "bind": {
+    "action": "fader"
+   }
+  },
+  {
+   "id": "c2.21",
+   "label": "Deck 2: Jog",
+   "section": "Deck 2",
+   "msg": "cc",
+   "ch": 2,
+   "num": 33,
+   "kind": "encoder",
+   "value": "offset",
+   "deck": 2,
+   "bind": {
+    "action": "jogNudge",
+    "v": 720
+   }
+  },
+  {
+   "id": "c2.22",
+   "label": "Deck 2: Scratch",
+   "section": "Deck 2",
+   "msg": "cc",
+   "ch": 2,
+   "num": 34,
+   "kind": "encoder",
+   "value": "offset",
+   "deck": 2,
+   "bind": {
+    "action": "jog",
+    "v": 720
+   }
+  },
+  {
+   "id": "c2.29",
+   "label": "Deck 2: Seek",
+   "section": "Deck 2",
+   "msg": "cc",
+   "ch": 2,
+   "num": 41,
+   "kind": "encoder",
+   "value": "offset",
+   "deck": 2,
+   "bind": {
+    "action": "jogSearch",
+    "v": 720
+   }
+  },
+  {
+   "id": "n2.0B",
+   "label": "Deck 2: Play button",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 11,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "play",
+    "v": -1,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n2.0C",
+   "label": "Deck 2:  Cue button",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 12,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "cue",
+    "mode": "hold",
+    "v": 1,
+    "off": 0
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n2.36",
+   "label": "Deck 2: Touch",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 54,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "jogTouch",
+    "mode": "hold"
+   },
+   "light": false
+  },
+  {
+   "id": "n2.3F",
+   "label": "Deck 2: Shift pressed",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 2,
+   "num": 63,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n2.47",
+   "label": "Deck 2: Set cue point",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 2,
+   "num": 71,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n2.48",
+   "label": "Deck 2: Go to cue point and stop",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 72,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "start",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n2.54",
+   "label": "Deck 2: Headphone listen (pfl) button",
+   "section": "Mixer",
+   "msg": "note",
+   "ch": 2,
+   "num": 84,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pfl",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n2.58",
+   "label": "Deck 2: Tap to sync tempo (and phase with quantize enabled), hold to e",
+   "section": "Deck 2",
+   "msg": "note",
+   "ch": 2,
+   "num": 88,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "sync",
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n2.60",
+   "label": "Deck 2: BPM tap button",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 2,
+   "num": 96,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n2.67",
+   "label": "turntable2",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 2,
+   "num": 103,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n2.68",
+   "label": "Deck 2: Headphone (pfl) + shift",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 2,
+   "num": 104,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "c7.17",
+   "label": "Super Knob (msb): control linked effect",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 7,
+   "num": 23,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "filter"
+   }
+  },
+  {
+   "id": "c7.18",
+   "label": "Quick Effect: Quick Effect Super Knob (control linked effect parameter",
+   "section": "Mixer",
+   "msg": "cc",
+   "ch": 7,
+   "num": 24,
+   "kind": "knob",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "filter"
+   }
+  },
+  {
+   "id": "c7.1F",
+   "label": "Master crossfader",
+   "section": "Mixer",
+   "msg": "cc14",
+   "ch": 7,
+   "num": 31,
+   "kind": "fader14",
+   "value": "unit",
+   "deck": 1,
+   "lsb": 63,
+   "bind": {
+    "action": "xf"
+   }
+  },
+  {
+   "id": "n7.59",
+   "label": "Toggle Auto DJ On/Off",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 89,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.5A",
+   "label": "Trigger the transition to the next track",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 90,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": false
+  },
+  {
+   "id": "n7.63",
+   "label": "Headphones master as headMix knob",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 99,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n7.78",
+   "label": "Headphones master + shift",
+   "section": "Not mapped (yours to bind)",
+   "msg": "note",
+   "ch": 7,
+   "num": 120,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": ""
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.00",
+   "label": "Hotcue 1, Deck 1: Set, preview, jump to",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "loopSet",
+    "v": 1.0,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.01",
+   "label": "Hotcue 2, Deck 1: Set, preview, jump to",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 1,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "loopSet",
+    "v": 2.0,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.02",
+   "label": "Hotcue 3, Deck 1: Set, preview, jump to",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 2,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "loopSet",
+    "v": 4.0,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.03",
+   "label": "Hotcue 4, Deck 1: Set, preview, jump to",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "loopSet",
+    "v": 8.0,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.04",
+   "label": "Hotcue 5, Deck 1: Set, preview, jump to",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 4,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "hotCue",
+    "v": 1,
+    "mode": "hold",
+    "off": -1
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.05",
+   "label": "Hotcue 6, Deck 1: Set, preview, jump to",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 5,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "hotCue",
+    "v": 2,
+    "mode": "hold",
+    "off": -2
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.06",
+   "label": "Hotcue 7, Deck 1: Set, preview, jump to",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 6,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "hotCue",
+    "v": 3,
+    "mode": "hold",
+    "off": -3
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n8.07",
+   "label": "Hotcue 8, Deck 1: Set, preview, jump to",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 8,
+   "num": 7,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "hotCue",
+    "v": 4,
+    "mode": "hold",
+    "off": -4
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n9.00",
+   "label": "Hotcue 1, Deck 1: Clear",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "v": 1,
+    "mode": "hold",
+    "off": -1
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n9.01",
+   "label": "Hotcue 2, Deck 1: Clear",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 1,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "v": 2,
+    "mode": "hold",
+    "off": -2
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n9.02",
+   "label": "Hotcue 3, Deck 1: Clear",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 2,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "v": 3,
+    "mode": "hold",
+    "off": -3
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n9.03",
+   "label": "Hotcue 4, Deck 1: Clear",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "pad",
+    "v": 4,
+    "mode": "hold",
+    "off": -4
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n9.04",
+   "label": "Hotcue 5, Deck 1: Clear",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 4,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "hotCueClear",
+    "v": 1,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n9.05",
+   "label": "Hotcue 6, Deck 1: Clear",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 5,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "hotCueClear",
+    "v": 2,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n9.06",
+   "label": "Hotcue 7, Deck 1: Clear",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 6,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "hotCueClear",
+    "v": 3,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n9.07",
+   "label": "Hotcue 8, Deck 1: Clear",
+   "section": "Pads, deck 1",
+   "msg": "note",
+   "ch": 9,
+   "num": 7,
+   "kind": "button",
+   "value": "unit",
+   "deck": 1,
+   "bind": {
+    "action": "hotCueClear",
+    "v": 4,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n10.00",
+   "label": "Hotcue 1, Deck 2: Set, preview, jump to",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "loopSet",
+    "v": 1.0,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n10.01",
+   "label": "Hotcue 2, Deck 2: Set, preview, jump to",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 1,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "loopSet",
+    "v": 2.0,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n10.02",
+   "label": "Hotcue 3, Deck 2: Set, preview, jump to",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 2,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "loopSet",
+    "v": 4.0,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n10.03",
+   "label": "Hotcue 4, Deck 2: Set, preview, jump to",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "loopSet",
+    "v": 8.0,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n10.04",
+   "label": "Hotcue 5, Deck 2: Set, preview, jump to",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 4,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "hotCue",
+    "v": 1,
+    "mode": "hold",
+    "off": -1
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n10.05",
+   "label": "Hotcue 6, Deck 2: Set, preview, jump to",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 5,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "hotCue",
+    "v": 2,
+    "mode": "hold",
+    "off": -2
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n10.06",
+   "label": "Hotcue 7, Deck 2: Set, preview, jump to",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 6,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "hotCue",
+    "v": 3,
+    "mode": "hold",
+    "off": -3
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n10.07",
+   "label": "Hotcue 8, Deck 2: Set, preview, jump to",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 10,
+   "num": 7,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "hotCue",
+    "v": 4,
+    "mode": "hold",
+    "off": -4
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n11.00",
+   "label": "Hotcue 1, Deck 2: Clear",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 0,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "v": 1,
+    "mode": "hold",
+    "off": -1
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n11.01",
+   "label": "Hotcue 2, Deck 2: Clear",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 1,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "v": 2,
+    "mode": "hold",
+    "off": -2
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n11.02",
+   "label": "Hotcue 3, Deck 2: Clear",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 2,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "v": 3,
+    "mode": "hold",
+    "off": -3
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n11.03",
+   "label": "Hotcue 4, Deck 2: Clear",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 3,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "pad",
+    "v": 4,
+    "mode": "hold",
+    "off": -4
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n11.04",
+   "label": "Hotcue 5, Deck 2: Clear",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 4,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "hotCueClear",
+    "v": 1,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n11.05",
+   "label": "Hotcue 6, Deck 2: Clear",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 5,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "hotCueClear",
+    "v": 2,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n11.06",
+   "label": "Hotcue 7, Deck 2: Clear",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 6,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "hotCueClear",
+    "v": 3,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  },
+  {
+   "id": "n11.07",
+   "label": "Hotcue 8, Deck 2: Clear",
+   "section": "Pads, deck 2",
+   "msg": "note",
+   "ch": 11,
+   "num": 7,
+   "kind": "button",
+   "value": "unit",
+   "deck": 2,
+   "bind": {
+    "action": "hotCueClear",
+    "v": 4,
+    "mode": "press"
+   },
+   "light": true,
+   "lightOn": 127,
+   "lightOff": 0
+  }
+ ]
+}

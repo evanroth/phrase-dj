@@ -356,6 +356,60 @@ do {
     print("DDJ-REV1: \(r.controls.count) controls, \(rbad == 0 ? "all right" : "\(rbad) wrong")")
     bad += rbad
 } catch { print("DDJ-REV1: \(error)"); bad += 1 }
+// 8. every MIDI controller the app knows (controllers/*.json, "generic", from tools/make_controllers.py): each loads,
+// plays and cues both decks and works the mixer; its start-up and keep-alive messages read; two of them message by
+// message (the DDJ-FLX4, the most sold; the Mixtour Pro, its pads in the deck's pad mode)
+do {
+    let dir = profileURL.deletingLastPathComponent()
+    typealias E = MappingEngine.Event
+    var kbad = 0, n = 0
+    func want(_ ok: Bool, _ what: String) { if !ok { kbad += 1; print("BUILT-IN WRONG: \(what)") } }
+    for f in try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() where f.hasSuffix(".json") {
+        let d = try Data(contentsOf: dir.appendingPathComponent(f))
+        guard let root = try JSONSerialization.jsonObject(with: d) as? [String: Any], root["generic"] as? Bool == true else { continue }
+        let m = try MappingEngine(profile: d)
+        n += 1
+        let acts = Set(m.controls.flatMap { c in [false, true].compactMap { m.binding(c, shift: $0) }.map { "\($0.action)/\(($0.deck ?? c.deck) - 1)" } })
+        for a in ["play", "cue", "fader"] { for k in 0..<2 { want(acts.contains("\(a)/\(k)"), "\(m.name): \(a) on deck \(k + 1)") } }
+        want(m.mixes && !m.match.isEmpty, "\(m.name): works the mixer, has its port's names")
+        want(m.initMessages.count == (root["init"] as? [Any])?.count ?? 0, "\(m.name): its start-up messages read")
+        want((m.keepAlive != nil) == (root["keepAlive"] != nil), "\(m.name): its keep-alive read")
+        for msg in m.initMessages + (m.keepAlive.map { [$0.msg] } ?? []) where msg[0] == 0xF0 { want(msg.last == 0xF7 && !msg.dropFirst().dropLast().contains { $0 > 0x7F }, "\(m.name): a sysex as MIDI has them") }
+    }
+    let x = try MappingEngine(profile: try Data(contentsOf: dir.appendingPathComponent("ddj_flx4.json")))
+    want(x.keepAlive.map { $0.every == 0.2 && $0.msg.count == 12 } == true && x.audioDevice == "DDJ-FLX4", "FLX4: keep-alive every 0.2 s, its sound card")
+    for d in 0..<2 {
+        let ch = UInt8(d), pads = UInt8(d == 0 ? 7 : 9)
+        want(x.handle(0x90 | ch, 0x0B, 127, shift: false) == .events([E(a: "play", deck: d, v: -1)]), "FLX4 deck \(d + 1) PLAY")
+        want(x.handle(0x90 | ch, 0x0C, 127, shift: false) == .events([E(a: "cue", deck: d, v: 1)]) && x.handle(0x80 | ch, 0x0C, 0, shift: false) == .events([E(a: "cue", deck: d, v: 0)]), "FLX4 deck \(d + 1) CUE held")
+        want(x.handle(0x90 | ch, 0x11, 127, shift: false) == .events([E(a: "loopOut", deck: d, v: 1)]), "FLX4 deck \(d + 1) LOOP OUT")
+        want(x.handle(0x90 | pads, 0x00, 127, shift: false) == .events([E(a: "hotCue", deck: d, v: 1)]) && x.handle(0x90 | pads, 0x00, 0, shift: false) == .events([E(a: "hotCue", deck: d, v: -1)]), "FLX4 deck \(d + 1) hot cue 1 held")
+        want(x.handle(0x90 | (pads + 1), 0x07, 127, shift: false) == .events([E(a: "hotCueClear", deck: d, v: 8)]), "FLX4 deck \(d + 1) SHIFT + pad 8 clears hot cue 8")
+        want(x.handle(0x90 | pads, 0x61, 127, shift: false) == .events([E(a: "loopSet", deck: d, v: 0.5)]), "FLX4 deck \(d + 1) beat loop pad 2: ½ beat")
+        want(x.handle(0x90 | pads, 0x43, 127, shift: false) == .events([E(a: "stemButton", deck: d, v: 4)]), "FLX4 deck \(d + 1) keyboard pad 4: drums")
+        want(x.handle(0x90 | ch, 0x6D, 127, shift: false) == .events([E(a: "padMode", deck: d, v: 4)]), "FLX4 deck \(d + 1) SHIFT + BEAT JUMP: beat loops")
+        want(x.handle(0x90 | ch, 0x36, 127, shift: false) == .events([E(a: "jogTouch", deck: d, v: 1)]), "FLX4 deck \(d + 1) jog touched")
+        want(x.handle(0xB0 | ch, 0x22, 66, shift: false) == .events([E(a: "jog", deck: d, v: 2.0 / 720)]), "FLX4 deck \(d + 1) jog top two steps on")
+        want(x.handle(0xB0 | ch, 0x29, 62, shift: false) == .events([E(a: "jogSearch", deck: d, v: -2.0 / 720)]), "FLX4 deck \(d + 1) SHIFT + jog searches")
+        _ = x.handle(0xB0 | ch, 0x00, 0, shift: false)
+        if case .events(let e) = x.handle(0xB0 | ch, 0x20, 0, shift: false) { want(e.count == 1 && e[0].a == "pitch" && e[0].v == 0, "FLX4 deck \(d + 1) tempo at the top: \(e)") } else { want(false, "FLX4 deck \(d + 1) tempo") }
+    }
+    want(x.handle(0xB6, 0x40, 1, shift: false) == .events([E(a: "browse", deck: 0, v: 1)]), "FLX4 BROWSE: clockwise down the list, as the REV1's")
+    want(x.handle(0x96, 0x46, 127, shift: false) == .events([E(a: "load", deck: 0, v: 1)]) && x.handle(0x96, 0x47, 127, shift: false) == .events([E(a: "load", deck: 1, v: 1)]), "FLX4 LOAD 1, 2")
+    let t = try MappingEngine(profile: try Data(contentsOf: dir.appendingPathComponent("reloop_mixtour_pro.json")))
+    want(t.handle(0x9F, 0x00, 127, shift: false) == .events([E(a: "shift", deck: 0, v: 1)]), "Mixtour Pro SHIFT")
+    for d in 0..<2 {
+        let ch = UInt8(d), pch = UInt8(4 + d)
+        want(t.handle(0x90 | ch, 0x00, 127, shift: false) == .events([E(a: "play", deck: d, v: -1)]), "Mixtour Pro deck \(d + 1) PLAY")
+        want(t.handle(0x90 | pch, 0x16, 127, shift: false) == .events([E(a: "pad", deck: d, v: 3)]) && t.handle(0x90 | pch, 0x16, 0, shift: false) == .events([E(a: "pad", deck: d, v: -3)]), "Mixtour Pro deck \(d + 1) pad 3, in the deck's pad mode")
+        want(t.handle(0x90 | pch, 0x1E, 127, shift: true) == .events([E(a: "pad", deck: d, v: 3)]), "Mixtour Pro deck \(d + 1) SHIFT + pad 3 (the page: a hot cue cleared)")
+        want(t.handle(0x90 | pch, 0x07, 127, shift: false) == .events([E(a: "padMode", deck: d, v: 3)]), "Mixtour Pro deck \(d + 1) stems pad mode")
+        want(t.handle(0xB0 | ch, 0x1C, 127, shift: false) == .events([E(a: "fader", deck: d, v: 1)]), "Mixtour Pro deck \(d + 1) fader up")
+    }
+    want(t.handle(0xBF, 0x08, 0, shift: false) == .events([E(a: "xf", deck: 0, v: 0)]), "Mixtour Pro crossfader")
+    print("Built-in controllers: \(n) profiles, \(kbad == 0 ? "all right" : "\(kbad) wrong")")
+    bad += kbad
+} catch { print("Built-in controllers: \(error)"); bad += 1 }
 // djay mappings translated (djay_midi_import.py; MAPCHECK_IMPORTS: a folder of their JSON): each loads whole
 if let dir = ProcessInfo.processInfo.environment["MAPCHECK_IMPORTS"], let files = try? FileManager.default.contentsOfDirectory(atPath: dir) {
     var n = 0, short = 0
