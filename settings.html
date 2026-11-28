@@ -81,6 +81,7 @@ section h2 small { font: 500 11px var(--mono); letter-spacing: 0.06em; color: va
 .row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 6px 16px; align-items: center; }
 .row > label, .row > .lab { font-weight: 600; }
 .row .help { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+.row .help.warn { color: var(--play); }
 .row select { width: 100%; max-width: 420px; }
 .seg { display: inline-flex; }
 .looks { display: flex; flex-direction: column; gap: 6px; max-width: 560px; }
@@ -308,6 +309,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
           <input type="radio" name="live" id="lv-off" value="off"><label for="lv-off">Off</label>
         </div>
         <div class="help" id="lv-help">A song without stems is separated as it plays, a little ahead of the playhead. Until the stems reach a part of the song, it plays as it is there (the stem buttons work once they do).</div>
+        <div class="help" id="lv-mac" hidden></div>
       </div>
       <div class="row">
         <label class="lab" for="lv-preload">Load at launch</label>
@@ -1313,9 +1315,15 @@ const lvUI = () => {
   $("lv-preload").checked = LV.preload !== false; $("lv-preload").disabled = LV.engine === "off";
   $(`lv-${LV.engine}`).checked = true;
   const e = LV.engines[LV.engine];
+  const a = LV.advice || {}, m = (LV.measured || {})[LV.engine];
   $("lv-help").textContent = (e ? e.note + " " : "Songs without stems play as they are; the stem buttons are off. ") +
     "Until the stems reach a part of the song, it plays as it is there. Songs loaded from now on use it." +
     Object.entries(LV.engines).filter(([, x]) => !x.available).map(([, x]) => ` (${x.name}: its model isn't here.)`).join("");
+  // how fast this Mac runs it (measured each time the model loads), and what that means
+  $("lv-mac").hidden = !a.text;
+  $("lv-mac").textContent = a.text ? (LV.engine === "stemgen" && m ? `StemgenRT runs ${m.x.toFixed(1)}× faster than the music here. BS-RoFormer: ` : "") + a.text +
+    (a.suggest === "off" && LV.engine === "off" ? " (Off, as suggested.)" : "") : "";
+  $("lv-mac").classList.toggle("warn", a.verdict === "slow" && LV.engine === "roformer");
 };
 fetch("/api/stems/live").then(r => r.json()).then(j => { LV = j; lvUI(); }).catch(() => {});
 document.querySelectorAll('input[name="live"]').forEach(r => r.onchange = () => {
