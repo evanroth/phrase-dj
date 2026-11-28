@@ -245,6 +245,13 @@ public final class MappingEngine {
         return overrides[c.id] ?? c.bind
     }
 
+    /// The mixer's actions: a controller bound to one of these works the app's mixer (its name shows over it).
+    public static let mixerActions: Set<String> = ["fader", "xf", "eqHi", "eqMid", "eqLo", "trim", "pfl", "hpMix", "hpLevel"]
+    /// Whether any control, with Shift or without, works the mixer (`mixerActions`).
+    public var mixes: Bool {
+        controls.contains { c in [false, true].contains { binding(c, shift: $0).map { Self.mixerActions.contains($0.action) } ?? false } }
+    }
+
     /// A message from the controller (status, data 1, data 2) → what it does.
     public func handle(_ st: UInt8, _ d1: UInt8, _ d2: UInt8, shift: Bool) -> Outcome {
         let kind = st & 0xF0, ch = Int(st & 0x0F)

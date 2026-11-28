@@ -64,9 +64,12 @@ final class Controllers {
     /// The controller connected, for the pages ("controller" {name, externalMixer, paddle, kind}): the Rane (its own
     /// mixer mixes, its FX paddles) or the S3 (the app's mixer, its faders working it)
     var controllerName: String? { raneName ?? (s3?.connected == true ? KontrolS3.productName : generics.values.sorted { $0.id < $1.id }.first?.name) }
+    /// The one named over the mixer: the Rane, the S3, or a MIDI device mapped to work the mixer (MappingEngine.mixes).
+    /// Not one without: two F1s (pads and knobs, no faders) aren't the mixer's.
+    var mixerName: String? { raneName ?? (s3?.connected == true ? KontrolS3.productName : generics.values.sorted { $0.id < $1.id }.first { $0.mapping?.mixes == true }?.name) }
     func emitController() {
         let rane = raneName != nil, s3on = s3?.connected == true
-        app.emitADJ("controller", ["name": controllerName ?? "", "externalMixer": rane, "paddle": rane,
+        app.emitADJ("controller", ["name": controllerName ?? "", "mixerName": mixerName ?? "", "externalMixer": rane, "paddle": rane,
                                    "kind": rane ? "rane" : s3on ? "s3" : controllerName != nil ? "midi" : ""])
     }
 
@@ -628,7 +631,7 @@ final class Controllers {
         } catch { djLog("controllers: couldn't save %@: %@", f.path, "\(error)") }
     }
     /// A binding changed: every controller's lights again (each lights its controls by what they're bound to).
-    private func lightsChanged() { showRaneLights(); s3?.refreshLights(); showGenericLights() }
+    private func lightsChanged() { showRaneLights(); s3?.refreshLights(); showGenericLights(); emitController() }   // (and the mixer's name: mapped to it now, or not)
     func emitMapping() {
         var d: [String: Any] = ["connected": isConnected(editDevice), "learn": learning, "watch": watching, "device": editDevice,
                                 "devices": [["id": "rane", "name": Self.raneName, "connected": isConnected("rane")],

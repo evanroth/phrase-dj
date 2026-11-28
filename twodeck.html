@@ -3017,9 +3017,11 @@ LIB.sel = null; LIB.selI = -1;   // (the song the library knob is on, and its ro
 function ctrlUI() {
   DECKS.forEach(k => { [0, 1, 2].forEach(i => sendFX(k, i)); renderFX(k); });   // (connected or not: the effects armed or on)
   let el = $("ctrl-note");
-  if (!CTRL.name) { if (el) el.remove(); return; }
+  // (over the mixer: only a controller that works it, the Rane, the S3, or a MIDI device mapped to faders or EQ)
+  const name = CTRL.mixerName ?? CTRL.name;
+  if (!name) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement("p"); el.id = "ctrl-note"; el.className = "ctrl-note"; $("mixer").prepend(el); }
-  el.textContent = CTRL.externalMixer ? `${CTRL.name}: its mixer mixes (each deck on its own outputs)` : CTRL.name; el.title = el.textContent;
+  el.textContent = CTRL.externalMixer ? `${name}: its mixer mixes (each deck on its own outputs)` : name; el.title = el.textContent;
 }
 // The controller in the library, as in djay: the knob moves through the songs; BACK goes up to the playlists, where the
 // knob moves through them (each playlist shown as the knob reaches it) and LOAD opens a folder or goes back down into
