@@ -643,6 +643,8 @@ const semis = n => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
 const STEM4 = (() => { try { return new URLSearchParams(location.search).get("stems") === "4" || localStorage.getItem("djay.stems") === "4"; } catch (_) { return false; } })();   // (?stems=4: a test)
 const LANES = STEM4 ? [["V", "Vocals"], ["OT", "Other"], ["BA", "Bass"], ["D", "Drums"]] : [["V", "Vocals"], ["B", "Instrumental"], ["D", "Drums"]];
 const LANE_TAG = { V: "VOC", D: "DRM", B: "INST", OT: "OTHER", BA: "BASS" };   // (each lane's name on the waveform)
+// (an upright waveform: its lanes side by side, too narrow for the name; the first letter, V · O · B · D or V · I · D)
+const laneTag = (ctx, g) => { const t = LANE_TAG[g] || ""; return ctx.__vt ? t.slice(0, 1) : t; };
 const GROUPS = ["V", "D", "B", "OT", "BA"];   // every level the engine has (the ones not shown stay up)
 // the stem pads (Rane, stems mode), left to right as the lanes: 1-4 on / off, 5-8 alone (three stems: the instrumental on 2 and 3)
 const PAD_STEMS = STEM4 ? ["V", "OT", "BA", "D"] : ["V", "B", "B", "D"], SOLO_STEMS = STEM4 ? PAD_STEMS : ["V", "B", "D"];
@@ -898,6 +900,7 @@ $("zoom").onchange = () => {
 // mixer (the crossfader, the cue buttons, the headphones) sits under them. The library open: across, above it, as before
 UI.vert = (() => { try { return localStorage.getItem("djay.ddVert") === "1"; } catch (_) { return false; } })();
 { const v = q.get("vert"); if (v === "1" || v === "0") UI.vert = v === "1"; else if (q.get("selftest")) UI.vert = false; }   // (the selftests measure the waveforms across)
+if (q.get("view") === "stems" || q.get("view") === "single") UI.view = q.get("view");   // (?view=stems: a test, the setting untouched)
 let VERTV = false;   // (laid out vertically now)
 const VERT = () => VERTV;
 function layoutUI() {
@@ -2722,7 +2725,7 @@ function drawWave(k) {
     blitColumns(ctx, WS, `${L.g}p`, L.hh, paint(0.55), J0, Math.min(jp, J1), shift, L.y0);
     blitColumns(ctx, WS, `${L.g}a`, L.hh, paint(1), Math.max(jp, J0), J1, shift, L.y0);
     ctx.globalAlpha = 1;
-    if (L.g) { ctx.fillStyle = C.ink2; ctx.textAlign = "left"; ctx.globalAlpha = 0.8; fillTextU(ctx, LANE_TAG[L.g] || "", 4, L.y0 + 7); ctx.globalAlpha = 1; }
+    if (L.g) { ctx.fillStyle = C.ink2; ctx.textAlign = "left"; ctx.globalAlpha = 0.8; fillTextU(ctx, laneTag(ctx, L.g), 4, L.y0 + 7); ctx.globalAlpha = 1; }
   }
   // section band along the bottom
   for (const z of secs) { const a = toX(z.start), b = toX(z.end); if (b < 0 || a > w) continue; const c = typeColor(I, z.type, 0.85); ctx.fillStyle = c.name; ctx.globalAlpha = c.a; ctx.fillRect(a, h - BAND, b - a - 1, BAND); }
@@ -2791,7 +2794,7 @@ function drawStatic(k) {
       colPut(px, pk, rm, c0, c1, 0.2 + 0.8 * lv);
     }
     colFill(ctx, mid, amp);
-    if (L.g) { ctx.fillStyle = C.ink2; ctx.textAlign = "left"; ctx.globalAlpha = 0.8; fillTextU(ctx, LANE_TAG[L.g] || "", 4, L.y0 + 7); ctx.globalAlpha = 1; }
+    if (L.g) { ctx.fillStyle = C.ink2; ctx.textAlign = "left"; ctx.globalAlpha = 0.8; fillTextU(ctx, laneTag(ctx, L.g), 4, L.y0 + 7); ctx.globalAlpha = 1; }
   }
   for (const z of secs) { const a = x(z.start), b = x(z.end); if (b < 0 || a > w) continue; const c = typeColor(I, z.type, 0.85); ctx.fillStyle = c.name; ctx.globalAlpha = c.a; ctx.fillRect(a, h - BAND, b - a - 1, BAND); }
   ctx.globalAlpha = 1;
