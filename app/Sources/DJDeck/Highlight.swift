@@ -103,7 +103,8 @@ extension AppDelegate {
       // an app, not a document: dragging over the library, the decks or any control never highlights text (text fields
       // still select and edit)
       const NO_SELECT = `html, body { -webkit-user-select: none; user-select: none; }
-        input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: text; user-select: text; }\\n`;
+        input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: text; user-select: text; }
+        input::placeholder, textarea::placeholder { color: var(--ink-2); opacity: 1; }\\n`;
       // "evan:dark" → { base: "evan", dark: true }. Old names: "shows" (Color Blocks' first); HTML Colors, All Colors
       // and System, Light and Dark before them, now Minimal (Dark: inverted)
       const parse = th => { let [b, v] = String(th || "").split(":"), dark = v === "dark";
@@ -116,6 +117,14 @@ extension AppDelegate {
       const read = () => { let th = null; try { th = localStorage.getItem("djay.theme"); } catch (_) {} try { const t = new URLSearchParams(location.search).get("theme"); if (t) th = t; } catch (_) {} return canon(th); };   // (?theme=…: a test)
       window.__djayTheme = () => parse(read());   // (Settings: which theme, inverted or not)
       let lastBase = null;
+      const probe = document.createElement("canvas").getContext("2d");
+      const highlightInk = c => {
+        probe.fillStyle = c;
+        const [r, g, b] = rgb(probe.fillStyle).split(", ").map(v => {
+          const n = Number(v) / 255; return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#FFFFFF";
+      };
       const apply = fromLook => {
         const th = read(), { base, dark } = parse(th), pal = PALETTES[base];
         // another theme: its own colours (what was picked in the last one doesn't carry over), its default look's if it
@@ -136,6 +145,7 @@ extension AppDelegate {
         let s = document.getElementById("djay-highlight");
         if (!s) { s = document.createElement("style"); s.id = "djay-highlight"; (document.head || document.documentElement).appendChild(s); }
         s.textContent = NO_SELECT + (pal || "") + (c === "original" || c === "theme" ? "" : `\\n:root, :root[data-theme] { --seq: ${c} !important; }`);
+        root.style.setProperty("--seq-ink", highlightInk(getComputedStyle(root).getPropertyValue("--seq").trim()));
         sections(fromLook && !V ? "look" : false); blocks(); favUI();
       };
       // Invert: light ⇄ dark, in every theme. Returns what it's now ("light" / "dark").

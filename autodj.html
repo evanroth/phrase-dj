@@ -178,7 +178,7 @@ dialog.xstart .go { display: flex; justify-content: flex-end; gap: 8px; margin-t
 .sdeck .sd-stems button[aria-pressed="false"] { opacity: 0.5; background-image: linear-gradient(to top right, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px)), linear-gradient(to bottom right, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px)); }   /* (muted: an X corner to corner) */
 .sdeck .sd-pfl { height: 28px; width: 34px; padding: 0; display: inline-grid; place-items: center; }
 .sdeck .sd-pfl svg { width: 18px; height: 18px; display: block; }
-.sdeck .sd-pfl[aria-pressed="true"] { background: var(--seq); border-color: var(--seq); color: #fff; }   /* (as TWO DECK's) */
+.sdeck .sd-pfl[aria-pressed="true"] { background: var(--seq); border-color: var(--seq); color: var(--seq-ink, #fff); }   /* (as TWO DECK's) */
 .sdeck .sd-cue.on { border-color: DarkOrange; color: DarkOrange; }
 .deck { flex: 1 1 0; min-height: 140px; display: grid; grid-template-columns: minmax(0, 1fr) clamp(240px, 22vw, 340px); gap: 4px 12px; }
 .deck .main { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }

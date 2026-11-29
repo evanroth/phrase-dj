@@ -39,8 +39,9 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 var(-
 .wrap { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto; }
 button, select { font: 500 13px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 11px; cursor: pointer; }
 select { padding: 5px 6px; }
+input:is([type="text"], [type="search"], [type="password"], [type="number"], [type="url"]), textarea { font: 13px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; }
 button:hover:not(:disabled) { border-color: var(--muted); }
-button:focus-visible, select:focus-visible, .seg input:focus-visible + label { outline: 2px solid var(--seq); outline-offset: 2px; }
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, .seg input:focus-visible + label { outline: 2px solid var(--seq); outline-offset: 2px; }
 /* the system bar, as on the other pages: back on the left, the modes (and settings) on the right; it stays at the top
    as the page scrolls (--bar: its height, set by the script, for what sticks under it) */
 .sysbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 10px 0 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; background: var(--bg); }
@@ -186,7 +187,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
 .kc { font: 600 12.5px var(--mono); min-width: 30px; padding: 3px 8px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
 .kc.add { color: var(--muted); font-weight: 400; min-width: 26px; padding: 3px 6px; opacity: 0.35; }
 .krow:hover .kc.add, .kc.add:focus-visible, .kc.add.rec { opacity: 1; }
-.kc.rec { background: var(--seq); color: #fff; border-color: var(--seq); }
+.kc.rec { background: var(--seq); color: var(--seq-ink, #fff); border-color: var(--seq); }
 /* the controllers known out of the box, by maker */
 .map-known { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .map-known summary { cursor: pointer; padding: 8px 12px; font: 600 13px var(--body); color: var(--ink); }
@@ -221,7 +222,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
 .pc-pal .dk { display: grid; grid-template-columns: repeat(4, 44px); gap: 5px; }
 .pc-pal .dk b { grid-column: 1 / -1; font-size: 12px; color: var(--ink-2); font-weight: 600; }
 .pc-pal button { height: 34px; font: 13px var(--mono); padding: 0; }
-#map-learn[aria-pressed="true"] { background: var(--seq); color: #fff; border-color: var(--seq); }
+#map-learn[aria-pressed="true"] { background: var(--seq); color: var(--seq-ink, #fff); border-color: var(--seq); }
 .map-mon { font: 12.5px var(--mono); color: var(--muted); background: var(--bg); border-radius: 6px; padding: 7px 10px; min-height: 1.4em; overflow-wrap: anywhere; }
 .map-mon b { color: var(--ink); font-weight: 600; }
 .map-mon button { font-size: 12px; padding: 3px 9px; margin-left: 8px; }
