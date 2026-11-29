@@ -325,15 +325,30 @@ def _pages(first, uid):
         return [first, *ex.map(lambda url: get(url, uid), urls)]
 
 
-def playlists(fresh=False):
-    """The account's Liked Songs, then its playlists (its own and those it follows): [{id, name, owner, mine, count,
-    synced}]. Read again after CACHE_FOR, or when fresh."""
+def playlists(fresh=False, available=None):
+    """The account's playlists, with download status for their last-read tracks. Listing never fetches track lists."""
     uid = current()
     if not uid:
         raise SpotifyError("not logged in to Spotify")
-    synced = manifest()["playlists"] if config.drive_ready() else {}
+    ready = config.drive_ready()
+    man = manifest() if ready else {"tracks": {}, "playlists": {}, "playlistTracks": {}}
     out = _cached((uid, "playlists"), fresh, lambda: _read_playlists(uid))
-    return [{**p, "synced": key(p["id"], uid) in synced} for p in out]
+
+    def summary(p):
+        k = key(p["id"], uid)
+        hit = CACHE.get((uid, p["id"]))
+        ids = [t["id"] for t in hit[1]] if hit else man["playlistTracks"].get(k)
+        state = "none"
+        if not ready or (ids is None and k in man["playlists"]):
+            state = "unknown"
+        elif ids is not None:
+            have = sum(bool(e and e.get("uuid") and (available is None or e["uuid"] in available))
+                       for e in (_have(man, sid) for sid in ids))
+            complete = bool(p["count"]) and len(ids) == p["count"]
+            state = "full" if complete and have == len(ids) else "partial" if have else "none"
+        return {**p, "synced": state == "full", "syncStatus": state}
+
+    return [summary(p) for p in out]
 
 
 def _liked_count(uid):
@@ -431,7 +446,8 @@ def _embed_tracks(pid):
 
 def manifest():
     d = datafile.read_or_empty(MANIFEST, {})
-    return {"tracks": d.get("tracks") or {}, "playlists": d.get("playlists") or {}}
+    return {"tracks": d.get("tracks") or {}, "playlists": d.get("playlists") or {},
+            "playlistTracks": d.get("playlistTracks") or {}}
 
 
 def _have(man, sid):
@@ -724,6 +740,8 @@ def _run(item):
         ts = tracks(pid, item["uid"], fresh=True)
         os.makedirs(FOLDER, exist_ok=True)
         man = manifest()
+        man["playlistTracks"][key(pid, item["uid"])] = [t["id"] for t in ts]
+        _record(man)
         pick = [t for t in ts if ids is None or t["id"] in ids]
         todo = [t for t in pick if not _have(man, t["id"])]
         _set(phase="Downloading", total=len(todo))

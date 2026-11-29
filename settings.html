@@ -985,8 +985,8 @@ function spShow() {
   const list = $("sp-list"); list.hidden = !st.linked || !!o;
   const pls = (SP.pls || []).filter(p => hit(p.name, p.owner) && (!$("sp-mine").checked || p.mine));
   list.innerHTML = !SP.pls ? (SP.loading ? `<div class="unit">Reading the playlists…</div>` : "") : !pls.length ? `<div class="unit">${q || $("sp-mine").checked ? "None match." : "No playlists."}</div>` : pls.map(p =>
-    `<div><span class="path">${esc(p.name)}</span> <span class="unit">${p.count != null ? `${p.count} track${p.count === 1 ? "" : "s"}` : ""}${p.mine || !p.owner ? "" : ` · ${esc(p.owner)}`}${p.synced ? " · synced" : ""}</span> ` +
-    `<button type="button" data-sp-open="${esc(p.id)}">Tracks…</button> <button type="button" data-sp-sync="${esc(p.id)}">${p.synced ? "Sync again" : "Sync"}</button></div>`).join("");
+    `<div><span class="path">${esc(p.name)}</span> <span class="unit">${p.count != null ? `${p.count} track${p.count === 1 ? "" : "s"}` : ""}${p.mine || !p.owner ? "" : ` · ${esc(p.owner)}`}${p.syncStatus === "full" ? " · fully synced" : p.syncStatus === "partial" ? " · partially synced" : p.syncStatus === "unknown" ? " · sync status unavailable" : ""}</span> ` +
+    `<button type="button" data-sp-open="${esc(p.id)}">Tracks…</button> <button type="button" data-sp-sync="${esc(p.id)}">${p.syncStatus === "full" || p.syncStatus === "partial" ? "Sync again" : "Sync"}</button></div>`).join("");
   const pl = id => SP.pls.find(p => p.id === id);
   list.querySelectorAll("[data-sp-open]").forEach(b => b.onclick = () => spOpen(b.dataset.spOpen, pl(b.dataset.spOpen).name));
   list.querySelectorAll("[data-sp-sync]").forEach(b => b.onclick = () => spSync(b.dataset.spSync, pl(b.dataset.spSync).name));
