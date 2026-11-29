@@ -789,7 +789,7 @@ function wireStems() {
   lt.addEventListener("click", e => { const b = btn(e); if (!b) return; e.stopPropagation(); b.disabled = true; separateStems([b.dataset.stem]); }, true);
   for (const t of ["dblclick", "pointerdown"]) lt.addEventListener(t, e => { if (btn(e)) e.stopPropagation(); }, true);
 }
-const bpmCell = it => it.bpm ? `${it.estimated ? "~" : ""}${(+it.bpm).toFixed(1)}` : "–";
+const bpmCell = it => it.bpm ? (+it.bpm).toFixed(1) : "–";
 const HEART = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 4.6a3 3 0 0 1 6 1.6C14 10 8 13.5 8 13.5z" stroke-linejoin="round"/></svg>';
 // the login and the sync: read now, then again while something's happening (a login in the browser: every 1.5 s; a
 // sync: every 2 s; not logged in with the tab up: every 4 s, for a set up or login done in Settings)
