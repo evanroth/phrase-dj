@@ -61,6 +61,7 @@ under the right:
 
 Space plays or stops the last deck you used. Enter opens the library. Drag its centered handle up to expand it or down
 to return to the decks. A quick flick snaps it into place; clicking the handle toggles it too.
+Up and Down select the previous or next library track without loading it, keeping the selected row in view.
 
 Settings ▸ Keyboard switches to djay Pro's layout, changes any key (click it, press the new one) and saves your own
 sets, which you can export and share. The layouts are plain `"key": "action"` lists in `keyboard_map.js`.

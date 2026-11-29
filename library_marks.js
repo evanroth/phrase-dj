@@ -70,6 +70,7 @@
   };
   const rowsOf = box => [...box.querySelectorAll("[data-u], [data-uuid]")].filter(r => !r.closest(".lm"));
   const uOf = r => r.dataset.u || r.dataset.uuid;
+  let cursorRow = null;
   // clicks (capture: before the page's own row clicks)
   document.addEventListener("click", e => {
     const box = e.target.closest && e.target.closest("[data-libmarks]"); if (!box) return;
@@ -84,7 +85,7 @@
     // (a list marked data-libmarks="select": a plain click on a row picks it alone, as in Finder, so shift-click has
     // somewhere to start; not on its buttons)
     if (row && box.dataset.libmarks === "select" && !(e.metaKey || e.ctrlKey || e.shiftKey) && !e.target.closest("button, input, a")) {
-      M.sel.clear(); M.sel.add(uOf(row)); M.last = uOf(row); selChanged(); return;
+      cursorRow = row; M.sel.clear(); M.sel.add(uOf(row)); M.last = uOf(row); selChanged(); return;
     }
     if (row && (e.metaKey || e.ctrlKey || e.shiftKey)) {   // select instead of the row's own action
       e.preventDefault(); e.stopImmediatePropagation();
@@ -92,7 +93,7 @@
       if (e.shiftKey && !(M.last && rows.includes(M.last))) M.last = rows.find(v => M.sel.has(v)) || null;   // (from the first picked)
       if (e.shiftKey && M.last && rows.includes(M.last)) { const [a, b] = [rows.indexOf(M.last), rows.indexOf(u)].sort((p, q) => p - q); rows.slice(a, b + 1).forEach(v => M.sel.add(v)); }
       else if (M.sel.has(u)) M.sel.delete(u); else M.sel.add(u);
-      M.last = u; selChanged();
+      cursorRow = row; M.last = u; selChanged();
     }
   }, true);
   // ⌘A / Ctrl+A: every song shown in the list (not while typing in a field, or with the list out of sight). The app's
@@ -106,6 +107,29 @@
   addEventListener("keydown", e => {
     if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "a") return;
     if (selectAllSongs(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  // Up / Down picks a song without loading it. Fields, sidebar navigation and deck controls keep their own keys.
+  addEventListener("keydown", e => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+    const t = e.target;
+    if (t.closest && t.closest("input, textarea, select, [contenteditable], button, a, [tabindex], #side, .lm-menu")) return;
+    const box = t.closest && t.closest('[data-libmarks="select"]') ||
+      (t === document.body || t === document.documentElement ? [...document.querySelectorAll('[data-libmarks="select"]')].find(b => b.getClientRects().length) : null);
+    if (!box || !box.getClientRects().length) return;
+    const rows = rowsOf(box).filter(r => r.getClientRects().length); if (!rows.length) return;
+    let i = cursorRow && M.sel.has(uOf(cursorRow)) ? rows.indexOf(cursorRow) : -1;
+    if (i < 0) i = rows.findIndex(r => uOf(r) === M.last && M.sel.has(uOf(r)));
+    if (i < 0) i = rows.findIndex(r => M.sel.has(uOf(r)));
+    const step = e.key === "ArrowDown" ? 1 : -1;
+    i = i < 0 ? (step > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + step));
+    cursorRow = rows[i]; M.sel.clear(); M.sel.add(uOf(cursorRow)); M.last = uOf(cursorRow); selChanged();
+    cursorRow.scrollIntoView({ block: "nearest" });
+    const th = cursorRow.closest("table")?.querySelector("th");
+    const under = th ? th.getBoundingClientRect().bottom - cursorRow.getBoundingClientRect().top : 0;
+    if (under > 0) for (let el = cursorRow.parentElement; el; el = el.parentElement) {
+      if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) { el.scrollTop -= under; break; }
+    }
+    e.preventDefault(); e.stopImmediatePropagation();
   }, true);
   document.addEventListener("change", e => { if (e.target.classList && e.target.classList.contains("lm-hide")) M.hidePlayed = e.target.checked; }, true);
   // another mode's page (or a test copy) changed the session's ✓ marks: the storage is shared within the app
