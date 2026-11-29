@@ -77,6 +77,8 @@ sets, which you can export and share. The layouts are plain `"key": "action"` li
   (`tools/controller_specs.py` says what neither does); the DDJ-REV1's by `tools/make_ddj_rev1.py`.
 - `spotify_sync.py`: Spotify login and playlist sync (Settings ▸ Library ▸ Spotify). Each track is found on YouTube and
   downloaded with yt-dlp into the data folder's `Spotify/`. Source builds only: the installer leaves it out.
+  The Spotify sidebar filters playlists by fully synced, partially synced, or not synced, using their last-read tracks.
+  Open a playlist to update its status. Missing track lists or a disconnected drive show an unavailable status.
 - `djson/`: DJSON, an open format for DJ metadata (its own licence, `djson/LICENSE.md`).
 
 ## Running it from the source

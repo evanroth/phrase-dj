@@ -751,9 +751,10 @@ function renderLib() {
 // ---- Spotify (spotify_sync.py; set up in Settings ▸ Library ▸ Spotify): the account's Liked Songs and playlists in
 // the sidebar, one's tracks in the list. Songs already here load as in the library; the others are got from YouTube
 // (Get: one; Sync playlist: every one, and its Phrase DJ playlist, in the sidebar's Spotify folder, made or updated)
-const SP = { st: null, err: null, busy: false, t: 0, lists: null, listsErr: null, pl: "", name: "", mine: false, f: "", tracks: null, tid: null, sig: "", tErr: null, asked: new Set() };
-try { const sv = JSON.parse(localStorage.getItem("djay.spotify") || "null"); if (sv) { SP.pl = sv.pl || ""; SP.name = sv.name || ""; SP.mine = !!sv.mine; } } catch (_) {}
-const spSave = () => { try { localStorage.setItem("djay.spotify", JSON.stringify({ pl: SP.pl, name: SP.name, mine: SP.mine })); } catch (_) {} };
+const SP = { st: null, err: null, busy: false, t: 0, lists: null, listsErr: null, pl: "", name: "", mine: false, sync: "", f: "", tracks: null, tid: null, sig: "", tErr: null, asked: new Set() };
+const SP_SYNC = { "": "All sync states", full: "Fully synced", partial: "Partially synced", none: "Not synced", unknown: "Sync status unavailable" };
+try { const sv = JSON.parse(localStorage.getItem("djay.spotify") || "null"); if (sv) { SP.pl = sv.pl || ""; SP.name = sv.name || ""; SP.mine = !!sv.mine; SP.sync = Object.hasOwn(SP_SYNC, sv.sync) ? sv.sync : ""; } } catch (_) {}
+const spSave = () => { try { localStorage.setItem("djay.spotify", JSON.stringify({ pl: SP.pl, name: SP.name, mine: SP.mine, sync: SP.sync })); } catch (_) {} };
 const spOn = () => !!SRC.on && SRC.on.id === "spotify";
 const spJob = () => (SP.st && SP.st.job) || {};
 const spPicked = () => SP.pl ? (SP.lists || []).find(p => p.id === SP.pl) || { id: SP.pl, name: SP.name || "Playlist" } : null;
@@ -817,7 +818,7 @@ function spSet(b) {
   const ja = (a && a.job) || {}, jb = b.job || {};
   const ended = !!ja.running && !jb.running, moved = jb.done !== ja.done || jb.currentId !== ja.currentId || jb.id !== ja.id;
   if (!jb.running && !(jb.queued || []).length) SP.asked.clear();
-  if (ended) { if (SP.lists) spLists(); loadPlaylists(); }
+  if (ended || (jb.running && jb.id !== ja.id)) { if (SP.lists) spLists(); if (ended) loadPlaylists(); }
   if (spOn() && (ended || (jb.running && moved))) spList(true);
   if (spOn() && JSON.stringify(ja) !== JSON.stringify(jb)) { spBarUpdate(); spMarks(); }
 }
@@ -838,6 +839,7 @@ function spList(quiet, fresh) {
     const ts = j.tracks || [], sig = JSON.stringify(ts);
     if (SP.tracks && sig === SP.sig) return;
     SP.sig = sig; SP.tracks = ts; SP.tErr = null;
+    if (SP.lists) spLists();
     if (spOn()) spRender();
   }).catch(e => { if (SP.pl !== id) return; SP.tErr = e.message; if (!SP.tracks && spOn()) spRender(); });
 }
@@ -871,12 +873,12 @@ function spGet(ids, p = spPicked()) {
 // ---- its sidebar: set up (Settings), log in, or the account and its playlists (Liked Songs first)
 function spRows() {
   if (!SP.lists) return `<p class="sp-note">${SP.listsErr ? `<span class="sp-err">Couldn't read your playlists: ${esc(SP.listsErr)}</span>` : "Loading your playlists…"}</p>`;
-  const f = SP.f.trim().toLowerCase(), ok = p => (!SP.mine || p.mine) && (!f || `${p.name} ${p.owner || ""}`.toLowerCase().includes(f));
+  const f = SP.f.trim().toLowerCase(), ok = p => (!SP.mine || p.mine) && (!SP.sync || p.syncStatus === SP.sync) && (!f || `${p.name} ${p.owner || ""}`.toLowerCase().includes(f));
   const row = p => `<div class="sprow" role="option" tabindex="${p.id === SP.pl ? 0 : -1}" data-sp="${esc(p.id)}" aria-selected="${p.id === SP.pl}"
-    title="${esc(`${p.name}${p.owner && !p.mine ? ` (${p.owner}'s)` : ""}: ${p.count} track${p.count === 1 ? "" : "s"}${p.synced ? " · synced: a playlist in the Library's Spotify folder" : ""}`)}">${p.id === "liked" ? HEART : SVG.pl}<span class="nm">${esc(p.name)}</span>${p.synced ? '<span class="sp-syn" aria-label="synced">✓</span>' : ""}<span class="cnt">${p.count}</span></div>`;
+    title="${esc(`${p.name}${p.owner && !p.mine ? ` (${p.owner}'s)` : ""}: ${p.count ?? "Unknown number of"} track${p.count === 1 ? "" : "s"} · ${SP_SYNC[p.syncStatus] || SP_SYNC.unknown}`)}">${p.id === "liked" ? HEART : SVG.pl}<span class="nm">${esc(p.name)}</span>${p.syncStatus === "full" || p.syncStatus === "partial" ? `<span class="sp-syn" aria-label="${SP_SYNC[p.syncStatus]}">${p.synced ? "✓" : "◐"}</span>` : ""}<span class="cnt">${p.count ?? "?"}</span></div>`;
   const liked = SP.lists.filter(p => p.id === "liked" && ok(p)), rest = SP.lists.filter(p => p.id !== "liked" && ok(p));
   return liked.map(row).join("") + '<div class="gap"></div><div class="sh"><span>Playlists</span></div>'
-    + (rest.length ? rest.map(row).join("") : `<p class="sp-note">${f || SP.mine ? "None match" : "No playlists"}</p>`);
+    + (rest.length ? rest.map(row).join("") : `<p class="sp-note">${f || SP.mine || SP.sync ? "None match" : "No playlists"}</p>`);
 }
 function spRowsUpdate() {
   const box = $("side").querySelector(".sp-list"); if (!box) return;
@@ -899,6 +901,7 @@ function spSide() {
       ${s.waiting ? '<p class="sp-note">Log in with the other account in your browser…</p>' : ""}${s.loginError ? `<p class="sp-note sp-err">${esc(s.loginError)}</p>` : ""}
       <div class="sp-tools"><input type="search" class="sp-f" placeholder="Filter playlists" aria-label="Filter playlists" value="${esc(SP.f)}"><button type="button" class="sp-refresh" aria-label="Refresh playlists" title="Read your playlists from Spotify again">&#8635;</button></div>
       <label class="sp-mine"><input type="checkbox"${SP.mine ? " checked" : ""}> Only mine</label>
+      <label class="sp-sync" title="Based on each playlist's last-read tracks. Open a playlist to update its status.">Sync status <select aria-label="Filter playlists by sync status">${Object.entries(SP_SYNC).map(([v, label]) => `<option value="${v}"${SP.sync === v ? " selected" : ""}>${label}</option>`).join("")}</select></label>
       <div class="sp-list" role="listbox" aria-label="Spotify playlists"></div>`;
   }
   side.innerHTML = body;
@@ -922,6 +925,7 @@ function spSide() {
     if (keep) { fi.focus(); fi.setSelectionRange(keep[0], keep[1]); }
   }
   const mi = q(".sp-mine input"); if (mi) mi.onchange = () => { SP.mine = mi.checked; spSave(); spRowsUpdate(); };
+  const sy = q(".sp-sync select"); if (sy) sy.onchange = () => { SP.sync = sy.value; spSave(); spRowsUpdate(); };
   if (q(".sp-refresh")) q(".sp-refresh").onclick = e => {
     const b = e.currentTarget; b.disabled = true;
     Promise.all([spLists(true), SP.pl ? spList(true, true) : null]).finally(() => { b.disabled = false; });

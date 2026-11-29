@@ -3524,7 +3524,9 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 fresh = bool(q.get("fresh"))
                 if u.path.endswith("playlists"):
-                    return self.send(200, json.dumps({"playlists": spotify_sync.playlists(fresh)}))
+                    with LOCK:
+                        available = set(LIB.by_id)
+                    return self.send(200, json.dumps({"playlists": spotify_sync.playlists(fresh, available)}))
                 ts = spotify_sync.with_have(spotify_sync.tracks((q.get("id") or [""])[0], fresh=fresh))
                 with LOCK:   # (a song taken out of the library since: not loadable from here)
                     by_id = LIB.by_id
