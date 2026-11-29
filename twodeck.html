@@ -42,6 +42,11 @@ button, select { font: 500 13px var(--body); color: var(--ink); background: var(
 select { padding: 5px 6px; }
 button:hover:not(:disabled) { border-color: var(--muted); }
 button:focus-visible, select:focus-visible, input:focus-visible, .knob:focus-visible, a:focus-visible, .seg input:focus-visible + label { outline: 2px solid var(--seq); outline-offset: 2px; }
+.lib { position: relative; }
+.lib-grip { position: absolute; z-index: 2; top: 0; left: 50%; transform: translateX(-50%); width: 64px; height: 14px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+.lib-grip::before { content: ""; width: 28px; height: 3px; border-radius: 3px; background: var(--line); }
+.lib-grip:hover::before, .lib-grip:focus-visible::before { background: var(--muted); }
+.lib-grip:active::before { background: var(--ink); }
 button:disabled, select:disabled { opacity: 0.4; cursor: default; }
 button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
 
@@ -557,6 +562,7 @@ body.vert.four .ch .knobs { gap: 2px; }
     <section class="deck" id="deck1" aria-label="Deck 2"></section>
   </section>
   <section class="lib" aria-label="Library" data-libmarks="select">
+    <button type="button" class="lib-grip" id="lib-grip" aria-label="Expand library" aria-expanded="false" title="Drag up to expand the library; drag down to return to the decks. Click to toggle."></button>
     <div class="lh">
       <span class="lname" id="lname"></span>
       <input type="search" id="q" placeholder="Search" aria-label="Search the playlist">
@@ -957,19 +963,99 @@ const setVert = on => {
 $("o-h").onclick = () => setVert(false);
 $("o-v").onclick = () => setVert(true);
 // Return: the library opens over the decks and the mixer (again, or Escape: back)
+const libMotion = { slot: null, animation: null, drag: null, style: "", clicked: false, pointer: null };
+const libPanel = document.querySelector(".lib"), libGrip = $("lib-grip");
+function libUnpin() {
+  libMotion.animation?.cancel(); libMotion.animation = null;
+  if (!libMotion.slot) return;
+  libMotion.slot.remove(); libMotion.slot = null;
+  libPanel.style.cssText = libMotion.style;
+}
+function libPin(rect) {
+  libMotion.style = libPanel.style.cssText;
+  const slot = document.createElement("div");
+  slot.style.cssText = `flex:none;height:${rect.height}px`;
+  slot.setAttribute("aria-hidden", "true");
+  libPanel.before(slot); libMotion.slot = slot;
+  Object.assign(libPanel.style, { position: "fixed", zIndex: "10", flex: "none", minHeight: "0",
+    left: `${rect.left}px`, width: `${rect.width}px`, top: `${rect.top}px`, height: `${rect.height}px` });
+}
 function libOpen(on, keep = true) {
+  const before = libPanel.getBoundingClientRect(), visible = !!libPanel.offsetHeight;
+  libMotion.drag = null;
+  libUnpin();
+  if (libMotion.pointer !== null && libGrip.hasPointerCapture(libMotion.pointer)) libGrip.releasePointerCapture(libMotion.pointer);
   document.body.classList.toggle("libopen", on);
   if (keep) try { localStorage.setItem("djay.ddLibOpen", on ? "1" : "0"); } catch (_) {}   // (opened again as it was)
   $("libt").setAttribute("aria-pressed", String(on));
+  libGrip.setAttribute("aria-expanded", String(on));
+  libGrip.setAttribute("aria-label", on ? "Collapse library" : "Expand library");
   if (!on) DECKS.forEach(k => { OVKEY[k] = ""; });   // the overviews draw again at their size
   layoutUI();   // (vertical waveforms: across while the library's open)
   libFit();
+  if (keep && visible && libPanel.offsetHeight && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const after = libPanel.getBoundingClientRect();
+    libPin(after);
+    const animation = libPanel.animate([
+      { top: `${before.top}px`, height: `${before.height}px` },
+      { top: `${after.top}px`, height: `${after.height}px` }
+    ], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+    libMotion.animation = animation;
+    animation.onfinish = () => { libUnpin(); libFit(); };
+  }
 }
 const libLabel = () => { const b = document.body.classList; $("libt").textContent = b.contains("libopen") ? "Close ⏎" : FOUR ? "Library ⏎" : b.contains("libmini") ? "Expand library (Return ⏎)" : "Open ⏎"; };
+libGrip.addEventListener("pointerdown", e => {
+  if (e.button !== 0 || !e.isPrimary) return;
+  const rect = libPanel.getBoundingClientRect();
+  libUnpin(); libPin(rect);
+  libMotion.clicked = false; libMotion.pointer = e.pointerId;
+  libMotion.drag = { y: e.clientY, lastY: e.clientY, time: e.timeStamp, velocity: 0, rect,
+    open: document.body.classList.contains("libopen"), moved: false };
+  libGrip.setPointerCapture(e.pointerId);
+});
+libGrip.addEventListener("pointermove", e => {
+  const d = libMotion.drag;
+  if (!d || e.pointerId !== libMotion.pointer) return;
+  const delta = e.clientY - d.y, dt = e.timeStamp - d.time;
+  if (dt > 0) d.velocity = (e.clientY - d.lastY) / dt;
+  d.lastY = e.clientY; d.time = e.timeStamp;
+  d.moved ||= Math.abs(delta) > 4;
+  if (!d.moved) return;
+  const min = document.querySelector(".sysbar").getBoundingClientRect().bottom + 8;
+  const top = Math.max(min, Math.min(d.rect.bottom - 44, d.rect.top + delta));
+  libPanel.style.top = `${top}px`; libPanel.style.height = `${d.rect.bottom - top}px`;
+});
+function libRelease(e) {
+  const d = libMotion.drag;
+  if (!d || e.pointerId !== libMotion.pointer) return;
+  libMotion.clicked = d.moved;
+  const delta = e.clientY - d.y, velocity = e.timeStamp - d.time < 100 ? d.velocity : 0;
+  const projected = delta + (Math.abs(delta) > 12 ? Math.max(-160, Math.min(160, velocity * 180)) : 0);
+  const on = e.type !== "pointerup" ? d.open : d.moved
+    ? (Math.abs(delta) > 12 && Math.abs(velocity) > .5 ? velocity < 0 : d.open ? projected < 90 : projected < -90)
+    : d.open;
+  libOpen(on);
+}
+libGrip.addEventListener("pointerup", libRelease);
+libGrip.addEventListener("pointercancel", libRelease);
+libGrip.addEventListener("lostpointercapture", libRelease);
+libGrip.addEventListener("click", e => {
+  e.stopPropagation();
+  if (!libMotion.clicked || e.detail === 0) libOpen(!document.body.classList.contains("libopen"));
+  libMotion.clicked = false;
+});
+function libCancelMotion() {
+  if (libMotion.drag) libOpen(libMotion.drag.open);
+  libUnpin(); libFit();
+}
+addEventListener("blur", libCancelMotion);
+addEventListener("resize", libCancelMotion);
 // A window too short for the library to show two songs under the decks (a small screen): the library is only its
 // "Expand library" button (body.libmini). Back to the list at 2.5 songs' room, so a window edge near the line doesn't flicker
 const LIBFIT = { top: 0, lh: 45, th: 27, row: 30 };   // (the source tabs', the header's, the column titles' and a row's heights, measured while shown)
 function libFit() {
+  if (libMotion.slot) return;
   const b = document.body, lib = document.querySelector(".lib");
   let mini = false;
   if (!FOUR && !lib.hidden && !b.classList.contains("libopen")) {
