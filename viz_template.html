@@ -1010,7 +1010,7 @@ function randomColors(types) {
 const LANE_GAP = 4, STEM_ORDER = ["vocals", "other", "bass", "drums"];  // the stems as files (and the browser's players)
 // the stems as shown (Settings: 3 stems, or 4), top to bottom, left to right: 4, each stem; 3, other and bass together
 // as "instrumental" (its waveform both, its button both)
-const STEM4 = (() => { try { return new URLSearchParams(location.search).get("stems") === "4" || localStorage.getItem("djay.stems") === "4"; } catch (_) { return false; } })();   // (?stems=4: a test)
+const STEM4 = (() => { try { return (new URLSearchParams(location.search).get("stems") || localStorage.getItem("djay.stems")) !== "3"; } catch (_) { return true; } })();   // (?stems=4: a test)
 const SHOWN = STEM4 ? STEM_ORDER : ["vocals", "instrumental", "drums"];
 const PARTS_OF = n => n === "instrumental" ? ["other", "bass"] : [n];
 let OVH = 520;

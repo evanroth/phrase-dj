@@ -1490,7 +1490,7 @@ function deckX(k, w, PX, X0) {
 // the stem lanes (Settings: 3 stems, or 4): the music as Instrumental (other + bass), or as Other and Bass. The plan moves
 // the mixer's groups (V, D, B); in 4 stems other ("OT") and bass ("BA") each follow B's moves, and either can be turned
 // off by hand on its own
-const STEM4 = (() => { try { return new URLSearchParams(location.search).get("stems") === "4" || localStorage.getItem("djay.stems") === "4"; } catch (_) { return false; } })();   // (?stems=4: a test)
+const STEM4 = (() => { try { return (new URLSearchParams(location.search).get("stems") || localStorage.getItem("djay.stems")) !== "3"; } catch (_) { return true; } })();   // (?stems=4: a test)
 const MUSIC = STEM4 ? [["OT", "Other"], ["BA", "Bass"], ["D", "Drums"]] : [["B", "Instrumental"], ["D", "Drums"]];
 const PART = {};   // deck → {uuid, OT, BA}: other / bass by hand (4 stems), until the deck's song changes
 const lanesFor = k => isVoc(k) ? [["V", "Vocals"]]

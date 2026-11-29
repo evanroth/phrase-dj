@@ -640,7 +640,7 @@ const keyShift = (i, s) => i == null ? null : (((((i >> 1) + s) % 12) + 12) % 12
 const semis = n => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
 // the stem groups shown (Settings: 3 stems, or 4): 3, Vocals / Instrumental (other + bass) / Drums; 4, Vocals / Other /
 // Bass / Drums (other and bass then have their own levels by hand, "OT" / "BA", inside the instrumental group "B")
-const STEM4 = (() => { try { return new URLSearchParams(location.search).get("stems") === "4" || localStorage.getItem("djay.stems") === "4"; } catch (_) { return false; } })();   // (?stems=4: a test)
+const STEM4 = (() => { try { return (new URLSearchParams(location.search).get("stems") || localStorage.getItem("djay.stems")) !== "3"; } catch (_) { return true; } })();   // (?stems=4: a test)
 const LANES = STEM4 ? [["V", "Vocals"], ["OT", "Other"], ["BA", "Bass"], ["D", "Drums"]] : [["V", "Vocals"], ["B", "Instrumental"], ["D", "Drums"]];
 const LANE_TAG = { V: "VOC", D: "DRM", B: "INST", OT: "OTHER", BA: "BASS" };   // (each lane's name on the waveform)
 // (an upright waveform: its lanes side by side, too narrow for the name; the first letter, V · O · B · D or V · I · D)
@@ -2293,7 +2293,7 @@ function buildWaves() {
     const timeAt = e => {
       const [p, len] = along(e);
       if (STATIC()) { const W = winOf(k); return W.t0 + p / len * (W.t1 - W.t0); }
-      return tShow(k) + (p - len / 2) / (len / UI.zoom) * drawRate(k);   // (under the pointer as drawn)
+      return tShow(k) + (p - playX(cv, len)) / (len / UI.zoom) * drawRate(k);   // (under the pointer as drawn)
     };
     let drag = null;
     // how fast the hand was moving the record as it let go (× normal speed): over its last 60 ms of moves (none in the
@@ -2671,6 +2671,13 @@ function blitColumns(ctx, c, id, h, paint, ja, jb, shift, y0) {
     ctx.drawImage(cv, (a - ti * STRIP) * d, 0, (b - a) * d, cv.height, a + shift, y0, b - a, h);
   }
 }
+// where the playhead stands on a deck's scrolling waveform, from its start: across, under the window's middle (over the
+// mixer; the canvas starts after the deck's tab, so its own middle is to the right of it), upright, its middle
+function playX(cv, w) {
+  if (VERTV) return w / 2;
+  const x = document.documentElement.clientWidth / 2 - cv.getBoundingClientRect().left;
+  return x > w * 0.25 && x < w * 0.75 ? x : w / 2;
+}
 function drawWave(k) {
   if (STATIC()) return drawStatic(k);
   const cv = $(`wv${k}`).querySelector("canvas"), g = sizeWave(cv, k); if (!g) return;
@@ -2679,7 +2686,7 @@ function drawWave(k) {
               loop: css("--loop"), loopEdge: css("--loop-edge"), mono: css("--mono"), panel: css("--panel"), sel: css("--select"), ink: css("--ink") };
   ctx.font = `10.5px ${C.mono}`; ctx.textBaseline = "middle";
   if (!I) { placePlayhead(k, null, 0); ctx.fillStyle = C.muted; ctx.textAlign = "center"; fillTextU(ctx, dk.loading ? "Loading…" : "Drop a song here", w / 2, h / 2); return; }
-  const t = tShow(k), rate = drawRate(k), pps = w / UI.zoom, X0 = w / 2;
+  const t = tShow(k), rate = drawRate(k), pps = w / UI.zoom, X0 = playX(cv, w);
   // the box (not looping): where Loop would put the loop now, the loop's length from the bar the playhead is in (beat
   // lock off: from the playhead), as Static mode shows it
   if (!dk.loop) {

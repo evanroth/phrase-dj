@@ -1477,8 +1477,8 @@ function syncThemeUI() {
 }
 renderLooks();
 addEventListener("storage", e => { if (e.key === "djay.userThemes" || e.key === "djay.userTheme") renderLooks(); });
-// 3 or 4 stems shown (every mode reads it when it opens; 3 unless set to 4 here)
-{ let n = "3"; try { n = localStorage.getItem("djay.stems") === "4" ? "4" : "3"; } catch (_) {}
+// 3 or 4 stems shown (every mode reads it when it opens; 4 unless set to 3 here)
+{ let n = "4"; try { n = localStorage.getItem("djay.stems") === "3" ? "3" : "4"; } catch (_) {}
   $(`sg${n}`).checked = true;
   document.querySelectorAll('input[name="groups"]').forEach(r => r.onchange = () => { try { localStorage.setItem("djay.stems", r.value); } catch (_) {} }); }
 // tempo slider range (two-deck mode reads it when it opens)

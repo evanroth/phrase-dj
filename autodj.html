@@ -375,7 +375,7 @@ const TYPE_SHORT = { Verse: "V", Chorus: "C", Bridge: "Br", Break: "Bk", Instrum
 const keyShift = (i, s) => i == null ? null : (((((i >> 1) + s) % 12) + 12) % 12 << 1) | (i & 1);   // i >> 1 runs chromatically
 // the stem lanes (Settings: 3 stems, or 4), in the viewer's stem order. The plan moves the mixer's three groups (V, D, B);
 // in 4 stems, other ("OT") and bass ("BA") each follow B's moves, and either can be turned off by hand on its own
-const STEM4 = (() => { try { return new URLSearchParams(location.search).get("stems") === "4" || localStorage.getItem("djay.stems") === "4"; } catch (_) { return false; } })();   // (?stems=4: a test)
+const STEM4 = (() => { try { return (new URLSearchParams(location.search).get("stems") || localStorage.getItem("djay.stems")) !== "3"; } catch (_) { return true; } })();   // (?stems=4: a test)
 const LANES = STEM4 ? [["V", "Vocals"], ["OT", "Other"], ["BA", "Bass"], ["D", "Drums"]] : [["V", "Vocals"], ["B", "Instrumental"], ["D", "Drums"]];
 // other / bass by hand (4 stems): off until the deck's song changes
 const PART = {};   // deck → {uuid, OT, BA}

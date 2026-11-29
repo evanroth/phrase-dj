@@ -151,6 +151,9 @@ extension AppDelegate {
       // type set there has that colour in every theme and every song (over the theme's deal and a song's own picks);
       // the others as before. The pages ask __djaySecColor(type) and read --sec-1 … --sec-7 as ever
       const SEC_TYPES = ["Verse", "Chorus", "Bridge", "Break", "Instrumental", "Intro", "Outro"];
+      // a new copy starts with Evan's (2026-11-29: intro and outro orange …); each can go back to Auto in Settings
+      const SEC_DEFAULT = {"Verse":"#E93423","Chorus":"#2531F5","Bridge":"#5c0700","Break":"#ED72B1","Instrumental":"#8218F6","Intro":"#EF8732","Outro":"#EF8732"};
+      try { if (localStorage.getItem("djay.sectionColors") === null) localStorage.setItem("djay.sectionColors", JSON.stringify(SEC_DEFAULT)); } catch (_) {}
       const secFixed = () => { try { const t = new URLSearchParams(location.search).get("secfix");   // (?secfix=<json>: a test, nothing saved)
         const o = JSON.parse(t || localStorage.getItem("djay.sectionColors") || "{}"); return o && typeof o === "object" ? o : {}; } catch (_) { return {}; } };
       const okHex = v => typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
