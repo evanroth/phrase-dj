@@ -648,7 +648,7 @@ const semis = n => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
 // Bass / Drums (other and bass then have their own levels by hand, "OT" / "BA", inside the instrumental group "B")
 const STEM4 = (() => { try { return (new URLSearchParams(location.search).get("stems") || localStorage.getItem("djay.stems")) !== "3"; } catch (_) { return true; } })();   // (?stems=4: a test)
 const LANES = STEM4 ? [["V", "Vocals"], ["OT", "Other"], ["BA", "Bass"], ["D", "Drums"]] : [["V", "Vocals"], ["B", "Instrumental"], ["D", "Drums"]];
-const LANE_TAG = { V: "VOC", D: "DRM", B: "INST", OT: "OTHER", BA: "BASS" };   // (each lane's name on the waveform)
+const LANE_TAG = { V: "VOCAL", D: "DRUM", B: "INST", OT: "OTHER", BA: "BASS" };   // (each lane's name on the waveform)
 // (an upright waveform: its lanes side by side, too narrow for the name; the first letter, V · O · B · D or V · I · D)
 const laneTag = (ctx, g) => { const t = LANE_TAG[g] || ""; return ctx.__vt ? t.slice(0, 1) : t; };
 // the stem lanes between top and bottom, vocals first. On the right deck's upright waveform the canvas is mirrored
