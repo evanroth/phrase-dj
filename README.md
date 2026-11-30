@@ -14,7 +14,7 @@ Website: <https://phrasedj.evan-roth.com>
 ## Modes
 
 - **TWO DECK / FOUR DECK** (`twodeck.html`): decks with stem lanes and waveforms coloured by section.
-- **AUTO-MODE** (`autodj.html`, `autodj/`): mixes a playlist by itself, phrase to phrase, and can export the mix.
+- **AUTO-MODE** (`autodj.html`, `autodj/`): mixes a playlist by itself, phrase to phrase, and can export the mix. Downloaded songs work without saved stems; beat-grid analysis must be ready.
 - **MASHUP** (`mashup.html`): an acapella over an instrumental, matched in key and tempo.
 - **PHRASE EDITOR** (`viz_template.html`): edit a song's sections, beat grid and cues.
 - **VIDEO** (`video.html`, `videowave.html`, `video3d.js`): visuals driven by the mix.

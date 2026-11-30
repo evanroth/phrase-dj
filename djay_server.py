@@ -2150,17 +2150,28 @@ def sidebar_summary():
                      "stems": sum(st.get(u) == "done" for u in p["tracks"])} for p in top]}
 
 
+def local_audio_file(track):
+    """An available original, including a song downloaded into Phrase DJ."""
+    return next((p for p in (track or {}).get("paths") or [] if os.path.isfile(p)), None)
+
+
+def playable_track(uuid, by_id, states):
+    """A saved STEM or a local original for live separation; a grid is checked by the helper."""
+    return uuid in by_id and (states.get(uuid) == "done" or local_audio_file(by_id[uuid]) is not None)
+
+
 def playlists_summary():
-    """All Stems, then the folders and playlists in the sidebar's order (djay's and Phrase DJ's own). A folder
+    """Music and All Stems, then the folders and playlists in the sidebar's order (djay's and Phrase DJ's own). A folder
     ({folder: true, playlists: n}) comes just before what's in it; picking it plays every song of every playlist inside
     it (each once)."""
     st = stem_states() if config.drive_ready() else {}
     with LOCK:
         LIB.refresh()
-        pls = [all_stems_playlist(st)] + [p for p in sidebar.flat(LIB) if not p.get("folder") or p.get("playlists")]
+        pls = [all_music_playlist(), all_stems_playlist(st)] + [p for p in sidebar.flat(LIB) if not p.get("folder") or p.get("playlists")]
+        available = {u for u in LIB.by_id if playable_track(u, LIB.by_id, st)}
     return {"driveReady": config.drive_ready(), "playlists": [
         {"id": p["id"], "name": p["name"], "path": p["path"], "count": len(p["tracks"]), "virtual": p.get("virtual", False),
-         "stems": sum(st.get(u) == "done" for u in p["tracks"]),
+         "stems": sum(st.get(u) == "done" for u in p["tracks"]), "playable": sum(u in available for u in p["tracks"]),
          **({"folder": True, "playlists": p["playlists"]} if p.get("folder") else {})} for p in pls]}
 
 
@@ -2184,11 +2195,13 @@ def playlist_detail(pid, without=()):
     for i, u in enumerate(p["tracks"]):
         t = by_id.get(u) or {}
         j = JOBS.get(u) or {}
+        source = local_audio_file(t)
         items.append({"uuid": u, "n": nums[i] if i < len(nums) else i + 1, "title": t.get("title"), "artist": t.get("artist"), "bpm": t.get("bpm"),
                       "key": t.get("key"), "estimated": t.get("estimated"), "keyEstimated": t.get("keyEstimated"), "own": t.get("own"), "rating": t.get("rating"), "plays": t.get("plays"), "duration": t.get("duration"),
-                      "stem": st.get(u), "pct": j.get("pct") if st.get(u) == "running" else None, "edited": u in ed, "djay": t.get("djay"),
+                      "stem": st.get(u), "playable": u in by_id and (st.get(u) == "done" or source is not None),
+                      "pct": j.get("pct") if st.get(u) == "running" else None, "edited": u in ed, "djay": t.get("djay"),
                       **({"mine": t["mine"], "djayInfo": t.get("djayInfo")} if t.get("mine") else {}),
-                      "file": next((f for f in t.get("paths") or [] if os.path.isfile(f)), None), **({"check": checks[u]} if u in checks else {})})
+                      "file": source, **({"check": checks[u]} if u in checks else {})})
     divs, style = sidebar.dividers(p["id"])
     return {"id": p["id"], "name": p["name"], "path": p["path"], "driveReady": config.drive_ready(), "items": items, "hidden": hidden,
             "dividers": divs, "dividerStyle": style, "songDividers": sidebar.song_dividers()}
@@ -2833,23 +2846,28 @@ def no_est_shift(plan, est):
 
 
 def autodj_next(body):
-    """Next song from a playlist (only tracks with a STEM file), with the planned transition."""
+    """Next song with a saved STEM or local original, and a usable grid and phrase analysis."""
     with LOCK:
         pl = find_playlist(str(body.get("playlist") or ""))
         keys, est = song_keys()
+        by_id = LIB.by_id
     if not pl:
         raise ValueError("choose a playlist")
     st = stem_states() if config.drive_ready() else {}
     ex = excluded()
-    ready = [u for u in pl["tracks"] if st.get(u) == "done" and u not in ex]
-    missing = [u for u in pl["tracks"] if st.get(u) != "done"]
+    available = {u for u in pl["tracks"] if playable_track(u, by_id, st)}
+    ready = [u for u in pl["tracks"] if u in available and u not in ex]
+    missing = [u for u in pl["tracks"] if u not in available]
     params = dict(body.get("params") or {})
+    if params.get("force") and not playable_track(params["force"], by_id, st):
+        raise ValueError("that song has no available local audio or saved STEM file")
     if body.get("current") in est:   # (playing a song on an estimated key: choose by key, shift nothing)
         params["keyRange"] = 0
     out = autodj({"cmd": "next", "tracks": ready, "keys": {u: keys.get(u) for u in ready},
                   "current": body.get("current"), "params": params})
     no_est_shift(out.get("plan"), est)
-    out.update(ready=len(ready), missing=missing, playlist=pl["name"])
+    out.setdefault("ready", 0)
+    out.update(playable=len(ready), missing=missing, playlist=pl["name"])
     return out
 
 

@@ -14,6 +14,7 @@
 import AppKit
 import AVFoundation
 import CoreImage
+import DeckEngine
 import ScreenCaptureKit
 import Vision
 import WebKit
@@ -192,6 +193,8 @@ final class WavesLayer: VideoLayerView {
     var foot: Double?           // waves: the track info layer's scale (room left under each lane for its titles); nil: none on
     func reload() { page = ""; if let s = last { update(s) } }
     private var last: VideoLayerSpec?
+    private var stems = false   // the stem view (waves, circle, 3d): fed live stems' lanes too
+    private var liveSent: [String: (progress: Double, at: Date)] = [:]   // (the page's: gone when it loads again)
     init(kind: String = "waves") {
         self.kind = kind
         let cfg = WKWebViewConfiguration()
@@ -222,7 +225,8 @@ final class WavesLayer: VideoLayerView {
                 + (s.beatGrid == true ? [URLQueryItem(name: "beats", value: "1"), URLQueryItem(name: "beatsop", value: "\(s.beatGridOpacity ?? 1)")] : [])
                 + (s.randomModel == true ? [URLQueryItem(name: "rmodel", value: "1"), URLQueryItem(name: "mevery", value: "\(s.modelEvery ?? 16)")] : []) : [])
             + (kind == "waves" ? foot.map { [URLQueryItem(name: "foot", value: "\($0)")] } ?? [] : [])
-        if let u = q.url, u.absoluteString != page { page = u.absoluteString; web.load(URLRequest(url: u)) }
+        stems = (kind == "waves" || kind == "circle" || kind == "3d") && s.stems == true
+        if let u = q.url, u.absoluteString != page { page = u.absoluteString; liveSent = [:]; web.load(URLRequest(url: u)) }
     }
     func start() {}
     func stop() {}
@@ -230,6 +234,21 @@ final class WavesLayer: VideoLayerView {
     func feed(_ json: String) {
         guard view.alphaValue > 0 else { return }
         web.evaluateJavaScript("window.__waves && window.__waves(\(json))")
+    }
+    /// A song without saved stems, separated as it plays: its stem lanes for the stem view, all of them every 2 s while
+    /// they come in (the page may have just loaded), and once more when they're all there.
+    func feedLive(_ uuid: String, _ live: LiveStems) {
+        guard stems, view.alphaValue > 0 else { return }
+        let progress = live.state == "done" ? 2 : live.done   // ("done" comes after the last piece's lanes are measured)
+        if let s = liveSent[uuid], s.progress == progress || -s.at.timeIntervalSinceNow < 2 { return }
+        liveSent[uuid] = (progress, Date())
+        let (rate, env) = live.envelopes()
+        let p: [String: Any] = ["uuid": uuid, "rate": rate, "ranges": live.readyRanges(), "stems": env.mapValues { Data($0.0).base64EncodedString() }]
+        guard let json = jsonText(p) else { return }
+        // (the page still loading: sent again next time)
+        web.evaluateJavaScript("window.__liveStems ? (window.__liveStems(\(json)), 1) : 0") { [weak self] r, _ in
+            if (r as? NSNumber)?.intValue != 1 { self?.liveSent[uuid] = nil }
+        }
     }
 }
 

@@ -1,6 +1,8 @@
-// Auto-DJ export: the same set the Auto-DJ would play, rendered offline (much faster than real time) by a
-// second mixer that isn't connected to the speakers, and streamed into ffmpeg as a 320 kbps MP3. The page drives it
-// like the live set, but time only moves when it asks: plan → render a chunk → tick → plan …
+// Auto-DJ export: the same set the Auto-DJ would play, rendered offline (much faster than real time) by a second
+// mixer that isn't connected to the speakers, and streamed into ffmpeg as a 320 kbps MP3. The page drives it like the
+// live set, but time only moves when it asks: plan → render a chunk → tick → plan … A song without a STEM file is
+// separated whole (live stems) before it's loaded (AutoDJ.swift's separateWhole); stems that can't be made stop the
+// export ("exportError"), never a set rendered from the mix.
 // Page → app:
 //   adj.export.begin {minutes, title, file}   new export mixer + encoder (~/Music/Auto-DJ Mixes/<file>.mp3)
 //   adj.export.render {seconds}                render that much more (the last 10 s of the length fade out)
@@ -20,6 +22,7 @@ final class MixExport: @unchecked Sendable {
     let queue = DispatchQueue(label: "djdeck.export", qos: .userInitiated)
     private let proc = Process(), input = Pipe(), errors = Pipe()
     private var failed: String?
+    private(set) var stemsMissing: String?   // (on `queue`)
 
     init(url: URL, minutes: Double, title: String) throws {
         self.url = url
@@ -34,7 +37,8 @@ final class MixExport: @unchecked Sendable {
         try proc.run()
     }
 
-    /// Render up to `seconds` more (never past the length) into the encoder. Call on `queue`. Returns frames so far.
+    /// Render up to `seconds` more (never past the length) into the encoder. Call on `queue`. Returns frames so far;
+    /// a deck with live stems not all separated (shouldn't be: separateWhole) stops it: `stemsMissing`.
     func render(seconds: Double) -> Int {
         let block = 1024
         let L = UnsafeMutablePointer<Float>.allocate(capacity: block), R = UnsafeMutablePointer<Float>.allocate(capacity: block)
@@ -42,6 +46,10 @@ final class MixExport: @unchecked Sendable {
         var left = min(Int(seconds * sampleRate), totalFrames - written)
         var out = [Float](); out.reserveCapacity(2 * left)
         while left > 0 {
+            if let live = mixer.decks.lazy.compactMap(\.live).first(where: { $0.done < 1 }) {
+                stemsMissing = String(format: "a song's live stems weren't all separated (%.0f %%); the export stopped rather than render it without them", live.done * 100)
+                break
+            }
             let n = min(block, left)
             mixer.render(frames: n, left: L, right: R)
             for i in 0..<n {
@@ -99,9 +107,10 @@ extension AppDelegate {
             guard let ex = exporter else { return }
             let secs = max(0.05, min(30, (m["seconds"] as? NSNumber)?.doubleValue ?? 1))
             ex.queue.async {
-                let f = ex.render(seconds: secs)
+                let f = ex.render(seconds: secs), missing = ex.stemsMissing
                 DispatchQueue.main.async {
                     guard self.exporter === ex else { return }
+                    if let missing { self.failExport(ex, missing); return }
                     self.adjTick(ex.mixer)
                     self.emitADJ("rendered", ["frames": f, "total": ex.totalFrames])
                 }
@@ -127,4 +136,19 @@ extension AppDelegate {
         default: break
         }
     }
+
+    /// The export can't go on (a song's live stems couldn't be made): stopped, its partial file deleted, and the page
+    /// told ("exportError").
+    func failExport(_ ex: MixExport, _ message: String) {
+        guard exporter === ex else { return }
+        exporter = nil
+        ex.queue.async { ex.cancel() }
+        djLog("export stopped: %@", message)
+        emitADJ("exportError", ["message": message])
+    }
+}
+
+/// Why an export stopped rather than render a song without its stems (the page's "exportError").
+struct ExportStemsError: Error, CustomStringConvertible {
+    let description: String
 }
