@@ -362,7 +362,7 @@ const buildParams = () => ({
   keyRange: setting("keyRange", 2),                // semitones the Auto-DJ may change a song's key by
 });
 const PARAMS = buildParams();
-const PLAYLIST = q.get("playlist") || SAVED.playlist || "00000000-0000-0000-0000-000000000000";   // (none chosen: All Stems, djay_server.ALL_STEMS)
+const PLAYLIST = q.get("playlist") || SAVED.playlist || "00000000-0000-0000-0000-000000000001";   // (none chosen: Music)
 // export: render a set of this many minutes to an MP3 instead of playing it (the app renders faster than real time)
 const EXPORT = Math.max(0, Math.min(240, +(q.get("export") || 0)));
 const X = { on: EXPORT > 0, id: `x${Date.now().toString(36)}`, total: 0, frames: 0, chunk: 0, wait: null, plays: [], list: [], cancelled: false, t0: 0 };
@@ -437,16 +437,30 @@ function stemEnvs(p) {
   const o = g("other"), b = g("bass"), ob = o && b ? { max: o.max.map((v, i) => Math.max(v, b.max[i] || 0)), rms: o.rms.map((v, i) => Math.min(255, Math.hypot(v, b.rms[i] || 0))) } : o || b;
   return { rate: p.rate, V: g("vocals"), D: g("drums"), B: ob, OT: o, BA: b };
 }
+// Live stem envelopes arrive in chunks; untouched regions still use the song's mix for silence detection.
+function livePeaks(d) {
+  const dk = d.deck === SD.k ? SD : D[d.deck]; if (!dk || !dk.live || d.uuid !== dk.uuid) return;
+  if (!dk.liveEnv || dk.liveEnv.len !== d.length) dk.liveEnv = { len: d.length, s: {} };
+  let end = d.from;
+  for (const [name, v] of Object.entries(d.stems)) {
+    const e = dk.liveEnv.s[name] || (dk.liveEnv.s[name] = { max: new Uint8Array(d.length), rms: new Uint8Array(d.length) });
+    const max = b64(v.max), rms = b64(v.rms); e.max.set(max, d.from); e.rms.set(rms, d.from); end = Math.max(end, d.from + max.length);
+  }
+  const g = n => dk.liveEnv.s[n] || null, o = g("other"), b = g("bass");
+  const ob = dk.liveEnv.ob || (dk.liveEnv.ob = { max: new Uint8Array(d.length), rms: new Uint8Array(d.length) });
+  for (let i = d.from; i < end; i++) { ob.max[i] = Math.max(o?.max[i] || 0, b?.max[i] || 0); ob.rms[i] = Math.min(255, Math.hypot(o?.rms[i] || 0, b?.rms[i] || 0)); }
+  dk.stems = { rate: d.rate, V: g("vocals"), D: g("drums"), B: ob, OT: o, BA: b }; dk.liveRanges = d.ranges;
+}
 async function prepareDeck(d, uuid) {
   if (BUSY[d]) busy(d, "Loading the next song…");
   const info = await api(`/api/autodj/track/${uuid}`);
   if (info.error) throw new Error(info.error);
   if (BUSY[d]) busy(d, `Loading ${info.title || "the next song"}…`);
-  const was = (({ uuid, info, peaks, stems, t, loop, pending, shift, level }) => ({ uuid, info, peaks, stems, t, loop, pending, shift, level }))(D[d]);
-  Object.assign(D[d], { uuid, info, peaks: null, stems: null, loaded: null, t: 0, loop: null, pending: null, shift: { music: 0, vocals: 0 }, fresh: false });   // a load resets the key
+  const was = (({ uuid, info, peaks, stems, live, liveEnv, liveRanges, t, loop, pending, shift, level }) => ({ uuid, info, peaks, stems, live, liveEnv, liveRanges, t, loop, pending, shift, level }))(D[d]);
+  Object.assign(D[d], { uuid, info, peaks: null, stems: null, live: null, liveEnv: null, liveRanges: null, loaded: null, t: 0, loop: null, pending: null, shift: { music: 0, vocals: 0 }, fresh: false });   // a load resets the key
   // waveforms arrive when they're ready (the mix may need computing); the deck doesn't wait for them
   api(`/api/peaks/${uuid}`).then(p => { if (D[d].uuid === uuid && p.max) D[d].peaks = { rate: p.rate, max: b64(p.max), rms: p.rms ? b64(p.rms) : null }; }).catch(() => {});
-  api(`/api/stems/${uuid}/peaks`).then(p => { if (D[d].uuid === uuid && p.stems) D[d].stems = stemEnvs(p); }).catch(() => { if (D[d].uuid === uuid) D[d].stems = false; });
+  api(`/api/stems/${uuid}/peaks`).then(p => { if (D[d].uuid === uuid && !D[d].live && p.stems) D[d].stems = stemEnvs(p); }).catch(() => { if (D[d].uuid === uuid && !D[d].live) D[d].stems = false; });
   renderHeader(d);
   return new Promise((res, rej) => { D[d].loaded = { res, rej }; post({ cmd: "adj.load", deck: d, uuid, beats: info.beats }); })
     .catch(e => {   // refused (the deck was playing): it still holds its song, so it shows that one again
@@ -457,15 +471,20 @@ async function prepareDeck(d, uuid) {
 
 window.__adjEvent = (name, d) => {
   if (name === "rendered") { X.frames = d.frames; X.total = d.total; X.chunk = 0; const w = X.wait; X.wait = null; if (w) w(); return; }
-  if (name === "exportStarted") { X.total = d.total; X.path = d.path; if (X.begun) X.begun.res(); return; }
-  if (name === "exportError") { if (X.begun) X.begun.rej(new Error(d.message)); else fail(d.message); return; }
+  if (name === "exportStarted") { X.total = d.total; X.path = d.path; const b = X.begun; X.begun = null; if (b) b.res(); return; }
+  if (name === "exportError") { exportFailed(d.message); return; }
   if (name === "exported") { exportDone(d); return; }
+  if (name === "livepeaks") { livePeaks(d); return; }
   if (name === "loaded" && d.deck === SD.k) { scratchLoaded(d); return; }
   if (name === "error" && d.deck === SD.k && !X.on) { scratchLoadFailed(d.message); return; }
   if (name === "devices") { SD.hpDev = d; return; }
   if (name === "controller") { RANE.name = d.name || ""; RANE.kind = d.kind || ""; RANE.paddle = !!d.paddle; $("sd-rane-l").hidden = !RANE.name; raneAssign(); if (RFX.fx) { [0, 1].forEach(k => [0, 1, 2].forEach(i => rfxSend(k, i))); renderFXBar(); } return; }
   if (name === "midi") { try { raneAction(d); } finally { raneLights(true); hwShow(d); } return; }   // (the headphone output: for the scratch deck's 🎧)
-  if (name === "loaded" && D[d.deck] && D[d.deck].loaded) { D[d.deck].level = d.lufs != null ? { lufs: d.lufs, peakDb: d.peakDb, trimDb: d.trimDb } : null; renderGain(d.deck); D[d.deck].loaded.res(d); D[d.deck].loaded = null; }
+  if (name === "loaded" && D[d.deck] && D[d.deck].loaded && D[d.deck].uuid === d.uuid) {
+    const dk = D[d.deck]; dk.live = d.live || null;
+    if (dk.live) { dk.stems = null; post({ cmd: "adj.livepeaks", deck: d.deck }); }
+    dk.level = d.lufs != null ? { lufs: d.lufs, peakDb: d.peakDb, trimDb: d.trimDb } : null; renderGain(d.deck); dk.loaded.res(d); dk.loaded = null;
+  }
   else if (name === "error") { if (D[d.deck] && D[d.deck].loaded) { D[d.deck].loaded.rej(new Error(d.message)); D[d.deck].loaded = null; } else fail(d.message); }
   else if (name === "tick") tick(d);
 };
@@ -534,15 +553,15 @@ async function start() {
   const r = await apiRetry("/api/autodj/next", { playlist: LIB.pl[0] || PLAYLIST, current: null, params: nextParams(open) }, "Choosing the first song…");
   $("pl").textContent = r.playlist ? `· ${r.playlist}` : "";
   if (!r.next && r.ready === 0 && !X.on) {   // nothing to play yet: what it needs, and picking another playlist tries again
-    S.waitingStems = true; busy(0, null); say("No songs with stems here yet");
-    stage("need", "No songs with stems yet", `AUTO-MODE mixes songs that have stems, and ${esc(r.playlist || "this playlist")} has none. Open a song in PHRASE EDITOR and press Separate stems, or pick another playlist on the deck.`);
+    S.waitingSongs = true; busy(0, null); say("No songs ready here yet");
+    stage("need", "No songs ready yet", r.unready?.length ? "These songs still need beat-grid analysis. Let analysis finish in the library, or choose another playlist." : `No available songs in ${esc(r.playlist || "this playlist")}. Download its songs, reconnect their drive, or choose another playlist. Songs marked ⊘ are skipped.`);
     return;
   }
-  S.waitingStems = false;
+  S.waitingSongs = false;
   if (!r.next) throw new Error(r.error || "nothing to play");
   if (X.on) await beginExport(r.playlist || "mix");
-  if (r.missing && r.missing.length) { fail(`${r.ready} songs ready · ${r.missing.length} still need stems`); $("msg").classList.add("info"); }
-  say("Loading…"); stage("busy", "Loading the first song…", "Decoding its stems");
+  if (r.missing?.length || r.unready?.length) { fail(`${r.ready} songs ready${r.missing?.length ? ` · ${r.missing.length} audio files unavailable` : ""}${r.unready?.length ? ` · ${r.unready.length} need analysis` : ""}`); $("msg").classList.add("info"); }
+  say("Loading…"); stage("busy", "Loading the first song…", "Preparing its audio");
   try { await prepareDeck(0, r.next); } finally { busy(0, null); }
   stage(null);   // (loaded: the waveform shows, and play starts it)
   S.master = 0;
@@ -798,7 +817,7 @@ const log = msg => post({ cmd: "log", msg: `autodj: ${msg}` });
 function soundOf(k, secs, onlyUp = true) {
   const dk = D[k]; if (!dk.playing || !dk.info) return 0;
   const t0 = dk.t, t1 = dk.t + Math.max(0.05, secs) * Math.max(0.25, dk.rate);
-  if (!dk.stems || !dk.gains) return dk.peaks ? envAt(dk.peaks, dk.peaks.rate, t0, t1)[1] : 1;
+  if (!dk.stems || !dk.gains || (dk.live && !(dk.liveRanges || []).some(([a, b]) => a <= t0 && b >= t1))) return dk.peaks ? envAt(dk.peaks, dk.peaks.rate, t0, t1)[1] : 1;
   let sum = 0;
   for (const g of ["V", "D", "B"]) { const e = dk.stems[g]; if (e) sum += (onlyUp ? dk.gains[GI[g]] : 1) * envAt(e, dk.stems.rate, t0, t1)[1]; }
   return sum;
@@ -1279,10 +1298,11 @@ function scratchLoaded(d) {
   if (!p || d.uuid !== p.uuid) return;
   const uuid = p.uuid, kept = d.kept && d.playing;
   // (its cue as the plan has it now: a plan made while it was loading moves it)
-  Object.assign(SD, { pending: null, stepped: p.stepped, uuid, info: p.info, peaks: null, t: 0, playing: !!kept, cueAt: frameOfBar(p.info, sdEntry(uuid).bar), cueHeld: false, touched: false, stems: null });
+  Object.assign(SD, { pending: null, stepped: p.stepped, uuid, info: p.info, peaks: null, t: 0, playing: !!kept, cueAt: frameOfBar(p.info, sdEntry(uuid).bar), cueHeld: false, touched: false, stems: null, live: d.live || null, liveEnv: null, liveRanges: null });
   SD.cue = SD.cueAt / SR;   // (its cue: where the set brings it in, also when it was kept playing)
   sdTitle(); sdFlash();
-  api(`/api/stems/${uuid}/peaks`).then(r => { if (SD.uuid === uuid && r.stems) SD.stems = stemEnvs(r); }).catch(() => { if (SD.uuid === uuid) SD.stems = false; });
+  if (SD.live) post({ cmd: "adj.livepeaks", deck: SD.k });
+  else api(`/api/stems/${uuid}/peaks`).then(r => { if (SD.uuid === uuid && !SD.live && r.stems) SD.stems = stemEnvs(r); }).catch(() => { if (SD.uuid === uuid && !SD.live) SD.stems = false; });
   api(`/api/peaks/${uuid}`).then(r => { if (SD.uuid === uuid && r.max) SD.peaks = { rate: r.rate, max: b64(r.max), rms: r.rms ? b64(r.rms) : null }; }).catch(() => {});
   post({ cmd: "dd.bars", deck: SD.k, fd: SD.info.firstDownBeatIndex || 0, bpb: SD.info.beatsPerBar || 4 });
   if (kept) return;   // (it's there already, playing: it stays where it is)
@@ -1551,8 +1571,8 @@ function loadPlaylists() {
       const sel = $(`deck${k}`).querySelector(".lib select");
       const groups = new Map();
       for (const p of LIB.playlists.filter(p => !p.virtual)) { const g = plGroup(p) || "Playlists"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
-      sel.innerHTML = LIB.playlists.filter(p => p.virtual).map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${p.stems} songs, every playlist)</option>`).join("") + [...groups].map(([g, ps]) => `<optgroup label="${esc(g)}">${ps.map(p =>
-        `<option value="${esc(p.id)}"${p.stems ? "" : " disabled"}>${esc(plName(p))} (${p.stems} with stems)</option>`).join("")}</optgroup>`).join("");
+      sel.innerHTML = LIB.playlists.filter(p => p.virtual).map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${p.playable} available)</option>`).join("") + [...groups].map(([g, ps]) => `<optgroup label="${esc(g)}">${ps.map(p =>
+        `<option value="${esc(p.id)}"${p.playable ? "" : " disabled"}>${esc(plName(p))} (${p.playable} available)</option>`).join("")}</optgroup>`).join("");
       if (!LIB.playlists.some(p => p.id === LIB.pl[k])) LIB.pl[k] = PLAYLIST;
       sel.value = LIB.pl[k];
       loadDeckList(k);
@@ -1569,7 +1589,7 @@ function loadDeckList(k) {
     if (!same) { LIB.items[k] = items; renderLib(k); }
   }).catch(() => {});
 }
-setInterval(() => { if (!X.on) { loadDeckList(0); loadDeckList(1); } }, 30000);   // picks up newly separated stems
+setInterval(() => { if (!X.on) { loadDeckList(0); loadDeckList(1); } }, 30000);   // picks up downloads, analysis and saved stems
 let LMV = 0;   // (the library marks' version: a change rebuilds the lists)
 function renderLib(k) {
   const el = $(`deck${k}`).querySelector(".lib"); if (!el) return;
@@ -1588,12 +1608,12 @@ function renderLib(k) {
   if (!items) { ul.innerHTML = `<li class="empty">Loading…</li>`; return; }
   // the tempo to compare against: the deck that's playing
   const M = D[S.master].info, ref = M ? M.bpm : null;
-  // songs with stems first (the ones it can play), each group in the chosen order
+  // Available audio first, each group in the chosen order.
   const cmp = libCompare(k);
   const LM = window.LibMarks;
   if (LM) el.querySelector(".lmb").innerHTML = LM.bar();
   const shown = items.filter(it => (!f || `${it.title} ${it.artist}`.toLowerCase().includes(f)) && !(LM && LM.hidden(it.uuid)))
-    .sort((a, b) => (a.stem === "done" ? 0 : 1) - (b.stem === "done" ? 0 : 1) || cmp(a, b));
+    .sort((a, b) => Number(!a.playable) - Number(!b.playable) || cmp(a, b));
   if (!shown.length) { ul.innerHTML = `<li class="empty">${f ? "No match" : "This playlist is empty"}</li>`; return; }
   // this deck's own song, marked in its own list: ▶ playing (the master deck's), → coming in (was: both decks' songs in
   // both lists, scrolled to the playing one: deck 1's list showed deck 2's song)
@@ -1607,15 +1627,15 @@ function renderLib(k) {
   } else {
   built[k] = { items, sig };
   ul.innerHTML = shown.map(it => {
-    const ready = it.stem === "done", key = keyOf(it.key), d = ref && it.bpm ? (it.bpm / ref - 1) * 100 : null;
+    const ready = it.playable, key = keyOf(it.key), d = ref && it.bpm ? (it.bpm / ref - 1) * 100 : null;
     const cls = [ready ? "" : "off", it.uuid === playingU ? "cur" : it.uuid === incomingU ? "inc" : "", dk.next && it.uuid === dk.next.uuid ? "up" : ""].filter(Boolean).join(" ");
     const meta = ready ? `<b>${it.bpm ? (+it.bpm).toFixed(1) : "–"}</b>${d != null ? ` <span class="${Math.abs(d) > PARAMS.bpmRange * 100 ? "far" : ""}">${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%</span>` : ""}<br>${key ? key.camelot : ""}`
-      : "no stems";
-    return `<li class="${cls}${LM && LM.isExcluded(it.uuid) ? " lm-off" : ""}">${LM ? LM.cell(it.uuid, it) : ""}<button type="button" data-u="${esc(it.uuid)}"${ready ? "" : ` aria-disabled="true" title="Separate its stems first (track viewer)"`}>` +
+      : "audio unavailable";
+    return `<li class="${cls}${LM && LM.isExcluded(it.uuid) ? " lm-off" : ""}">${LM ? LM.cell(it.uuid, it) : ""}<button type="button" data-u="${esc(it.uuid)}"${ready ? "" : ` aria-disabled="true" title="Download this song or reconnect its drive"`}>` +
       `<span class="t">${esc(it.title || "–")}</span><span class="m">${meta}</span><span class="a">${esc(it.artist || "")}</span></button></li>`;
   }).join("");
   ul.querySelectorAll("button[data-u]").forEach(b => b.onclick = () => {
-    const it = items.find(x => x.uuid === b.dataset.u); if (it && it.stem === "done") pickNext(k, it);
+    const it = items.find(x => x.uuid === b.dataset.u); if (it && it.playable) pickNext(k, it);
   });
   }
   // when they change, the list scrolls just enough to show them (the playing one first); otherwise it stays where
@@ -1835,7 +1855,7 @@ function buildDeck(k) {
       <div class="up" role="status"></div><div class="lmb"></div>
       <ul></ul>
     </aside>`;
-  el.querySelector(".lib select").onchange = e => { LIB.pl[k] = e.target.value; saveLibPrefs(); loadDeckList(k); if (S.waitingStems && k === 0) start().catch(startFailed); };
+  el.querySelector(".lib select").onchange = e => { LIB.pl[k] = e.target.value; saveLibPrefs(); loadDeckList(k); if (S.waitingSongs && k === 0) start().catch(startFailed); };
   el.querySelector(".lib input").oninput = e => { LIB.filter[k] = e.target.value; renderLib(k); };
   const time = el.querySelector(".tp-time");
   const flip = () => { UI.countUp = !UI.countUp; savePrefs(); };
@@ -3044,7 +3064,7 @@ $("xlen").innerHTML = [15, 30, 60, 90, 120].map(n => `<option value="${n}"${n ==
 $("export").onclick = async () => {
   if (!LIB.pl[0]) { note("Choose deck 1's playlist first"); return; }
   if (!LIB.items[0]) { note("Deck 1's playlist is still loading"); return; }
-  const start = await startDialog(LIB.items[0], "song"); if (start === null) return;
+  const start = await startDialog(LIB.items[0].filter(it => it.playable), "song"); if (start === null) return;
   post({ cmd: "adj.stop" });
   const qs = new URLSearchParams({ playlist: LIB.pl[0], export: $("xlen").value, ...(start ? { start } : {}) });
   location.href = `/autodj?${qs}`;
@@ -3074,7 +3094,7 @@ if (q.get("selftest") === "half") {
   const t = setInterval(() => { try {
     const m = S.master, o = 1 - m, I = D[m].info; if (!I || !D[m].playing) return;
     if (!S.plan && !S.preparing && !D[o].playing && !D[o].next) {
-      const it = (LIB.items[o] || []).find(x => x.stem === "done" && x.bpm && !tried.has(x.uuid) && x.uuid !== D[m].uuid && [0.5, 2].some(k => Math.abs(x.bpm / (k * I.bpm) - 1) <= 0.05));
+      const it = (LIB.items[o] || []).find(x => x.playable && x.bpm && !tried.has(x.uuid) && x.uuid !== D[m].uuid && [0.5, 2].some(k => Math.abs(x.bpm / (k * I.bpm) - 1) <= 0.05));
       if (it) { tried.add(it.uuid); pickNext(o, it); log(`next ${it.title} (${(+it.bpm).toFixed(1)} BPM, now ${I.bpm.toFixed(1)})`); }
     }
     const pl = S.plan;
@@ -3084,6 +3104,19 @@ if (q.get("selftest") === "half") {
   } catch (e) { log(`error ${e.stack}`); clearInterval(t); } }, 1000);
 }
 (X.on ? runExport() : start()).catch(startFailed);
+// ?selftest=full-library&first=<download>&autostart=1&nohist=1: a source-only song plays and fills its stem lanes.
+if (q.get("selftest") === "full-library") {
+  const u = q.get("first"), log = m => post({ cmd: "log", msg: `selftest full-library: ${m}` });
+  let checked = false;
+  const timer = setInterval(() => {
+    const dk = D[0]; if (!dk.playing || dk.uuid !== u || !dk.liveRanges?.length || !dk.stems?.V.max.some(x => x > 0)) return;
+    const it = (LIB.items[0] || []).find(x => x.uuid === u);
+    if (!it) return;
+    clearInterval(timer); checked = true;
+    log(`${it.playable && it.stem !== "done" && dk.stems?.V ? "PASS" : "FAIL"} source-only song playing with live stem waveforms`);
+  }, 500);
+  setTimeout(() => { clearInterval(timer); if (!checked) log("FAIL source-only playback or live waveforms did not arrive"); }, 30000);
+}
 
 // (handtest with &handnext=1 on the first page: here, the next song's blend starts at once (N), so the switch away
 // comes in the middle of it)

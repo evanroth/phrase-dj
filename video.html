@@ -498,9 +498,9 @@ if (new URLSearchParams(location.search).get("selftest") === "layers") setTimeou
   post({ cmd: "video.layers", layers: qa.get("with") === "screen"
     ? [{ id: "clips", type: "clips", on: false, opacity: 1 }, { id: "s", type: "screen", on: true, opacity: 1 }, { id: "w", type: "waves", on: true, opacity: 0.9, scale: 0.4 }]
     : [{ id: "g", type: "color", on: true, opacity: 1, color: "#2232fb", color2: "#ff69b4", angle: 30 },
-       { id: "clips", type: "clips", on: true, opacity: 0.6 }, { id: "w", type: "waves", on: true, opacity: 1, scale: 0.7 }] });
+       { id: "clips", type: "clips", on: true, opacity: 0.6 }, { id: "w", type: "waves", on: true, opacity: 1, scale: 0.7, stems: qa.get("stems") === "1" }] });
   post({ cmd: "video.output", on: true, screen: "" });
-  setTimeout(() => { location.href = `/twodeck?a=${qa.get("a")}&t=40&play=1&vsnap=${encodeURIComponent(qa.get("snap"))}`; }, 3000);
+  setTimeout(() => { location.href = qa.get("then") || `/twodeck?a=${qa.get("a")}&t=40&play=1&vsnap=${encodeURIComponent(qa.get("snap"))}`; }, 3000);
 }, 2000);
 $("power").onclick = () => S && post({ cmd: "video.output", on: !S.on, screen: $("screen-pick").value });
 $("cutnow").onclick = () => post({ cmd: "video.cut" });

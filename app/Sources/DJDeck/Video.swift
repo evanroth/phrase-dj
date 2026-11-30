@@ -556,6 +556,11 @@ extension AppDelegate {
                 }
                 if let u = singleUUID { decks.append(["deck": 10, "uuid": u, "t": deck.position, "rate": deck.isPlaying ? 1.0 : 0.0, "playing": deck.isPlaying, "level": 1.0, "pc": video.phraseCount, "sc": video.songCount]) }
                 if let json = jsonText(decks) { feeds.forEach { $0.feed(json) } }   // (encoded once for every layer)
+                // (songs without saved stems: their live stems' lanes, as they come in, for the stem views)
+                if mixerOn, exporter == nil {
+                    for (i, d) in mixer.decks.enumerated() { if let u = adjUUID[i], let l = d.live { feeds.forEach { $0.feedLive(u, l) } } }
+                }
+                if let u = singleUUID, let l = deck.live { feeds.forEach { $0.feedLive(u, l) } }
             }
         }
     }

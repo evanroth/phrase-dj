@@ -41,7 +41,8 @@ const KIND = q.get("kind") || "waves", RPM_SECS = 60 / (100 / 3);
 // (info: ?align=left|center|right; ?lanes=<the waveform layer's height>: each song's title at the foot of its deck's
 // lane there, else stacked in the lower part of the picture)
 // (waves: ?stems=1 each deck's four stems side by side, vocals, other, bass, drums, in place of the one waveform (a
-// stem the mix has turned down faint; a song without stems: its one waveform)
+// stem the mix has turned down faint; a song without saved stems: its live stems, from the app, as they're separated;
+// none at all: its one waveform)
 const STEMS = q.get("stems") === "1", STEM_KEYS = ["vocals", "other", "bass", "drums"], STEM_GROUP = [0, 2, 2, 1];
 // (waves: ?vertical=1 side by side, deck 1 on the left and deck 2 on the right, what's coming below and scrolling up
 // to a playhead across the middle; `scale` then their width. info: ?cols=1 each title at the foot of its deck's column)
@@ -130,19 +131,38 @@ const SECS = [3, 6, 8, 12, 24].includes(+q.get("secs")) ? +q.get("secs") : 8;   
 const TYPES = ["Verse", "Chorus", "Bridge", "Break", "Instrumental", "Intro", "Outro"];
 const DEF = [[30, 144, 255], [255, 140, 0], [0, 160, 60], [186, 85, 211], [184, 134, 11], [106, 90, 205], [107, 142, 35]];
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-const TRACKS = new Map();   // uuid → {info, peaks} (fetched once)
+const TRACKS = new Map();   // uuid → {info, peaks, stems}
 let DECKS = [], at = performance.now();
 function track(u) {
   if (TRACKS.has(u)) return TRACKS.get(u);
-  const t = { info: null, peaks: null, stems: null }; TRACKS.set(u, t);
+  const t = { info: null, peaks: null, stems: null, saved: false, busy: false, tried: 0 }; TRACKS.set(u, t);
   if (STEMS) fetch(`/api/stems/${u}/peaks`).then(r => r.json()).then(p => {
-    if (p.stems && STEM_KEYS.every(n => p.stems[n])) t.stems = STEM_KEYS.map(n => ({ rate: p.rate, max: b64(p.stems[n].max) }));
+    if (p.stems && STEM_KEYS.every(n => p.stems[n])) { t.stems = STEM_KEYS.map(n => ({ rate: p.rate, max: b64(p.stems[n].max) })); t.saved = true; }
   }).catch(() => {});
-  fetch(`/api/autodj/track/${u}`).then(r => r.json()).then(j => { if (!j.error) t.info = j; }).catch(() => {});
-  fetch(`/api/peaks/${u}`).then(r => r.json()).then(p => { if (p.max) t.peaks = { rate: p.rate, max: b64(p.max), rms: p.rms ? b64(p.rms) : null }; }).catch(() => {});
   return t;
 }
-window.__waves = decks => { DECKS = decks; at = performance.now(); decks.forEach(d => track(d.uuid)); };
+// its analysis and waveform; what's missing asked again 15 s after a try (a song just downloaded may still be analysed)
+function fill(u, t) {
+  if (t.busy || (t.info && t.peaks) || Date.now() - t.tried < 15000) return;
+  t.busy = true;
+  Promise.allSettled([
+    t.info || fetch(`/api/autodj/track/${u}`).then(r => r.json()).then(j => { if (!j.error) t.info = j; }),
+    t.peaks || fetch(`/api/peaks/${u}`).then(r => r.json()).then(p => { if (p.max) t.peaks = { rate: p.rate, max: b64(p.max), rms: p.rms ? b64(p.rms) : null }; }),
+  ]).then(() => { t.busy = false; t.tried = Date.now(); });
+}
+window.__waves = decks => { DECKS = decks; at = performance.now(); decks.forEach(d => fill(d.uuid, track(d.uuid))); };
+// (stem views) a song without saved stems, separated as it plays: the app sends its lanes as they come in. Where it
+// isn't separated yet the deck plays the mix, on other's lane: drawn there
+window.__liveStems = p => {
+  const t = track(p.uuid); if (t.saved) return;
+  const st = STEM_KEYS.map(n => ({ rate: p.rate, max: b64(p.stems[n]) })), o = st[STEM_KEYS.indexOf("other")].max, P = t.peaks;
+  if (P) for (let i = 0, k = 0; i < o.length; i++) {
+    const s = i / p.rate;
+    while (k < p.ranges.length && p.ranges[k][1] <= s) k++;
+    if (!(k < p.ranges.length && p.ranges[k][0] <= s)) o[i] = P.max[Math.min(P.max.length - 1, Math.floor(s * P.rate))];
+  }
+  t.stems = st;
+};
 const envAt = (env, rate, t0, t1) => {
   let m = 0;
   for (let i = Math.max(0, Math.floor(t0 * rate)), e = Math.min(env.max.length - 1, Math.ceil(t1 * rate)); i <= e; i++) if (env.max[i] > m) m = env.max[i];

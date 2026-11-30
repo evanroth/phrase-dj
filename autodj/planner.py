@@ -332,6 +332,11 @@ def _plan(o, i, p, avoid):
     q = float(p.get("mul") or 1) * o.bpb / i.bpb
     whole = lambda x: abs(x - round(x)) < 1e-6
     bmin, bmax, tmax = int(p["blendMin"]), int(p["blendMax"]), int(p["transitionMax"])
+    # Without measured stem levels or vocal phrases, use real phrase lines for a whole-song swap.
+    # Frequency-band activity from the original is not evidence for an isolated vocal blend.
+    phrase_swap = o.lev is None or i.lev is None or not o.phrases or not i.phrases
+    if phrase_swap:
+        tmax = 0
     mb = int(p.get("minBar") or 0)
     o_end = o.body_end if skip else o.bars           # O is gone by here (its Outro)
     target = mb + p["playTime"] * (max(mb, o_end) - mb)
@@ -341,9 +346,10 @@ def _plan(o, i, p, avoid):
     min_after = int(p.get("minAfter") or 0)
     avoid = set(avoid or ())
     mid = (bmin + bmax) / 2
-    i_ok = lambda a, b: a >= 1 and b <= i.bars and not (skip and i.edge_in(a, b))   # I's bars [a, b) playable
+    i_ok = lambda a, b: a >= (0 if phrase_swap else 1) and b <= i.bars and not (skip and i.edge_in(a, b))
     o_ok = lambda a, b: a >= mb and b <= o_end and not (skip and o.edge_in(a, b))
-    entries = [b for b in i.vc if i.vocal_entry(b) and b >= 1]          # where I's vocals may come in
+    entries = ([b for b in i.vc if i.vc_at(b) and b >= 0] if phrase_swap else
+               [b for b in i.vc if i.vocal_entry(b) and b >= 1])
     cands = []
 
     def add(style, s, end, E, cost, **kw):
@@ -359,7 +365,7 @@ def _plan(o, i, p, avoid):
             cost += W_HURRY * max(0, s - mb) + 0.5 * (end - s)
         cands.append((cost, {"style": style, "s": s, "end": end, "E": E, "aligned": n, "points": tot, **kw}))
 
-    if tmax <= 0:  # C: swap, O's Verse/Chorus phrase end to the start of one of I's vocal phrases
+    if tmax <= 0:  # C: swap on phrase lines; prefer vocal entries when measured stems support them
         for s in o.vc:
             if not (o.vc_at(s - 1) and o_ok(s, s + 1)):
                 continue
@@ -538,7 +544,7 @@ def _build(o, i, c, p):
         for g in GROUPS:
             move(s, "out", g, False)
             move(s, "in", g, True)
-        tl.append((s, f"swap: {i.title} comes in at {where(E)} (vocals), {o.title} stops"))
+        tl.append((s, f"swap: {i.title} comes in at {where(E)} (whole song), {o.title} stops"))
         steps.append({"oBar": s, "deck": "out", "kind": "stop", "afterBeats": 8})
     elif st == "A":
         t1, t2 = c["t1"], end

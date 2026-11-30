@@ -17,6 +17,7 @@ Reads one JSON request per line on stdin, answers one JSON line on stdout. Keeps
   {"cmd": "mashplayed", "uuid", "entry", "exit"} -> {"ok": true}   (META-DATA/mashup-history.json)
 """
 import base64
+import bisect
 import glob
 import json
 import os
@@ -24,6 +25,7 @@ import pickle
 import random
 import sys
 import traceback
+from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "phrasing"))
@@ -164,9 +166,11 @@ def get(uuid):
     if c:
         CACHE[uuid] = c
         return c[1], c[2]
-    r = analyze.analyze(uuid)
     t = tr.load(uuid)
-    if not r or not t:
+    if not t:
+        return None, None
+    r = analyze.analyze(uuid)
+    if not r:
         return None, None
     trk = planner.Track(r)
     trk.vact = vocal_activity(uuid, t)   # before anything asks it where its vocals can come in
@@ -290,7 +294,7 @@ def handle(q):
         return {"ok": True}
     if q["cmd"] == "track":
         _, info = get(q["uuid"])
-        return info or {"error": "that track can't be analysed"}
+        return info or {"error": "that track needs a usable beat grid and phrase analysis; check its grid in PHRASE EDITOR"}
     if q["cmd"] == "played":
         h = choose.load_history()
         choose.record_play(h, q["uuid"], int(q.get("entry") or 0), int(q.get("exit") or 0), artist_of(q["uuid"]))
@@ -302,14 +306,32 @@ def handle(q):
 
         def key_of(t):   # the playlist's keys; a song from elsewhere (the other deck's playlist) from djay's library
             k = keys.get(t.uuid)
-            return k if k is not None else ((get(t.uuid)[1] or {}).get("keyIndex"))
-        cands = {}
+            return k if t.uuid in keys else _djay_extras(t.uuid).get("keyIndex")
+        cands, resolved, unready = {}, {}, set()
         for u in q["tracks"]:
-            t, _ = get(u)
-            if t and t.phrases:
-                cands[u] = t
+            t = tr.load(u)
+            if t and t.get("bpm") and t["bpm"] > 0:
+                cands[u] = SimpleNamespace(uuid=u, title=t["title"], artist=t["artist"], bpm=t["bpm"])
+            else:
+                unready.add(u)
+
+        def resolve(t):
+            if t.uuid not in resolved:
+                actual, _ = get(t.uuid)
+                resolved[t.uuid] = actual if actual and actual.bars and actual.lines else None
+                if resolved[t.uuid] is None:
+                    unready.add(t.uuid)
+            return resolved[t.uuid]
+
+        def result(**out):
+            ids = set(q["tracks"])
+            ready = sum(t is not None for u, t in resolved.items() if u in ids)
+            return {"ready": ready, "unready": [u for u in q["tracks"] if u in unready],
+                    "pending": len(ids - unready - resolved.keys()), **out}
         if not cands and not params.get("force"):
-            return {"error": "no track in this playlist is ready (stems + vocals)"}
+            return result(error="no track in this playlist has a usable beat grid and phrase analysis; check the grids in PHRASE EDITOR")
+        if params.get("open") and params["open"] not in cands:
+            return result(error="the opening song needs a usable beat grid and phrase analysis")
         sess = params.get("session")
         if sess:   # an export: its own history, with the plays since its last question
             h = SESSIONS.setdefault(sess, {"round": 1, "played": {}})
@@ -319,13 +341,15 @@ def handle(q):
             h = choose.load_history()
             if choose.new_launch_round(h, params.get("launch")) or choose.new_set_round(h):   # (the app opened again, or a new set: every song is new again)
                 choose.save_history(h)
-        cur = cands.get(q.get("current")) or (get(q["current"])[0] if q.get("current") else None)
+        cur = get(q["current"])[0] if q.get("current") else None
+        if cur:
+            resolved[cur.uuid] = cur
         # songs already on a deck (the page's "loaded", playing or not) are never picked: one song on two decks
         loaded = set(params.get("loaded") or []) - {q.get("current")}
         cands = {u: t for u, t in cands.items() if u not in loaded}
         if cur is None:  # an opener: the track with the most others within the BPM range, least played
             if not cands:
-                return {"error": "every ready song in this playlist is already on a deck"}
+                return result(error="every ready song in this playlist is already on a deck")
             rng = params.get("bpmRange", planner.DEFAULTS["bpmRange"])
             rnd = h.get("round", 1)
             # (not played this round, nor within the last hour: reopening AUTO-MODE mid-set mustn't bring one back)
@@ -334,35 +358,51 @@ def handle(q):
             fresh = [x for x in unplayed if rested(x)] or unplayed or [x for x in cands.values() if rested(x)] or list(cands.values())
             # (params.open: the song the set starts with, chosen for an export; else one of the five that most others
             # fit after, least played, at random: sets don't all open the same)
-            if params.get("open") in cands:
-                best = cands[params["open"]]
-            else:
-                ranked = sorted(fresh, key=lambda t: (-sum(planner.tempo_mul(x.bpm, t.bpm, rng) is not None for x in fresh if x is not t),
-                                                      (h["played"].get(t.uuid) or {}).get("plays", 0)))
-                best = random.choices(ranked[:5], weights=[8, 4, 3, 2, 1][:len(ranked[:5])])[0]
-            # the set opens at its first Verse / Chorus, not its Intro
-            return {"next": best.uuid, "plan": None, "entryBar": best.entry_bar(params.get("skipIntroOutro", True))}
+            # Count nearby tempos without a quadratic scan of the Music library.
+            bpms = sorted(t.bpm for t in fresh)
+            def neighbours(t):
+                intervals = sorted((t.bpm * m * (1 - rng), t.bpm * m * (1 + rng)) for m in (.5, 1, 2))
+                total, end = 0, float("-inf")
+                for lo, hi in intervals:
+                    left = bisect.bisect_left(bpms, lo) if lo > end else bisect.bisect_right(bpms, end)
+                    total += max(0, bisect.bisect_right(bpms, hi) - left)
+                    end = max(end, hi)
+                return total - 1
+            ranked = sorted(fresh, key=lambda t: (-neighbours(t), (h["played"].get(t.uuid) or {}).get("plays", 0)))
+            opening = params.get("open")
+            if opening in cands:
+                ranked = [cands[opening]] + [t for t in ranked if t.uuid != opening]
+            while ranked:
+                pick = ranked[0] if opening else random.choices(ranked[:5], weights=[8, 4, 3, 2, 1][:len(ranked[:5])])[0]
+                ranked.remove(pick)
+                best = resolve(pick)
+                if best:
+                    return result(next=best.uuid, plan=None, entryBar=best.entry_bar(params.get("skipIntroOutro", True)))
+                if opening == pick.uuid:
+                    return result(error="the opening song needs a usable beat grid and phrase analysis")
+            return result(error="no track in this playlist has usable phrase analysis")
         if params.get("force"):   # the song picked for this deck: plan the way into it (any BPM, any playlist)
             if params["force"] == cur.uuid:
-                return {"error": "that song is already playing"}
+                return result(error="that song is already playing")
             if params["force"] in loaded:
-                return {"error": "that song is already on the other deck"}
-            t, _ = get(params["force"])
-            if t is None:
-                return {"error": "that song can't be analysed"}
+                return result(error="that song is already on the other deck")
+            t = resolve(SimpleNamespace(uuid=params["force"]))
+            if t is None or not t.bars or not t.lines:
+                return result(error="that song needs a usable beat grid and phrase analysis")
             p = {**planner.DEFAULTS, **params, "oKey": key_of(cur), "iKey": key_of(t), "mul": planner.tempo_mul(t.bpm, cur.bpm, 0.5) or 1}
             pl = planner.plan(cur, t, p, choose.used_entries(t, h)) or planner.plan(cur, t, {**p, "minAfter": 0}, choose.used_entries(t, h)) \
                 or planner.fallback(cur, t, p)   # (no musical way in from here: a clean swap on the next line)
             if not pl:
-                return {"error": "no phrase line left to mix it in from here"}
-            return {"next": t.uuid, "plan": pl}
-        got = choose.choose_next(cur, cands, h, params, key_of=key_of, recent=choose.blocked_artists(h, params, params.get("setNow") if sess else None))
+                return result(error="no phrase line left to mix it in from here")
+            return result(next=t.uuid, plan=pl)
+        got = choose.choose_next(cur, cands, h, params, key_of=key_of,
+                                 recent=choose.blocked_artists(h, params, params.get("setNow") if sess else None), resolve=resolve)
         if not sess:
             choose.save_history(h)  # a new round may have started
         if not got:
-            return {"error": "no track in the playlist fits the BPM range from here"}
+            return result(error="no track in the playlist fits the BPM range from here")
         nxt, pl = got
-        return {"next": nxt.uuid, "plan": pl}
+        return result(next=nxt.uuid, plan=pl)
     return {"error": f"unknown command {q.get('cmd')}"}
 
 

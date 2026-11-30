@@ -387,8 +387,8 @@ async function prepareDeck(d, uuid) {
 
 window.__adjEvent = (name, d) => {
   if (name === "rendered") { X.frames = d.frames; X.total = d.total; X.chunk = 0; const w = X.wait; X.wait = null; if (w) w(); return; }
-  if (name === "exportStarted") { X.total = d.total; X.path = d.path; if (X.begun) X.begun.res(); return; }
-  if (name === "exportError") { if (X.begun) X.begun.rej(new Error(d.message)); else fail(d.message); return; }
+  if (name === "exportStarted") { X.total = d.total; X.path = d.path; const b = X.begun; X.begun = null; if (b) b.res(); return; }
+  if (name === "exportError") { exportFailed(d.message); return; }
   if (name === "exported") { exportDone(d); return; }
   if (name === "controller") { RANE.name = d.name || ""; RANE.kind = d.kind || ""; if (RANE.kind === "s3") post({ cmd: "dd.xf", sides: [-1, -1, -1, -1] }); return; }
   if (name === "midi") { try { raneAction(d); } finally { raneLights(true); hwShow(d); } return; }
@@ -1827,7 +1827,7 @@ $("next-voc").onclick = () => hurry("vocal");
 $("export").onclick = async () => {
   if (!LIB.pl[0] || !LIB.pl[1]) { note("Choose both playlists first"); return; }
   if (!LIB.items[1]) { note("The acapellas are still loading"); return; }
-  const start = await startDialog(LIB.items[1], "acapella"); if (start === null) return;
+  const start = await startDialog(LIB.items[1].filter(it => it.stem === "done"), "acapella"); if (start === null) return;
   post({ cmd: "adj.stop" });
   const qs = new URLSearchParams({ inst: LIB.pl[0], voc: LIB.pl[1], export: $("xlen").value, ...(start ? { start } : {}) });
   location.href = `/mashup?${qs}`;

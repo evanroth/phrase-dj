@@ -1,6 +1,6 @@
 """Auto-DJ: choose the next song from the playlist, and remember what's been played.
 
-choose_next: among the playlist's tracks with stems ready that haven't played this round, within the BPM
+choose_next: among the playlist's playable, analysed tracks that haven't played this round, within the BPM
 range of the current track, rank by key compatibility (Camelot), how well the phrases line up in the planned
 transition, BPM closeness, then fewest plays. When everything has played, a new round starts: songs come back entering somewhere
 they haven't entered at before (history in META-DATA/autodj-history.json). Each launch of the app is a new round too, and
@@ -182,8 +182,9 @@ def copy_of(a, b):
     return not ka or not kb or same_artist(ka, kb) or (a.bpm and b.bpm and abs(a.bpm / b.bpm - 1) <= 0.02)
 
 
-def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=frozenset()):
-    """current: planner.Track; candidates: {uuid: planner.Track} (stems ready); recent: artist keys heard within
+def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=frozenset(), resolve=None):
+    """current: planner.Track; candidates: {uuid: track}; resolve optionally loads real analysis from track metadata.
+    recent: artist keys heard within
     ARTIST_GAP. Returns (track, plan) or None. In order, the first that fits:
       a song not played this round nor within SONG_GAP, by an artist not heard recently (the tempo range widened ×1.5,
       ×2), then any artist but the one playing now; then the same with the tempo range widened further (×3, ×4, up to 20%):
@@ -243,7 +244,8 @@ def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=fr
             continue
         heard = pool is not fresh
         for w in widen:
-            ranked = _rank(current, cands, h, {**p, "bpmRange": p["bpmRange"] * w}, key_of, plans)
+            age_order = (lambda t: -(ago_of[t.uuid] if ago_of[t.uuid] is not None else float("inf"))) if heard else (lambda t: 0)
+            ranked = _rank(current, cands, h, {**p, "bpmRange": p["bpmRange"] * w}, key_of, plans, resolve, age_order)
             if heard:   # a song played before: the one heard longest ago (or never), so two songs don't take turns
                 ranked = [((-(ago_of[t.uuid] if ago_of[t.uuid] is not None else float("inf")),) + k, t, pl) for k, t, pl in ranked]
             if ranked:
@@ -262,7 +264,10 @@ def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=fr
     def dist(t):
         mul = planner.tempo_mul(t.bpm, current.bpm, 10)
         return abs(t.bpm / (mul * current.bpm) - 1), (h["played"].get(t.uuid) or {}).get("plays", 0)
-    for t in sorted(pool.values(), key=dist)[:5]:
+    for t in sorted(pool.values(), key=dist):
+        t = resolve(t) if resolve else t
+        if t is None:
+            continue
         mul = planner.tempo_mul(t.bpm, current.bpm, 10)
         pl = planner.fallback(current, t, {**p, "mul": mul, "oKey": key_of(current), "iKey": key_of(t)})
         if pl:
@@ -270,11 +275,25 @@ def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=fr
     return None
 
 
-def _rank(current, pool, h, p, key_of, plans):
+def _rank(current, pool, h, p, key_of, plans, resolve=None, age_order=lambda t: 0):
     ranked = []
-    for u, t in pool.items():
+    tracks = list(pool.values())
+    if resolve:
+        # Every song stays eligible. Try the best metadata matches first and stop after five usable plans;
+        # failures keep searching, rather than making a cold Music library decode all its songs at once.
+        random.shuffle(tracks)
+        def priority(t):
+            mul = planner.tempo_mul(t.bpm, current.bpm, 10)
+            return (age_order(t), key_score(key_of(current), key_of(t)),
+                    abs(t.bpm / (mul * current.bpm) - 1), (h["played"].get(t.uuid) or {}).get("plays", 0))
+        tracks.sort(key=priority)
+    for t in tracks:
+        u = t.uuid
         mul = planner.tempo_mul(t.bpm, current.bpm, p["bpmRange"])   # half / double tempo too
         if mul is None:
+            continue
+        t = resolve(t) if resolve else t
+        if t is None:
             continue
         ratio = t.bpm / (mul * current.bpm)
         # keys: the planner may shift the incoming song (or the outgoing one's music) within the key range
@@ -299,4 +318,6 @@ def _rank(current, pool, h, p, key_of, plans):
         fit = (fit[0] + au.get("quietBars", 0), fit[1])
         drift = p.get("bpmDrift") or 0   # (a slight pull toward faster songs: see choose_next)
         ranked.append(((au.get("silentBars", 0), ks, fit, round(abs(ratio - 1 - drift) * 100) + (2 if mul != 1 else 0), plays), t, pl))   # (same tempo first, by a little)
+        if resolve and len(ranked) >= 5 and any(not (pl.get("audible") or {}).get("silentBars") for _, _, pl in ranked):
+            break
     return ranked

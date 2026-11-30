@@ -211,6 +211,7 @@ extension AppDelegate {
         let seq = adjLoadSeq[d]
         adjCancel[d]?.cancel()   // the load this one replaces: it stops (or never starts decoding)
         let cancel = DecodeCancel(); adjCancel[d] = cancel
+        let ex = exporter   // (an export's load: its songs' live stems separated whole first)
         djLog("adj.load deck %d %@ (load %d)", d, uuid, seq)
         Task {
             do {
@@ -238,6 +239,12 @@ extension AppDelegate {
                 guard let audio = mix.map({ [$0] }) ?? stems else { throw DecodeError.noAudio(URL(fileURLWithPath: "/")) }
                 if early { djLog("adj.load deck %d: its start decoded, loading (the rest decoding)", d) }
                 else { try await prog.finished.value; djLog("adj.load deck %d: all of it decoded, loading", d) }
+                if let ex {
+                    if let live = mix?.live { try await separateWhole(live, deck: d, seq: seq, ex: ex, cancel: cancel) }
+                    else if stems == nil, let e = st["live"] as? String, e != "off" {   // (decodeLive found no room for them)
+                        throw ExportStemsError(description: "no room for live stems for a song without a STEM file (see the log); the export stopped rather than render it without them")
+                    }
+                }
                 let level = await MainActor.run { self.adjLevels[uuid] }   // (measured once per song, from all of it: below)
                 await MainActor.run {
                     guard seq == self.adjLoadSeq[d] else { djLog("adj.load deck %d: superseded by a newer load", d); cancel.cancel(); return }
@@ -277,9 +284,41 @@ extension AppDelegate {
                 djLog("adj.load deck %d: cancelled (a newer load replaced it)", d)   // says nothing to the page: the newer load answers it
             } catch {
                 djLog("adj.load deck %d failed: %@", d, "\(error)")
-                await MainActor.run { self.emitADJ("error", ["deck": d, "message": "\(error)"]) }
+                await MainActor.run {
+                    if let ex, error is ExportStemsError { self.failExport(ex, "\(error)") }
+                    else { self.emitADJ("error", ["deck": d, "message": "\(error)"]) }
+                }
             }
         }
+    }
+
+    /// An export: time stands still while a song loads, and it renders far faster than live stems are separated. A
+    /// song without a STEM file is separated whole before it's loaded, so no start, jump or loop the plan schedules can
+    /// land where only the mix would play. Throws if separation fails, or stops moving (a minute separating; three
+    /// loading the model), or the load or the export is cancelled.
+    private func separateWhole(_ live: LiveStems, deck d: Int, seq: Int, ex: MixExport, cancel: DecodeCancel) async throws {
+        let hold = WholeSong(); live.attach(hold)   // (a stopped deck at its start: the separator works through all of it)
+        defer { live.detach(hold) }
+        let t0 = Date()
+        var progress = -1.0, since = Date()
+        djLog("adj.load deck %d: export, separating its live stems (%@) before loading", d, live.engine)
+        while live.done < 1 {
+            if cancel.isCancelled { throw CancellationError() }
+            if await MainActor.run(body: { seq != self.adjLoadSeq[d] || self.exporter !== ex }) { throw CancellationError() }
+            if let why = live.failure { throw ExportStemsError(description: "live stems failed for a song without a STEM file (\(why)); the export stopped rather than render it without them") }
+            if live.done != progress { progress = live.done; since = Date() }
+            else if -since.timeIntervalSinceNow > (live.state == "separating" ? 60 : 180) {
+                throw ExportStemsError(description: String(format: "live stems stopped coming (%.0f %% of a song separated, %@); the export stopped rather than render it without them", live.done * 100, live.state))
+            }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        djLog("adj.load deck %d: live stems separated in %.1f s", d, -t0.timeIntervalSinceNow)
+    }
+
+    /// (separateWhole) where the separator sees a song that isn't on a deck yet: stopped at its start.
+    private final class WholeSong: LivePlayhead {
+        var liveFrame: Int { 0 }
+        var livePlaying: Bool { false }
     }
 
     /// The live set's playhead report (60 times a second); an export reports after each chunk it renders instead.

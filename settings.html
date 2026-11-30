@@ -1274,13 +1274,17 @@ const plName = p => (p.folder ? `All of ${p.name} (${p.playlists} playlist${p.pl
 function fillPlaylists() {
   const groups = new Map();
   for (const p of PLAYLISTS.filter(p => !p.virtual)) { const g = plGroup(p) || "Playlists"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
-  const html = `<option value="">Choose a playlist…</option>` + PLAYLISTS.filter(p => p.virtual).map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${p.stems} songs, every playlist)</option>`).join("") +
-    [...groups].map(([g, ps]) => `<optgroup label="${esc(g)}">${ps.map(p => `<option value="${esc(p.id)}"${p.stems ? "" : " disabled"}>${esc(plName(p))} (${p.stems} with stems)</option>`).join("")}</optgroup>`).join("");
-  $("up-pl").innerHTML = html;
+  const html = stems => {
+    const count = p => stems ? p.stems : p.playable;
+    const option = p => `<option value="${esc(p.id)}"${count(p) ? "" : " disabled"}>${esc(plName(p))} (${count(p)} ${stems ? "with stems" : "available"})</option>`;
+    return `<option value="">Choose a playlist…</option>` + PLAYLISTS.filter(p => p.virtual).map(option).join("") +
+      [...groups].map(([g, ps]) => `<optgroup label="${esc(g)}">${ps.map(option).join("")}</optgroup>`).join("");
+  };
+  $("up-pl").innerHTML = html(true);
   for (const [id, get] of [["auto-pl", () => AUTO.playlist], ["mash-inst", () => MASH.inst], ["mash-voc", () => MASH.voc]]) {
-    $(id).innerHTML = html; $(id).value = PLAYLISTS.some(p => p.id === get()) ? get() : "";
+    $(id).innerHTML = html(id !== "auto-pl"); $(id).value = PLAYLISTS.some(p => p.id === get()) ? get() : "";
   }
-  if (!$("auto-pl").value) $("auto-pl").value = "00000000-0000-0000-0000-000000000000";   // (none chosen: All Stems, as AUTO-MODE plays then)
+  if (!$("auto-pl").value) $("auto-pl").value = "00000000-0000-0000-0000-000000000001";   // (none chosen: Music)
   AUTO.playlist = $("auto-pl").value; MASH.inst = $("mash-inst").value; MASH.voc = $("mash-voc").value; autoUI();
 }
 fetch("/api/playlists").then(r => r.json()).then(j => { PLAYLISTS = j.playlists || []; fillPlaylists(); }).catch(() => {});

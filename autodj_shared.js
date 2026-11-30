@@ -238,10 +238,19 @@ const excludedNow = u => !!(u && window.LibMarks && LibMarks.isExcluded(u));
 
 // a track list beside the MP3: on unless you turned it off (here or in Settings ▸ AUTO-MODE's Export)
 function exportTracklist() { try { return localStorage.getItem("djay.exportTracklist") !== "0"; } catch (_) { return true; } }
+function exportFailed(message) {
+  X.cancelled = true;
+  const error = new Error(message), begun = X.begun, wait = X.wait;
+  X.begun = null; X.wait = null;
+  if (begun) begun.rej(error);
+  for (const dk of D) { const pending = dk.loaded; dk.loaded = null; if (pending) pending.rej(error); }
+  if (wait) wait();
+  say("Export failed"); fail(message); stage("error", "Export failed", esc(message));
+}
 function startDialog(items, what) {
   return new Promise(res => {
     const d = document.createElement("dialog"); d.className = "xstart";
-    const ready = items.filter(it => it.stem === "done").sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+    const ready = [...items].sort((a, b) => (a.title || "").localeCompare(b.title || ""));
     d.innerHTML = `<h2>Start the export with</h2>
       <label><input type="radio" name="xs" value="r" checked> A random ${what}</label>
       <label><input type="radio" name="xs" value="c"> This ${what}:</label>
