@@ -140,6 +140,7 @@ extension AppDelegate {
         if let w = cast.window { w.makeKeyAndOrderFront(nil); emitCastState(); return }
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "engine")
+        cfg.userContentController.addUserScript(WKUserScript(source: AppDelegate.highlightScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         cfg.mediaTypesRequiringUserActionForPlayback = []
         let web = WKWebView(frame: .zero, configuration: cfg)
         web.isInspectable = true

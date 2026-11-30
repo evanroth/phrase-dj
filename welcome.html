@@ -24,7 +24,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(-
 h1 { margin: 0 0 6px; font: 750 26px/1.2 var(--display); }
 h2 { margin: 0 0 6px; font: 700 20px/1.25 var(--display); }
 p { margin: 0 0 12px; color: var(--ink-2); }
-.beta { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 4px; background: var(--seq); color: #fff; font: 600 12px var(--mono); vertical-align: 4px; }
+.beta { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 4px; background: var(--seq); color: var(--seq-ink, #fff); font: 600 12px var(--mono); vertical-align: 4px; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 0 6px; }
 .choices.one { grid-template-columns: 1fr; }   /* (no djay on this Mac: on its own only) */
 @media (max-width: 560px) { .choices { grid-template-columns: 1fr; } }
@@ -41,7 +41,7 @@ ul.reads { margin: 4px 0 14px; padding-left: 20px; color: var(--ink-2); columns:
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; }
 .row .grow { flex: 1; }
 button { font: 600 14px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 8px 14px; cursor: pointer; }
-button.primary { background: var(--seq); border-color: var(--seq); color: #fff; }
+button.primary { background: var(--seq); border-color: var(--seq); color: var(--seq-ink, #fff); }
 button:hover:not(:disabled) { filter: brightness(1.06); border-color: var(--muted); }
 button:disabled { opacity: 0.5; cursor: default; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--seq); outline-offset: 2px; }

@@ -175,7 +175,7 @@ body:not(.static) .wv canvas { cursor: grab; }
 .play { width: 46px; height: 46px; border-radius: 50%; padding: 0; display: grid; place-items: center; background: var(--ink); border-color: var(--ink); color: var(--panel); }
 .play svg { width: 18px; height: 18px; fill: currentColor; }
 .play[aria-pressed="true"] { background: var(--on); border-color: var(--on); }
-.sync[aria-pressed="true"] { background: var(--seq); border-color: var(--seq); color: #fff; }
+.sync[aria-pressed="true"] { background: var(--seq); border-color: var(--seq); color: var(--seq-ink, #fff); }
 .pads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }   /* 1–4 above 5–8, as on DJ hardware */
 .pad { padding: 0; height: 28px; border-radius: 5px; font: 600 12px var(--mono); color: var(--chip-ink); border: 0; position: relative; }
 .pad.empty { padding: 0; background: var(--grid); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
@@ -200,7 +200,7 @@ body:not(.static) .wv canvas { cursor: grab; }
 /* KEY SYNC hangs under the key buttons (as LOOP under the loop), so the row keeps one centre line */
 .key .ksync { position: absolute; top: 100%; left: 0; right: 0; margin-top: 3px; height: auto; padding: 1px 0; border-radius: 4px; font: 600 9px/1.3 var(--mono); letter-spacing: 0.06em; color: var(--muted); }
 .key .kw { position: relative; display: inline-flex; }
-.key .ksync[aria-pressed="true"] { background: var(--seq); border-color: var(--seq); color: #fff; }
+.key .ksync[aria-pressed="true"] { background: var(--seq); border-color: var(--seq); color: var(--seq-ink, #fff); }
 .stemrow { display: grid; grid-template-columns: repeat(var(--stems, 3), minmax(0, 1fr)); gap: 8px; }
 .stemrow.off { opacity: 0.4; pointer-events: none; }
 /* real-time stems that can't keep up: greyed, but a click still lands (it says why) */
@@ -271,7 +271,7 @@ input[type="range"] { accent-color: var(--ink); margin: 0; }
 .pitch .kl svg { width: 12px; height: 12px; }
 .pitch .kl .shk { transition: transform .12s; transform-origin: 6px 10px; }
 .pitch .kl[aria-pressed="false"] .shk { transform: translate(5px, -3px) rotate(28deg); }   /* (unlocked: the shackle swings open) */
-.pitch .kl[aria-pressed="true"] { background: var(--seq); color: #000; }
+.pitch .kl[aria-pressed="true"] { background: var(--seq); color: var(--seq-ink, #fff); }
 .pitch .pr { width: 22px; height: 16px; padding: 0; font-size: 10px; line-height: 1; border-radius: 4px; }
 .four .pitch { margin-bottom: calc(var(--stemh, 0px) + 6px); }   /* (FOUR DECK's stems sit under the effects: the column stops at the effects' bottom; --stemh is measured) */
 .pitch input { writing-mode: vertical-lr; direction: rtl; flex: 1 1 0; height: auto; min-height: 60px; width: 34px; }
@@ -339,7 +339,7 @@ input[type="range"] { accent-color: var(--ink); margin: 0; }
 .ch .pfl { grid-row: 4; grid-column: 1 / 3; padding: 2px 8px; line-height: 0; }   /* (under the knobs and the fader) */
 .ch .pfl svg { width: 14px; height: 14px; }
 .pfl svg, .hpl svg { width: 18px; height: 18px; display: block; }
-.pfl[aria-pressed="true"] { background: var(--seq); border-color: var(--seq); color: #fff; }
+.pfl[aria-pressed="true"] { background: var(--seq); border-color: var(--seq); color: var(--seq-ink, #fff); }
 .pfl.dim { opacity: 0.45; }
 .hprow { display: flex; align-items: center; gap: 6px; }
 .hprow .hpl { color: var(--muted); }

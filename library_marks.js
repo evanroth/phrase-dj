@@ -153,7 +153,7 @@
 .lm-x[aria-pressed="true"] path { stroke: #fff; stroke-width: 2.2; }
 .lm-h { width: 1%; text-align: left !important; color: var(--muted); padding: 0 0 0 8px !important; vertical-align: middle; }
 .lm-hi { display: inline-flex; padding: 0; }   /* (over the rows' ⊘: their cell's 6px, then the icon's centre in its 20px) */
-.lm-p { width: 14px; text-align: center; font-size: 12px; color: var(--on, #1a9e5c); font-weight: 700; }
+.lm-p { width: 14px; text-align: center; font-size: 12px; color: var(--ink); font-weight: 700; }
 .lm-e { width: 14px; text-align: center; font-size: 12px; color: var(--ink-2); }
 .lm-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); padding: 4px 2px; }
 .lm-bar label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
