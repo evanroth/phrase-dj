@@ -76,6 +76,48 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
         throw NSError(domain: "PhraseDJ.Updates", code: 1, userInfo: [NSLocalizedDescriptionKey: "Music is playing: the update check waits."])
     }
 
+    // what an update does, a line each step, so a Debug Report says why one failed (with the disk's free space: an
+    // update needs room for the download and the unpacked app, ~5 GB without a delta)
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        djLog("updates: found %@ (build %@)", item.displayVersionString, item.versionString)
+    }
+
+    func updater(_ updater: SPUUpdater, willDownloadUpdate item: SUAppcastItem, with request: NSMutableURLRequest) {
+        djLog("updates: downloading %@ from %@ · %@ free", item.displayVersionString, request.url?.lastPathComponent ?? "?", Self.freeSpace())
+    }
+
+    func updater(_ updater: SPUUpdater, didDownloadUpdate item: SUAppcastItem) {
+        djLog("updates: downloaded %@", item.displayVersionString)
+    }
+
+    func updater(_ updater: SPUUpdater, failedToDownloadUpdate item: SUAppcastItem, error: Error) {
+        djLog("updates: download of %@ failed: %@ · %@ free", item.displayVersionString, Self.describe(error), Self.freeSpace())
+    }
+
+    func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
+        djLog("updates: installing %@", item.displayVersionString)
+    }
+
+    func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
+        let e = error as NSError
+        if e.domain == SUSparkleErrorDomain, e.code == Int(SUError.noUpdateError.rawValue) { return }   // (up to date: not a failure)
+        djLog("updates: stopped: %@ · %@ free", Self.describe(error), Self.freeSpace())
+    }
+
+    /// An error with what lies under it (Sparkle wraps the network's or the disk's).
+    private static func describe(_ error: Error) -> String {
+        var e: NSError? = error as NSError, parts: [String] = []
+        while let x = e, parts.count < 4 { parts.append("\(x.localizedDescription) [\(x.domain) \(x.code)]"); e = x.userInfo[NSUnderlyingErrorKey] as? NSError }
+        return parts.joined(separator: " ← ")
+    }
+
+    /// Free space on the disk the download goes to (the user's caches), as macOS counts it for important data.
+    private static func freeSpace() -> String {
+        let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        guard let n = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage else { return "? GB" }
+        return String(format: "%.1f GB", Double(n) / 1e9)
+    }
+
     // MARK: SPUStandardUserDriverDelegate
 
     var supportsGentleScheduledUpdateReminders: Bool { true }
