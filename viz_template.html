@@ -1782,7 +1782,7 @@ const facts = [
     (D.key.keyConfidence == null ? "" : `, ${Math.round(D.key.keyConfidence * 100)}% confidence, tuned to ${D.key.keyReferenceTuning} Hz`) : "–"],
   ["Detected hits", `${D.transients.length} onsets with energy`],
   ["Gain", D.gain ? `Auto gain ${D.gain.autoGainDb.toFixed(2)} dB, manual gain ${U.manualGain ?? 0} dB` : "–"],
-  ["Grid edits", G.estimate ? "Phrase DJ's own grid, worked out from the audio (djay hasn't analysed this song, or Settings ▸ Library prefers Phrase DJ's grids)." : IMPORTED ? `Imported from ${IMPORTED}: the grid that app made.` : U.beatGridEdits ? "Edited by hand in djay" : "None. This is djay's automatic grid."],
+  ["Grid edits", G.estimate ? "Phrase DJ's own grid, worked out from the audio (djay has no grid for this song that Phrase DJ can read, or Settings ▸ Library prefers Phrase DJ's grids)." : IMPORTED ? `Imported from ${IMPORTED}: the grid that app made.` : U.beatGridEdits ? "Edited by hand in djay" : "None. This is djay's automatic grid."],
   ["Downbeat", G.djayFirstDownBeatIndex != null
     ? `Yours: beat 1 starts at ${mmss(beats[FD], 2)} (djay's was ${mmss(beats[G.djayFirstDownBeatIndex], 2)}). Right-click the playhead to change it.`
     : `djay's: beat 1 starts at ${mmss(beats[FD] ?? 0, 2)}. Right-click the playhead to move it.`],

@@ -1,9 +1,11 @@
 # Phrase DJ
 
-A DJ app for the Mac. It reads your djay Pro library and analysis (beat grids, cues, keys), splits songs into stems,
-finds their phrases (intro, verse, chorus, bridge…) and mixes on those phrases. Songs djay hasn't analysed (or every
-song, if you choose in Settings ▸ Library) get Phrase DJ's own beat grid, made from the audio (`estimate_worker.py`;
-how it compares with djay's: `research/beat-grids-2026-11`).
+A DJ app for the Mac. It reads your djay Pro library (playlists, cues, BPM, keys) and the analysis djay 5 or earlier
+made (beat grids, song structure), splits songs into stems, finds their phrases (intro, verse, chorus, bridge…) and
+mixes on those phrases. Songs with no djay grid (or every song, if you choose in Settings ▸ Library) get Phrase DJ's
+own beat grid, made from the audio (`estimate_worker.py`; how it compares with djay's: `research/beat-grids-2026-11`).
+djay Pro 6 keeps the analysis it makes in a form other apps can't read, so songs only djay 6 has analysed get Phrase
+DJ's own grid too.
 
 Phrase DJ works alongside djay Pro. djay Pro is a product of Algoriddim; Phrase DJ is not made or endorsed by
 Algoriddim. Phrase DJ only reads djay Pro's library. It writes hot cues back only if you turn that on in Settings ▸

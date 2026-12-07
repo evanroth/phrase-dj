@@ -70,7 +70,7 @@ a { color: var(--seq); }
       </div>
       <div class="choice" id="djay-choice" hidden>
         <h3>With djay Pro</h3>
-        <p>Phrase DJ also reads your djay Pro library: songs, playlists, hot cues, and djay's beat grids, the most accurate, flexible enough to follow live drummers. <b>Read only:</b> it never changes anything in djay Pro.</p>
+        <p id="djay-what">Phrase DJ also reads your djay Pro library: songs, playlists, hot cues, and djay's beat grids, the most accurate, flexible enough to follow live drummers. <b>Read only:</b> it never changes anything in djay Pro.</p>
         <div class="status" id="djay-status">Looking for djay Pro…</div>
       </div>
     </div>
@@ -89,7 +89,7 @@ a { color: var(--seq); }
 
   <section data-step="2" hidden>
     <h2>Allow access to djay Pro's analysis</h2>
-    <p>djay keeps each song's analysis (beat grid, song structure, waveform) in its own app data. The first time Phrase DJ reads it, macOS asks whether to let Phrase DJ <b>access data from other apps</b>. Choose <b>Allow</b>: Phrase DJ only reads it.</p>
+    <p id="perm-intro">djay keeps each song's analysis (beat grid, song structure, waveform) in its own app data. The first time Phrase DJ reads it, macOS asks whether to let Phrase DJ <b>access data from other apps</b>. Choose <b>Allow</b>: Phrase DJ only reads it.</p>
     <div class="status" id="perm-status">Not checked yet.</div>
     <div class="row">
       <button type="button" data-back>Back</button><span class="grow"></span>
@@ -133,6 +133,9 @@ const n0 = n => (n || 0).toLocaleString();
 const AS = new URLSearchParams(location.search).get("as"), asHas = k => AS.split(",").includes(k);
 const djayHere = () => AS != null ? asHas("djay") : !!(ST && ST.djay && (ST.djay.app || ST.djay.libraryFound));
 let ST = null, step = 0, DATA = null;   // (the server's setup status; the step shown; the data folder picked here)
+// djay 6 and later keep the analysis they make in a form other apps can't read (djay_server.djay6_in_use)
+const DJAY6 = "djay Pro 6 keeps the analysis it makes in a form other apps can't read, so for songs only djay 6 has analysed, Phrase DJ works out the beat grid itself, from the audio.";
+const ESTIMATING = "in the background, about 15 seconds a song (a song you load on a deck goes first)";
 
 async function status() { ST = await (await fetch("/api/setup", { cache: "no-store" })).json(); return ST; }
 async function save(body) {
@@ -151,7 +154,7 @@ function show(n) {
   document.querySelectorAll("section").forEach(s => { s.hidden = +s.dataset.step !== n; });
   document.querySelectorAll(".steps i").forEach((b, i) => b.classList.toggle("on", i <= n));
   const s = document.querySelector(`section[data-step="${n}"]`); const f = s.querySelector("button.primary:not(:disabled)") || s.querySelector("button"); if (f) f.focus();
-  if (n === 1) djayStep(); if (n === 3) dataStep(); if (n === 4) doneStep();
+  if (n === 1) djayStep(); if (n === 2) permStep(); if (n === 3) dataStep(); if (n === 4) doneStep();
   post({ cmd: "log", msg: `welcome: step ${n}` });
 }
 // skipping the permission step when djay isn't used
@@ -165,6 +168,8 @@ async function djayStep() {
   const s = (await status()).djay, el = $("djay-status"), here = djayHere();
   $("djay-err").hidden = true;
   othersHint();
+  // (djay 6 and later keep the analysis they make unreadable to other apps: grids only from djay 5 or earlier)
+  if (s.djay6) $("djay-what").innerHTML = `Phrase DJ also reads your djay Pro library: songs, playlists, hot cues, BPM and key, and the beat grids djay 5 or earlier made. ${DJAY6} <b>Read only:</b> it never changes anything in djay Pro.`;
   // no djay here: Phrase DJ's own library only, nothing about djay
   $("djay-choice").hidden = !here; $("choices").classList.toggle("one", !here); $("music-intro").hidden = !here; $("djay-use").hidden = !here;
   $("music-title").textContent = here ? "Where your music comes from" : "Adding your music";
@@ -202,11 +207,19 @@ function othersHint() {
 $("djay-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "djay", files: true, prompt: "Use this library", start: ST && ST.djay.library });
 
 // ---- the permission (reading djay's analysis files: macOS asks the first time)
+// djay 6 and later: the analysis they make can't be read, so this step is only for what djay 5 or earlier made. The intro
+// goes by the status step 1 fetched: reading djay's folder again here would have macOS ask before Check access is pressed
+function permStep() {
+  if (ST && ST.djay && ST.djay.djay6) $("perm-intro").innerHTML = `If djay 5 or earlier analysed your songs, Phrase DJ can use that analysis (beat grid, song structure, waveform), kept in djay's app data. The first time Phrase DJ reads it, macOS asks whether to let Phrase DJ <b>access data from other apps</b>. Choose <b>Allow</b>: Phrase DJ only reads it. ${DJAY6}`;
+}
 $("perm-check").onclick = async () => {
   $("perm-status").textContent = "Reading djay Pro's analysis…";
   const s = (await status()).djay, el = $("perm-status");
-  if (!s.metadataFound) el.innerHTML = `<b class="warn">djay Pro's analysis folder isn't there yet.</b> Add a song to a playlist in djay Pro, then load it onto a deck: that's when the free version analyses it. Then check again. You can carry on meanwhile.<div class="path">${esc(s.metadata)}</div>`;
+  if (!s.metadataFound) el.innerHTML = s.djay6
+    ? `<b>No analysis from djay 5 or earlier on this Mac.</b> djay Pro 6's can't be read by other apps, so Phrase DJ works out each song's beat grid from the audio, ${ESTIMATING}. Nothing to allow here: carry on.`
+    : `<b class="warn">djay Pro's analysis folder isn't there yet.</b> Add a song to a playlist in djay Pro, then load it onto a deck: that's when the free version analyses it. Then check again. You can carry on meanwhile.<div class="path">${esc(s.metadata)}</div>`;
   else if (!s.metadataAllowed) el.innerHTML = `<b class="bad">macOS didn't allow it.</b> Open System Settings ▸ Privacy &amp; Security ▸ Files &amp; Folders, turn on Phrase DJ's access to other apps' data, then check again.`;
+  else if (s.djay6) el.innerHTML = `<b class="ok">All good:</b> ${n0(s.tracks)} songs, ${n0(s.playlists)} playlists, ${n0(s.analysed)} with the beat grid djay 5 or earlier made.` + (s.noGrid > 0 ? `<div>${n0(s.noGrid)} ${s.noGrid === 1 ? "has" : "have"} no beat grid yet${s.djay6Only ? `, including the ${n0(s.djay6Only)} djay 6 has analysed` : ""}: Phrase DJ works them out from the audio, ${ESTIMATING}.</div>` : "");
   else el.innerHTML = `<b class="ok">All good:</b> ${n0(s.tracks)} songs, ${n0(s.playlists)} playlists, ${n0(s.analysed)} of them analysed by djay.` + (s.tracks > s.analysed ? `<div>${n0(s.tracks - s.analysed)} not analysed yet: until they are, those songs have no waveform, beat grid or sections here, and AUTO-MODE and MASHUP can't use them. In free djay each song takes two steps: add it to a playlist, so Phrase DJ lists it, then load it from there onto a deck, so djay analyses it. Dragging a song from Finder straight onto a deck skips the first step, and adding it to a playlist alone skips the second. Analysing a group of songs at once needs djay's full version.</div>` : "");
   $("perm-next").disabled = false; $("perm-next").focus();
 };

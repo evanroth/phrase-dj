@@ -766,6 +766,7 @@ function dataIcons(it) {
   const s = it.stem, st = s === "done" ? ["on", "Stems saved (a STEM file)"] : s === "running" ? ["run", `Stems being made${it.pct != null ? ` (${Math.round(it.pct)}%)` : ""}`]
     : s === "queued" ? ["run", "Stems queued"] : s === "error" ? ["bad", "Stems failed: click to try again"] : ["off", "No saved stems (real-time while it plays): click to separate and save them (Best)"];
   const dj = it.djay ? ["on", "djay Pro has analysed it: its BPM, beat grid and key"]
+    : it.djay6 ? ["off", `djay Pro 6 has analysed it: its BPM and key are here, but djay 6 keeps its beat grid in a form other apps can't read, so ${it.estimated ? "the grid is Phrase DJ's own estimate" : "it has no grid until Phrase DJ works one out"}`]
     : ["off", !it.bpm ? "Not analysed yet" : it.estimated ? "Not analysed by djay Pro: Phrase DJ's own estimate" : "Not analysed by djay Pro: its grid came from another DJ app or the file"];
   // (no saved stems, or they failed: the icon is a button that queues them)
   const stem = st[0] === "off" || st[0] === "bad" ? `<button type="button" class="di-s ${st[0]}" data-stem="${esc(it.uuid)}" title="${st[1]}" aria-label="${st[1]}">${STEMS_ICON}</button>`

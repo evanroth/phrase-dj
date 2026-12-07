@@ -61,6 +61,7 @@ class Library:
         self.playlists = []  # djay's playlists in sidebar order: {id, name, path (folder names), tracks (uuids)}
         self.folders, self.order = {}, []   # folders by id (all their playlists' tracks); folders and playlists in sidebar order
         self.history = []    # djay's History sessions, newest first: {id, name, date, tracks (uuids, in play order)}
+        self.djay6_seen = False   # (djay 6 or later has analysed songs in this library: djay6_in_use)
 
     def _source_stamp(self):
         if not dx.available():
@@ -98,12 +99,17 @@ class Library:
                     shifted.add(key)
             except Exception:
                 pass
+        # songs djay Pro 6 or later has analysed: djay 6 keeps that analysis in a form other apps can't read (only the
+        # analysis files djay 5 and earlier made can be), but lists the songs it has worked on here, in its library
+        djay6 = {key for (key,) in self.db.execute("select key from database2 where collection='mediaItemLocalAnalyzedData'")}
+        self.djay6_seen = bool(djay6)
         self.tracks = []
         grids = grid_edits.all_edits()   # (a tempo you changed in the grid editor shows in the lists)
         ests = phrase_grids.summaries()  # (Phrase's estimate, for a song with no analysis file from djay)
         s = config.load_settings()
         # (djay's analysis files only while djay's library is in use: off, a song djay once analysed has no djay grid here)
-        has_grid = _analysed(s["djay"].get("metadata") or config.DJAY_METADATA)[0] if ests and dx.available() else set()
+        has_grid, allowed = _analysed(s["djay"].get("metadata") or config.DJAY_METADATA) if (ests or djay6) and dx.available() else (set(), False)
+        unreadable = djay6 - has_grid if allowed else set()   # (djay 6 analysed it, and no earlier djay left a file we can read)
         mine = song_edits.all_edits()    # (your own title / artist / rating, kept in Phrase DJ: song_edits.py)
         def add_row(key, item, paths, own=False):
             title = item.get("title") or item.get("titleID", {}).get("title", "")
@@ -115,7 +121,8 @@ class Library:
                 "uuid": key, "title": title, "artist": artist,
                 "bpm": grid_edits.edited_bpm(bpm0, grids.get(key) or {}),
                 "bpm0": bpm0, "estimated": bool(est) and not est.get("trusted"),   # (trusted: imported from a DJ app)
-                "djay": bool(analyzed.get(key, (None, None))[0]),   # (djay has analysed it: its BPM, grid and key)
+                "djay": bool(analyzed.get(key, (None, None))[0]) and key not in unreadable,   # (djay has analysed it: its BPM, grid and key)
+                "djay6": key in unreadable,   # (djay 6 has analysed it: its BPM and key are here, its grid isn't)
                 "key": djay_key if djay_key is not None else (est or {}).get("key"),
                 "keyEstimated": djay_key is None and (est or {}).get("key") is not None and not (est or {}).get("trusted"),
                 "rating": ratings.get(key), "plays": plays.get(key) or 0,
@@ -330,7 +337,7 @@ class Library:
             return None
         item = dx.get(self.db, "mediaItems", uuid)
         d = dx.export(self.db, uuid, item, full=True)
-        d["own"] = t.get("own")
+        d["own"], d["djay6"] = t.get("own"), t.get("djay6")
         if t.get("mine"):   # (your title / artist / rating: song_edits; djay's library is unchanged)
             tr, us = d.get("track") or {}, d.get("user") or {}
             tr["title"], tr["artist"] = t["title"], t["artist"]
@@ -355,11 +362,26 @@ class Library:
 
 
 def unanalyzed(d):
-    """Fallback page for tracks djay hasn't analyzed yet (no .djayMetadata file)."""
+    """Fallback page for tracks with no beat grid: djay hasn't analyzed them (no .djayMetadata file we can read), and
+    Phrase DJ hasn't estimated one yet. With djay 6 or later, loading the song in djay gives no grid here (djay6_in_use)."""
     from html import escape as e
     t, u = d["track"], d["user"]
     cues = "".join(f"<li>Cue {c['hotcue']} at {int(c['time'] // 60)}:{c['time'] % 60:05.2f}</li>" for c in u["hotCues"])
     files = "".join(f"<li>{e(url_path(f))}</li>" for f in d["files"] if "/.file/" not in f)
+    six = djay6_in_use()
+    if d.get("own"):
+        why = ("<p><strong>This song came straight into Phrase DJ,</strong> so its beat grid is Phrase DJ's own, worked out from the audio."
+               + ("" if six else " Adding the file to djay and loading it on a deck there gives djay's grid too, which gets the downbeats right more often.") + "</p>")
+    elif d.get("djay6"):
+        why = ("<p><strong>djay Pro 6 has analysed this song,</strong> but it keeps its analysis in a form other apps can't read, so "
+               "there's no beat grid from djay here.</p>")
+    elif six:
+        why = ("<p><strong>This song has no beat grid yet,</strong> and djay can't give it one here: djay Pro 6 keeps the analysis "
+               "it makes in a form other apps can't read.</p>")
+    else:
+        why = """<p><strong>djay hasn't analysed this song yet,</strong> so it has no beat grid. There are two ways to get one:</p>
+  <p><strong>Load it on a deck in djay once,</strong> then open it here again. That's still the surer way to get the downbeats right.</p>"""
+    later = "" if six else " If djay analyses the song later, djay's grid takes over, unless Settings ▸ Library prefers Phrase DJ's own grids."
     return f"""<title>{e(t['title'] or '')}</title>
 <style>
 :root {{ --bg:#f4f6f9; --panel:#fff; --ink:#12161d; --muted:#6b7382; --line:#dfe3ea; }}
@@ -371,10 +393,9 @@ h1 {{ margin:0; font-size:34px; }} .m {{ color:var(--muted); }} ul {{ margin:0; 
 <div class="box">
   <h1>{e(t['title'] or '')}</h1>
   <div class="m">{e(' · '.join(str(x) for x in [t['artist'], t['album'], t['year']] if x))}</div>
-  {"<p><strong>This song came straight into Phrase DJ,</strong> so its beat grid is Phrase DJ's own, worked out from the audio. Adding the file to djay and loading it on a deck there gives djay's grid too, which gets the downbeats right more often.</p>" if d.get("own") else """<p><strong>djay hasn't analysed this song yet,</strong> so it has no beat grid. There are two ways to get one:</p>
-  <p><strong>Load it on a deck in djay once,</strong> then open it here again. That's still the surer way to get the downbeats right.</p>"""}
+  {why}
   <p><button type="button" id="est-go">Estimate a grid</button> <span id="est-note" class="m" role="status"></span></p>
-  <p class="m">Phrase DJ works one out from the audio, usually in under 15 seconds (Settings ▸ Library ▸ Grid estimates says how). On a test library of 1,171 songs, 9 in 10 beats of hip hop, dance and drum &amp; bass landed within 15 ms of djay's, and about 6 in 10 songs had djay's downbeats: check it, and fix it in Grid mode if it's off. If djay analyses the song later, djay's grid takes over, unless Settings ▸ Library prefers Phrase DJ's own grids.</p>
+  <p class="m">Phrase DJ works one out from the audio, usually in under 15 seconds (Settings ▸ Library ▸ Grid estimates says how). On a test library of 1,171 songs, 9 in 10 beats of hip hop, dance and drum &amp; bass landed within 15 ms of djay's, and about 6 in 10 songs had djay's downbeats: check it, and fix it in Grid mode if it's off.{later}</p>
   <script>(() => {{
     const u = {json.dumps(d["uuid"])}, go = document.getElementById("est-go"), note = document.getElementById("est-note");
     let active = false;
@@ -2199,7 +2220,7 @@ def playlist_detail(pid, without=()):
         items.append({"uuid": u, "n": nums[i] if i < len(nums) else i + 1, "title": t.get("title"), "artist": t.get("artist"), "bpm": t.get("bpm"),
                       "key": t.get("key"), "estimated": t.get("estimated"), "keyEstimated": t.get("keyEstimated"), "own": t.get("own"), "rating": t.get("rating"), "plays": t.get("plays"), "duration": t.get("duration"),
                       "stem": st.get(u), "playable": u in by_id and (st.get(u) == "done" or source is not None),
-                      "pct": j.get("pct") if st.get(u) == "running" else None, "edited": u in ed, "djay": t.get("djay"),
+                      "pct": j.get("pct") if st.get(u) == "running" else None, "edited": u in ed, "djay": t.get("djay"), "djay6": t.get("djay6"),
                       **({"mine": t["mine"], "djayInfo": t.get("djayInfo")} if t.get("mine") else {}),
                       "file": source, **({"check": checks[u]} if u in checks else {})})
     divs, style = sidebar.dividers(p["id"])
@@ -2956,6 +2977,14 @@ def _writable(path):
     return bool(p) and os.access(p, os.W_OK)
 
 
+def djay6_in_use():
+    """djay Pro 6 or later: installed here, or the library already has songs it analysed. djay 6 keeps the analysis it
+    makes (beat grid, song structure, waveform) in a form other apps can't read, so Phrase DJ has the analysis files djay
+    5 and earlier made, and no djay grid for a song only djay 6 has analysed: loading a song in djay doesn't give one."""
+    v = djay_cues._version((djay_cues.djay_app() or {}).get("version"))
+    return LIB.djay6_seen or bool(v and v[0] >= 6)
+
+
 def setup_status():
     s = config.load_settings()
     dj, lib = s["djay"], s["djay"].get("library") or config.DJAY_LIBRARY
@@ -2979,6 +3008,7 @@ def setup_status():
                      "metadataAllowed": allowed, "analysed": analysed, "lastSaved": saved, "app": app, "cueWritesBlocked": djay_cues.version_problem(app),
                      "running": djay_cues.djay_running(), "defaultLibrary": config.DJAY_LIBRARY, "defaultMetadata": config.DJAY_METADATA,
                      "noGrid": sum(t["uuid"] not in analysed_ids and not t.get("estimated") for t in LIB.tracks) if in_use else 0,
+                     "djay6": djay6_in_use(), "djay6Only": sum(1 for t in LIB.tracks if t.get("djay6")) if in_use else 0,
                      "tracks": len(LIB.tracks) if in_use else 0, "playlists": len(LIB.playlists) if in_use else 0},
             "data": {"root": root, "default": config.DEFAULT_DATA_ROOT, "exists": os.path.isdir(root), "writable": _writable(root),
                      "free": free, "driveReady": config.drive_ready(), "inUse": os.path.realpath(root) == os.path.realpath(config.STEMS_ROOT)},
@@ -3550,7 +3580,7 @@ class Handler(BaseHTTPRequestHandler):
                     by_id = LIB.by_id
                 st = stem_states() if config.drive_ready() else {}
                 # (the songs here: their tempo, and how sure it is (djay's analysis or Phrase DJ's estimate), and stems)
-                here = lambda t, L: {**t, "bpm": L.get("bpm"), "estimated": L.get("estimated"), "djay": L.get("djay"), "stem": st.get(t["uuid"])}
+                here = lambda t, L: {**t, "bpm": L.get("bpm"), "estimated": L.get("estimated"), "djay": L.get("djay"), "djay6": L.get("djay6"), "stem": st.get(t["uuid"])}
                 return self.send(200, json.dumps({"tracks": [here(t, by_id[t["uuid"]]) if t["uuid"] in by_id else {**t, "uuid": None} for t in ts]}))
             except (ValueError, OSError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))

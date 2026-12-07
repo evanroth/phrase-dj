@@ -649,7 +649,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       <div class="row" id="est-row" hidden>
         <label for="est-all">Estimate grids</label>
         <div class="ctl"><button type="button" id="est-all"></button><button type="button" id="est-stop" hidden>Stop</button><span id="est-note" class="unit" role="status"></span></div>
-        <div class="help">Phrase DJ estimates a beat grid and key from the audio of songs that have none, usually in under 15 seconds a song: with <b>Estimate grids on their own</b> on, every such song; otherwise songs you add, and songs from djay Pro that djay hasn't analysed when you press this (and, with <b>Use djay Pro's beat grids</b> off, the songs djay has analysed too). Songs estimated another way than <b>Grid estimates</b> says are offered again. Expect to check them: the doubtful ones are listed under Grids to check, in the library, to fix by hand.</div>
+        <div class="help">Phrase DJ estimates a beat grid and key from the audio of songs that have none, usually in under 15 seconds a song: with <b>Estimate grids on their own</b> on, every such song; otherwise songs you add, and songs from djay Pro with no djay grid when you press this (and, with <b>Use djay Pro's beat grids</b> off, the songs with djay's grid too). Songs estimated another way than <b>Grid estimates</b> says are offered again. Expect to check them: the doubtful ones are listed under Grids to check, in the library, to fix by hand.</div>
       </div>
       <div class="row">
         <label for="grid-algo">Grid estimates</label>
@@ -659,12 +659,12 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       <div class="row djay-only">
         <label for="grid-djay">Use djay Pro's beat grids</label>
         <div class="ctl"><input type="checkbox" id="grid-djay"><span id="grid-djay-note" class="unit" role="status"></span></div>
-        <div class="help">On: a song djay Pro has analysed uses djay's grid, and Phrase DJ's estimate is only for the rest. Off: Phrase DJ's own grid is used wherever there is one, and djay's is the fallback until a song is estimated (press <b>Estimate grids</b> above). A song whose grid you edited on djay's grid stays on djay's grid. Hot cues and section edits keep their times either way.</div>
+        <div class="help">On: a song that has djay's grid uses it, and Phrase DJ's estimate is only for the rest (djay's grids are the ones djay 5 or earlier made: djay 6 keeps its analysis in a form other apps can't read). Off: Phrase DJ's own grid is used wherever there is one, and djay's is the fallback until a song is estimated (press <b>Estimate grids</b> above). A song whose grid you edited on djay's grid stays on djay's grid. Hot cues and section edits keep their times either way.</div>
       </div>
       <div class="row">
         <span class="lab">djay Pro <span class="unit">(optional)</span></span>
         <div class="ctl lib-status" id="lib-status" role="status">…</div>
-        <div class="help">If you use djay Pro, Phrase DJ can also read its library: your songs and their files, playlists and folders, its beat grids (the most accurate) with your edits, song structure, hot cues and loops, BPM, key and loudness, waveforms and play history. <b>Read only:</b> Phrase DJ only reads djay Pro's files. It never changes, moves or deletes anything in djay Pro or its library.</div>
+        <div class="help">If you use djay Pro, Phrase DJ can also read its library: your songs and their files, playlists and folders, its beat grids (the most accurate) with your edits, song structure, hot cues and loops, BPM, key and loudness, waveforms and play history. Beat grids, song structure and waveforms are the ones djay 5 or earlier made: djay 6 keeps the analysis it makes in a form other apps can't read. <b>Read only:</b> Phrase DJ only reads djay Pro's files. It never changes, moves or deletes anything in djay Pro or its library.</div>
       </div>
       <div class="row">
         <label for="lib-on">Use djay Pro library</label>
@@ -676,7 +676,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
           <div><span class="path" id="lib-path"></span> <button type="button" id="lib-show">Show in Finder</button> <button type="button" id="lib-choose">Choose…</button></div>
           <div><span class="path" id="lib-meta"></span> <button type="button" id="lib-meta-show">Show in Finder</button></div>
         </div>
-        <div class="help">djay's library (songs, playlists, hot cues) and its analysis (beat grids, song structure, waveforms). Choose… if your djay library is somewhere other than djay's usual place.</div>
+        <div class="help">djay's library (songs, playlists, hot cues) and the analysis djay 5 or earlier made (beat grids, song structure, waveforms). Choose… if your djay library is somewhere other than djay's usual place.</div>
       </div>
       <div class="row djay-only" id="lib-resync">
         <span class="lab">Resync</span>
@@ -1025,8 +1025,12 @@ function libShow() {
   document.querySelectorAll("#library .djay-only").forEach(r => { r.hidden = !d.enabled; });   // (djay's place, resync and writes: only with djay on)
   $("lib-status").innerHTML = !d.enabled ? `<b>Not used</b>: Phrase DJ works with the songs you add to it.`
     : !d.libraryFound ? `<b class="bad">Not found</b> where it was: is djay Pro installed, or its library moved?`
-    : `<b class="ok">Connected</b>${d.app && d.app.version ? ` · djay Pro ${esc(d.app.version)}` : ""} · ${d.tracks.toLocaleString()} songs, ${d.playlists} playlists, ${d.analysed.toLocaleString()} analysed${when ? ` · djay last saved ${esc(when)}` : ""}` +
-      (d.metadataAllowed && d.noGrid > 0 ? `<div>${d.noGrid.toLocaleString()} not analysed yet: until they are, those songs have no waveform, beat grid or sections here, and AUTO-MODE and MASHUP can't use them. In free djay each song takes two steps: add it to a playlist, so Phrase DJ lists it, then load it from there onto a deck, so djay analyses it. Dragging a song from Finder straight onto a deck skips the first step, and adding it to a playlist alone skips the second. Analysing a group of songs at once needs djay's full version.</div>` : "") +
+    : `<b class="ok">Connected</b>${d.app && d.app.version ? ` · djay Pro ${esc(d.app.version)}` : ""} · ${d.tracks.toLocaleString()} songs, ${d.playlists} playlists, ${d.analysed.toLocaleString()} ${d.djay6 ? "with djay's beat grid" : "analysed"}${when ? ` · djay last saved ${esc(when)}` : ""}` +
+      // (djay 6 and later keep their analysis unreadable to other apps: loading a song in djay no longer gives it a grid here)
+      (d.djay6 ? `<div>djay Pro 6 keeps the analysis it makes in a form other apps can't read. Phrase DJ uses the beat grids djay 5 or earlier made, and works out its own from the audio for the rest${d.djay6Only ? `, including the ${d.djay6Only.toLocaleString()} song${d.djay6Only === 1 ? "" : "s"} djay 6 has analysed` : ""}. Playlists, hot cues, BPM and key still come from djay.</div>` : "") +
+      (d.metadataAllowed && d.noGrid > 0 ? (d.djay6
+        ? `<div>${d.noGrid.toLocaleString()} without a beat grid yet: ${(SETUP.grids || {}).auto !== false ? "Phrase DJ works them out in the background (Estimate grids on their own, above), about 15 seconds a song" : "press Estimate grids, above, and Phrase DJ works them out, about 15 seconds a song"}. Until then those songs have no waveform, beat grid or sections here, and AUTO-MODE and MASHUP can't use them.</div>`
+        : `<div>${d.noGrid.toLocaleString()} not analysed yet: until they are, those songs have no waveform, beat grid or sections here, and AUTO-MODE and MASHUP can't use them. In free djay each song takes two steps: add it to a playlist, so Phrase DJ lists it, then load it from there onto a deck, so djay analyses it. Dragging a song from Finder straight onto a deck skips the first step, and adding it to a playlist alone skips the second. Analysing a group of songs at once needs djay's full version.</div>`) : "") +
       (!d.metadataAllowed ? `<div class="bad">macOS isn't letting Phrase DJ read djay's analysis: System Settings ▸ Privacy &amp; Security ▸ Files &amp; Folders, turn on Phrase DJ's access to other apps' data.</div>` : "");
   $("lib-on").checked = d.enabled; $("lib-write").checked = d.allowCueWrites;
   $("lib-write-note").textContent = d.cueWritesBlocked ? `Off for now: ${d.cueWritesBlocked}` : "";
