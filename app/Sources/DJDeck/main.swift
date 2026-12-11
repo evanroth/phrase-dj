@@ -193,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             _ = done.wait(timeout: .now() + 4)
         }
         stemPause.quitting()
-        stopBundledServer()   // (the packaged app's own server goes with it)
+        stopOwnServer()   // (the server the app started goes with it)
         SetLog.shared.finish("quit")
         Diag.quitting()
     }

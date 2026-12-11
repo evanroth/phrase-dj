@@ -1,18 +1,19 @@
 // The Python server (djay_server.py) gives the app its pages. After a restart of the Mac nothing has started it, and the
 // window stayed white: so at launch, if it isn't answering, the app starts it (as Terminal would: under Rosetta, with the
-// login shell's PATH for ffmpeg) and opens the page once it answers. The server keeps running after the app quits, as
-// one started from Terminal does (it may be separating stems). Its output goes to ~/Library/Logs/PhraseDJ-server.log.
+// login shell's PATH for ffmpeg) and opens the page once it answers. A server the app started stops when the app quits
+// (a separation cut short starts again next time) and is started again once if it dies; one started elsewhere, as by
+// tools/dev.sh or Terminal, is left alone. Its output goes to ~/Library/Logs/PhraseDJ-server.log.
 //
 // The packaged app (tools/package.sh: Resources/server, Resources/python, Resources/bin, Resources/models) starts its
 // own: the bundled Python, natively, with PHRASEDJ_BUNDLE set (config.py: where it writes, its models) and its ffmpeg
-// first on PATH; it stops when the app quits, and is started again once if it dies. A server already answering that
-// isn't this bundle's is said, not used: a development server on the same port (often one left running) with a button
-// that stops it and starts the app's own; another copy of the app's, only said.
+// first on PATH. A server already answering that isn't this bundle's is said, not used: a development server on the
+// same port (often one left running) with a button that stops it and starts the app's own; another copy of the app's,
+// only said.
 import AppKit
 import WebKit
 
-@MainActor private var bundledServer: Process?
-@MainActor private var bundledRestarts = 0
+@MainActor private var ownServer: Process?   // (the server this app started: it stops when the app quits)
+@MainActor private var ownRestarts = 0
 @MainActor private var quittingServer = false
 @MainActor private var pendingServerURL: URL?   // (the page to open once a development server in the way is stopped)
 
@@ -93,54 +94,41 @@ extension AppDelegate {
         }
     }
 
+    /// The server, started by the app: the packaged app's Python, natively, from Resources/server; a development build's
+    /// this folder's, as Terminal would.
     private func startServer() -> Bool {
-        if let r = AppDelegate.bundleResources { return startBundledServer(r) }
-        let home = AppDelegate.serverHome
-        guard FileManager.default.fileExists(atPath: home.appendingPathComponent("djay_server.py").path) else {
-            showServerMessage("Can't find djay_server.py beside the app (\(home.path)).")
-            return false
-        }
-        let logURL = AppDelegate.freshServerLog()
         let p = Process()
-        // (x86_64, as from Terminal: the server expects to run under Rosetta and starts the stem separator as arm64 itself)
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/arch")
-        p.arguments = ["-x86_64", "/bin/zsh", "-lc", "exec python3 djay_server.py --no-open --port \(serverPort)"]
-        p.currentDirectoryURL = home
         var env = ProcessInfo.processInfo.environment
-        env["PATH"] = "/usr/local/bin:/opt/homebrew/bin:" + (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
-        p.environment = env
-        if let log = try? FileHandle(forWritingTo: logURL) { p.standardOutput = log; p.standardError = log }
-        p.standardInput = FileHandle.nullDevice
-        do { try p.run() } catch {
-            djLog("server: couldn't start: %@", "\(error)")
-            showServerMessage("Couldn't start the library server: \(error.localizedDescription)")
-            return false
+        if let r = AppDelegate.bundleResources {
+            p.executableURL = r.appendingPathComponent("python/bin/python3")
+            p.arguments = [r.appendingPathComponent("server/djay_server.py").path, "--no-open", "--port", String(serverPort)]   // (this account's port, or PHRASEDJ_SERVER's: a test copy beside a development server)
+            p.currentDirectoryURL = r.appendingPathComponent("server")
+            env["PHRASEDJ_BUNDLE"] = r.path
+            env["PATH"] = r.appendingPathComponent("bin").path + ":/usr/bin:/bin:/usr/sbin:/sbin"
+            env["PYTHONNOUSERSITE"] = "1"; env["PYTHONDONTWRITEBYTECODE"] = "1"   // (nothing from the user's own Python; the bundle stays as signed)
+            env.removeValue(forKey: "PYTHONPATH"); env.removeValue(forKey: "PYTHONHOME")
+        } else {
+            let home = AppDelegate.serverHome
+            guard FileManager.default.fileExists(atPath: home.appendingPathComponent("djay_server.py").path) else {
+                showServerMessage("Can't find djay_server.py beside the app (\(home.path)).")
+                return false
+            }
+            // (x86_64, as from Terminal: the server expects to run under Rosetta and starts the stem separator as arm64
+            // itself. arch and zsh exec it, so the process is the server and SIGTERM on quit reaches it)
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/arch")
+            p.arguments = ["-x86_64", "/bin/zsh", "-lc", "exec python3 djay_server.py --no-open --port \(serverPort)"]
+            p.currentDirectoryURL = home
+            env["PATH"] = "/usr/local/bin:/opt/homebrew/bin:" + (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
         }
-        djLog("server: started (pid %d)", p.processIdentifier)
-        return true
-    }
-
-    /// The packaged app's server: its Python, natively, from Resources/server.
-    private func startBundledServer(_ r: URL) -> Bool {
-        let logURL = AppDelegate.freshServerLog()
-        let p = Process()
-        p.executableURL = r.appendingPathComponent("python/bin/python3")
-        p.arguments = [r.appendingPathComponent("server/djay_server.py").path, "--no-open", "--port", String(serverPort)]   // (this account's port, or PHRASEDJ_SERVER's: a test copy beside a development server)
-        p.currentDirectoryURL = r.appendingPathComponent("server")
-        var env = ProcessInfo.processInfo.environment
-        env["PHRASEDJ_BUNDLE"] = r.path
-        env["PATH"] = r.appendingPathComponent("bin").path + ":/usr/bin:/bin:/usr/sbin:/sbin"
-        env["PYTHONNOUSERSITE"] = "1"; env["PYTHONDONTWRITEBYTECODE"] = "1"   // (nothing from the user's own Python; the bundle stays as signed)
-        env.removeValue(forKey: "PYTHONPATH"); env.removeValue(forKey: "PYTHONHOME")
         p.environment = env
-        if let log = try? FileHandle(forWritingTo: logURL) { log.seekToEndOfFile(); p.standardOutput = log; p.standardError = log }
+        if let log = try? FileHandle(forWritingTo: AppDelegate.freshServerLog()) { log.seekToEndOfFile(); p.standardOutput = log; p.standardError = log }
         p.standardInput = FileHandle.nullDevice
         p.terminationHandler = { [weak self] proc in
             DispatchQueue.main.async { MainActor.assumeIsolated {
-                guard let self, !quittingServer, bundledServer === proc else { return }
+                guard let self, !quittingServer, ownServer === proc else { return }
                 djLog("server: stopped (status %d)", proc.terminationStatus)
-                bundledServer = nil
-                if bundledRestarts < 1 { bundledRestarts += 1; _ = self.startBundledServer(r) }   // (once: a crash loop isn't hidden)
+                ownServer = nil
+                if ownRestarts < 1 { ownRestarts += 1; _ = self.startServer() }   // (once: a crash loop isn't hidden)
                 else { self.showServerMessage("The library server stopped. See ~/Library/Logs/PhraseDJ-server.log, then reopen Phrase DJ.") }
             } }
         }
@@ -149,15 +137,15 @@ extension AppDelegate {
             showServerMessage("Couldn't start the library server: \(error.localizedDescription)")
             return false
         }
-        bundledServer = p
+        ownServer = p
         djLog("server: started from the app (pid %d)", p.processIdentifier)
         return true
     }
 
-    /// Quitting: the packaged app's server stops with it (a development server keeps running, as before).
-    func stopBundledServer() {
+    /// Quitting: the server the app started stops with it (one started elsewhere, as by tools/dev.sh, keeps running).
+    func stopOwnServer() {
         quittingServer = true
-        guard let p = bundledServer, p.isRunning else { return }
+        guard let p = ownServer, p.isRunning else { return }
         p.terminate()
         let until = Date().addingTimeInterval(2)
         while p.isRunning && Date() < until { usleep(20_000) }
