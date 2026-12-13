@@ -48,15 +48,14 @@ def to_grid_bars(beats, downbeats):
         return {**g, "barsClean": 0.0}
     ibi = np.diff(arr)
 
-    def bar_at(t):
-        i = int(np.searchsorted(arr, t))
-        return bpb * float(np.median(ibi[max(0, i - 8):i + 8]))
+    # Each candidate starts up to nine possible jumps. Measure its local tempo once.
+    lengths = [bpb * float(np.median(ibi[max(0, i - 8):i + 8])) for i in np.searchsorted(arr, d)]
 
     n = len(d)
     best, prev = np.ones(n), np.full(n, -1)
     for j in range(1, n):
         for i in range(max(0, j - 9), j):
-            L = bar_at(d[i])
+            L = lengths[i]
             k = max(1, round((d[j] - d[i]) / L))
             err = abs((d[j] - d[i]) / k - L) / L
             gain = (1.0 if err < .12 else -1.5) - .25 * (k - 1)
@@ -64,25 +63,28 @@ def to_grid_bars(beats, downbeats):
                 best[j], prev[j] = best[i] + gain, i
     chain, j = [], int(np.argmax(best))
     while j >= 0:
-        chain.append(float(d[j]))
+        chain.append(j)
         j = int(prev[j])
     chain.reverse()
     if len(chain) < 4:
         return {**g, "barsClean": 0.0}
-    lead = [float(b) for b in arr[arr < chain[0] - .03]]
+    lead = [float(b) for b in arr[arr < d[chain[0]] - .03]]
     out, clean, total = list(lead), 0, 0
     fd = len(lead) % bpb
-    for a_, b_ in zip(chain, chain[1:]):
-        k = max(1, round((b_ - a_) / bar_at(a_)))
-        inner = arr[(arr >= a_ - .03) & (arr < b_ - .03)]
+    cuts = np.searchsorted(arr, d - .03)
+    for i, j in zip(chain, chain[1:]):
+        a_, b_ = float(d[i]), float(d[j])
+        k = max(1, round((b_ - a_) / lengths[i]))
+        inner = arr[cuts[i]:cuts[j]]
         total += k
         if len(inner) == k * bpb:
             clean += k
             out += [a_] + [float(x) for x in inner[1:]]
         else:
             out += [a_ + i * (b_ - a_) / (k * bpb) for i in range(k * bpb)]
-    out.append(chain[-1])
-    out += [float(b) for b in arr[arr > chain[-1] + .03]]
+    last = float(d[chain[-1]])
+    out.append(last)
+    out += [float(b) for b in arr[arr > last + .03]]
     return {**g, "beats": [round(b, 4) for b in out], "firstDownBeatIndex": fd,
             "bpm": round(60.0 / float(np.median(np.diff(out))), 2), "barsClean": round(clean / max(1, total), 3)}
 
