@@ -71,7 +71,8 @@ def main():
     # ---- 1. FLAC folders -> .stem.mp4
     for mp in sorted(glob.glob(os.path.join(OLD_STEMS, "*", "meta.json"))):
         uuid = os.path.basename(os.path.dirname(mp))
-        meta = json.load(open(mp))
+        with open(mp) as f:
+            meta = json.load(f)
         folder, files = meta.get("folder"), meta.get("files") or {}
         if not folder or not files:
             continue  # analysis-only record: nothing to convert

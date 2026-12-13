@@ -1,7 +1,7 @@
-// DJ Deck (test build): one deck on the native engine, with today's track page in a web view.
+// Phrase DJ (test build): one deck on the native engine, with today's track page in a web view.
 // The page sends commands (load, play, pause, seek, quantized jump, stem levels) through the "engine"
 // message handler; the app sends back events and the playhead ~60 times a second.
-// The Python server (djay_server.py on 127.0.0.1:8777) still provides the page, library, analysis and stems.
+// The Python server (phrasedj_server.py on 127.0.0.1:8777) still provides the page, library, analysis and stems.
 import AppKit
 import DeckEngine
 import WebKit
@@ -104,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         cfg.userContentController.addUserScript(WKUserScript(source: PageWatch.stallScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         cfg.mediaTypesRequiringUserActionForPlayback = []
         web = DragWebView(frame: .zero, configuration: cfg)
-        web.isInspectable = true  // Safari ▸ Develop ▸ DJ Deck, for debugging the page
+        web.isInspectable = true  // Safari ▸ Develop ▸ Phrase DJ, for debugging the page
         if CommandLine.arguments.contains("--always-draw") { alwaysDraw() }
         web.navigationDelegate = self
         web.uiDelegate = self   // (the pages' alert / confirm / prompt: JSDialogs.swift)
@@ -147,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             RunLoop.main.add(t, forMode: .common)
             DispatchQueue.global().asyncAfter(deadline: .now() + s + 5) { djLog("quit: --quit-after: still here 5 s on, exiting"); exit(0) }
         }
-        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
+        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
         timer = t
         NSApp.activate()
@@ -326,7 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             saveFile(m)
         case "dragFiles":   // a library row's drag starting: its songs' files go with it
             (web as? DragWebView)?.dragFiles((m["paths"] as? [String]) ?? [])
-        case "log":   // a page's script errors (and notes), into the system log: log show --predicate 'process == "DJDeck"'
+        case "log":   // a page's script errors (and notes), into the system log: log show --predicate 'process == "PhraseDJ"'
             djLog("page: %@", (m["msg"] as? String) ?? "")
         case let c where c.hasPrefix("dd.") || c.hasPrefix("audio."):
             handleTwoDeck(c, m)

@@ -5,6 +5,7 @@
 // drops, it reconnects every 5 s; a refused password or a station that's busy ends it with a message instead.
 import Foundation
 import Network
+import os
 
 final class RadioCast: CastSink, @unchecked Sendable {
     /// Where to send. The password isn't here: it's in the Keychain (BroadcastUI.swift).
@@ -18,16 +19,20 @@ final class RadioCast: CastSink, @unchecked Sendable {
     private let password: String
     private let q: DispatchQueue                     // the hub's queue: audio() comes on it, and everything here runs on it
     private var conn: NWConnection?
+    private var response = Data()                    // partial status line for the current connection, on q
     private var streaming = false, stopping = false
     private var pending = 0                          // bytes handed to the connection, not sent yet
     private var retry: DispatchWorkItem?
     private var info = ShowInfo(), sentTitle = ""
     private var rate: [(Date, Int)] = []
-    // read from the main thread for the window (a moment stale is fine)
-    private(set) var status = "Connecting…", error: String?
-    private(set) var reconnects = 0, kbps = 0, startedAt = Date()
-    private(set) var ended = false                   // the station said no (the app then turns it off, keeping `error`)
-    var changed: (() -> Void)?                       // status changed (called on the main thread)
+    struct Progress {
+        var status = "Connecting…", error: String?
+        var reconnects = 0, kbps = 0, startedAt = Date()
+        var ended = false   // the station said no (the app then turns it off, keeping `error`)
+    }
+    private let progress = OSAllocatedUnfairLock(initialState: Progress())
+    var snapshot: Progress { progress.withLock { $0 } }
+    @MainActor var changed: (() -> Void)?
 
     init(server: Server, password: String, queue: DispatchQueue) {
         self.server = server; self.password = password; q = queue
@@ -40,7 +45,7 @@ final class RadioCast: CastSink, @unchecked Sendable {
             self.stopping = true
             self.retry?.cancel(); self.retry = nil
             self.conn?.cancel(); self.conn = nil; self.streaming = false
-            djLog("radio: off (%d reconnects)", self.reconnects)
+            djLog("radio: off (%d reconnects)", self.snapshot.reconnects)
         }
     }
 
@@ -64,7 +69,7 @@ final class RadioCast: CastSink, @unchecked Sendable {
 
     private func connect() {
         guard !stopping, let port = NWEndpoint.Port(rawValue: UInt16(clamping: server.port)) else { return }
-        set(status: reconnects == 0 ? "Connecting…" : "Reconnecting…")
+        set { $0.status = $0.reconnects == 0 ? "Connecting…" : "Reconnecting…" }
         let c = NWConnection(host: NWEndpoint.Host(server.host), port: port, using: params)
         conn = c; streaming = false; pending = 0
         c.stateUpdateHandler = { [weak self, weak c] st in
@@ -89,34 +94,38 @@ final class RadioCast: CastSink, @unchecked Sendable {
         if !info.website.isEmpty { h += "Ice-Url: \(one(info.website))\r\n" }
         if !info.location.isEmpty { h += "Ice-Description: \(one(info.location))\r\n" }
         c.send(content: Data((h + "\r\n").utf8), completion: .contentProcessed { _ in })
-        var got = Data()
-        func read() {
-            c.receive(minimumIncompleteLength: 1, maximumLength: 2048) { [weak self] d, _, done, e in
-                guard let self, c === self.conn else { return }
-                if let d { got.append(d) }
-                guard let end = got.range(of: Data("\r\n".utf8)) else {
-                    if e != nil || done || got.count > 4096 { self.lost("the station closed the connection") } else { read() }
-                    return
-                }
-                let line = String(decoding: got[..<end.lowerBound], as: UTF8.self)
-                let code = Int(line.split(separator: " ").dropFirst().first ?? "") ?? 0
-                switch code {
-                case 100, 200: self.onAir()
-                case 401: self.refused("The station refused the user or password")
-                case 403, 409: self.refused("The station is busy: someone else is live on it")
-                case 404: self.refused("The station has no mount \(self.server.path)")
-                default: self.lost("the station answered \(line.isEmpty ? "nothing" : line)")
-                }
+        response.removeAll(keepingCapacity: true)
+        readResponse(c)
+    }
+
+    private func readResponse(_ c: NWConnection) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 2048) { [weak self] d, _, done, e in
+            guard let self, c === self.conn else { return }
+            if let d { self.response.append(d) }
+            guard let end = self.response.range(of: Data("\r\n".utf8)) else {
+                if e != nil || done || self.response.count > 4096 { self.lost("the station closed the connection") }
+                else { self.readResponse(c) }
+                return
+            }
+            let line = String(decoding: self.response[..<end.lowerBound], as: UTF8.self)
+            let code = Int(line.split(separator: " ").dropFirst().first ?? "") ?? 0
+            switch code {
+            case 100, 200: self.onAir()
+            case 401: self.refused("The station refused the user or password")
+            case 403, 409: self.refused("The station is busy: someone else is live on it")
+            case 404: self.refused("The station has no mount \(self.server.path)")
+            default: self.lost("the station answered \(line.isEmpty ? "nothing" : line)")
             }
         }
-        read()
     }
 
     private func onAir() {
-        streaming = true; error = nil; sentTitle = ""
-        if reconnects == 0 { startedAt = Date() }
+        streaming = true; sentTitle = ""
         djLog("radio: live on %@:%d%@%@", server.host, server.port, server.path, server.tls ? " (TLS)" : "")
-        set(status: "Live")
+        set {
+            $0.status = "Live"; $0.error = nil
+            if $0.reconnects == 0 { $0.startedAt = Date() }
+        }
         if !info.nowPlaying.isEmpty { sendTitle() }
     }
 
@@ -124,25 +133,31 @@ final class RadioCast: CastSink, @unchecked Sendable {
         guard streaming, let c = conn else { return }
         if pending > 240_000 { lost("the connection can't keep up"); return }     // ~10 s unsent at 192 kbps
         let d = adts(p.data)
-        pending += d.count
+        let size = d.count
+        pending += size
         c.send(content: d, completion: .contentProcessed { [weak self] e in
-            guard let self else { return }
-            self.pending -= d.count
-            if let e, c === self.conn { self.lost(e.localizedDescription) }
+            guard let self, c === self.conn else { return }
+            self.pending -= size
+            if let e { self.lost(e.localizedDescription) }
         })
         let now = Date()
         rate.append((now, d.count)); rate.removeAll { now.timeIntervalSince($0.0) > 5 }
-        if let first = rate.first { kbps = Int(Double(rate.reduce(0) { $0 + $1.1 }) * 8 / 1000 / max(1, now.timeIntervalSince(first.0))) }
+        if let first = rate.first {
+            let kbps = Int(Double(rate.reduce(0) { $0 + $1.1 }) * 8 / 1000 / max(1, now.timeIntervalSince(first.0)))
+            progress.withLock { $0.kbps = kbps }
+        }
     }
 
     /// The connection went: try again in 5 s.
     private func lost(_ why: String) {
         guard !stopping else { return }
         conn?.cancel(); conn = nil; streaming = false
-        reconnects += 1
-        error = "Lost the station (\(why)): trying again"
         djLog("radio: lost (%@), reconnecting", why)
-        set(status: "Reconnecting…")
+        set {
+            $0.reconnects += 1
+            $0.error = "Lost the station (\(why)): trying again"
+            $0.status = "Reconnecting…"
+        }
         let w = DispatchWorkItem { [weak self] in self?.connect() }
         retry = w; q.asyncAfter(deadline: .now() + 5, execute: w)
     }
@@ -150,13 +165,12 @@ final class RadioCast: CastSink, @unchecked Sendable {
     /// The station said no: no point trying again until something changes.
     private func refused(_ why: String) {
         conn?.cancel(); conn = nil; streaming = false
-        error = why; ended = true
         djLog("radio: %@", why)
-        set(status: "Off")
+        set { $0.error = why; $0.ended = true; $0.status = "Off" }
     }
 
-    private func set(status s: String) {
-        status = s
+    private func set(_ update: @Sendable (inout Progress) -> Void) {
+        progress.withLock(update)
         DispatchQueue.main.async { self.changed?() }
     }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Works out a song's beat grid and key from its audio, for djay_server's estimate queue. Reads one JSON line per song
+"""Works out a song's beat grid and key from its audio, for phrasedj_server's estimate queue. Reads one JSON line per song
 on stdin ({"uuid", "path", "algorithm"}), answers one JSON line on stdout, one song at a time, at low priority. Saves
 nothing. Runs in the stems Python (torch, librosa, beat_this, beatgrid):
 arch -arm64 stems/.venv/bin/python estimate_worker.py
@@ -16,9 +16,7 @@ import json
 import os
 import subprocess
 import sys
-import warnings
 
-warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "gridbench")]
 
@@ -190,6 +188,7 @@ def estimate(path, algorithm="hybrid"):
         g = {**bg, "phaseShare": (bt or {}).get("phaseShare"), "barsClean": (bt or {}).get("barsClean")}
         picked, model = "beatgrid", f"beatgrid-{importlib.metadata.version('beatgrid')}"
     else:
+        assert bt is not None  # beat_this_grid failed only if we had a beatgrid result
         g, picked, model = bt, "beat_this", f"beat_this-{MODEL} fluid"
     g["bpm"] = round(60 / steady_step(g["beats"]), 2)
     key, margin = pg.detect_key_learned(y, pg.audio.SR)

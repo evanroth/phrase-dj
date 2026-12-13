@@ -133,7 +133,7 @@ const n0 = n => (n || 0).toLocaleString();
 const AS = new URLSearchParams(location.search).get("as"), asHas = k => AS.split(",").includes(k);
 const djayHere = () => AS != null ? asHas("djay") : !!(ST && ST.djay && (ST.djay.app || ST.djay.libraryFound));
 let ST = null, step = 0, DATA = null;   // (the server's setup status; the step shown; the data folder picked here)
-// djay 6 and later keep the analysis they make in a form other apps can't read (djay_server.djay6_in_use)
+// djay 6 and later keep the analysis they make in a form other apps can't read (phrasedj_server.djay6_in_use)
 const DJAY6 = "djay Pro 6 keeps the analysis it makes in a form other apps can't read, so for songs only djay 6 has analysed, Phrase DJ works out the beat grid itself, from the audio.";
 const ESTIMATING = "in the background, about 15 seconds a song (a song you load on a deck goes first)";
 

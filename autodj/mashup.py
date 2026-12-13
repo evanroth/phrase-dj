@@ -241,7 +241,7 @@ def plan_vocal(o, a, n, st, p, avoid=()):
     best = None
     for x, xcost in (exits or [(None, 0.0)]):
         # bars of the instrumental alone between two acapellas: up to 4 (8 only when nothing else fits)
-        for G in ((0,) + tuple(g for g in ((2, 4) if rx < 1 else (2, 4, 8)) if g <= p["transitionMax"]) if x is not None else (None,)):
+        for G in ((0,) + tuple(g for g in ((2, 4) if rx < 1 else (2, 4, 8)) if g <= p["transitionMax"]) if x is not None else (0,)):
             Ls = [x + G] if x is not None else [b for b in sorted(og) if mb <= b <= o_end - room]
             for L in Ls:
                 if L not in og or L > o_end - room:
@@ -283,7 +283,7 @@ def plan_vocal(o, a, n, st, p, avoid=()):
     steps.sort(key=lambda s: (s["oBar"], s["deck"] != "vout"))
     r0 = x if (x is not None and G >= 2) else max(mb, L - 2)
     return {"kind": "vocal", "out": a.uuid if a is not None else None, "in": n.uuid, "carried": bool(st.get("carried")),
-            "exitOBar": x, "inOBar": L, "inEntryBar": E, "gap": G or 0, "segStart": E, "segEnd": nnat,
+            "exitOBar": x, "inOBar": L, "inEntryBar": E, "gap": G, "segStart": E, "segEnd": nnat,
             "tempo": {"fromBPM": T, "toBPM": T1, "fromOBar": r0, "toOBar": L}, "mul": q,
             "key": {"instMusic": kt, "atOBar": key_at, "score": ksc, "base": kbase},
             "steps": steps, "timeline": [f"bar {b + 1}: {t}" for b, t in sorted(tl, key=lambda z: z[0])],
@@ -379,7 +379,8 @@ def plan_beat(o, n, a, st, p, avoid=()):
             fx_at[(deck, bar)] = rng.choices(names, [table[x] for x in names])[0]
         return fx_at[(deck, bar)]
 
-    steps, tl = [{"oBar": s, "deck": "in", "kind": "start", "iBar": E, "groups": ""}], []
+    steps: list[dict] = [{"oBar": s, "deck": "in", "kind": "start", "iBar": E, "groups": ""}]
+    tl = []
     if ku:
         steps.append({"oBar": s, "deck": "in", "kind": "key", "part": "music", "semitones": ku})
 

@@ -184,7 +184,8 @@ def _stems_from_file(track):
     """Re-bin the stems from the .stem.mp4 when bars.npz was made on another grid (e.g. you moved
     the downbeat). Cached locally in phrasing/cache/, keyed by file and grid."""
     try:
-        meta = json.load(open(os.path.join(STEMS_CACHE, track["uuid"], "meta.json")))
+        with open(os.path.join(STEMS_CACHE, track["uuid"], "meta.json")) as f:
+            meta = json.load(f)
         path = meta.get("file")
         st = os.stat(path)
     except (OSError, ValueError, TypeError):

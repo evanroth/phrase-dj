@@ -28,7 +28,7 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
         controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: self)
         guard enabled else { djLog("updates: off (no feed or Sparkle key in this build)"); return }
         controller.startUpdater()
-        let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.watch() }
+        let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.watch() } }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -120,12 +120,16 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
 
     // MARK: SPUStandardUserDriverDelegate
 
-    var supportsGentleScheduledUpdateReminders: Bool { true }
+    nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
 
-    func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool) -> Bool {
-        guard busy() else { return true }
-        heldUpdate = true
-        djLog("updates: %@ found, held until the music stops", update.displayVersionString)
-        return false
+    nonisolated func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool) -> Bool {
+        // Sparkle's standard driver runs on the main thread, but its delegate lacks the annotation.
+        let version = update.displayVersionString
+        return MainActor.assumeIsolated {
+            guard busy() else { return true }
+            heldUpdate = true
+            djLog("updates: %@ found, held until the music stops", version)
+            return false
+        }
     }
 }

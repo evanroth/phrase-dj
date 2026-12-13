@@ -40,7 +40,8 @@ def load_edits(uuid, t):
     if not os.path.exists(path):
         return None
     try:
-        e = json.load(open(path))
+        with open(path) as f:
+            e = json.load(f)
         bpb, fd, nbars = t["beatsPerBar"], t["firstDownBeatIndex"], len(t["barStarts"])
         e = remap_by_time(e, t)
         secs = []
@@ -112,7 +113,7 @@ def remap_by_time(e, t):
         last = (bar, beat)
         secs.append({**z, "startBar": bar, "startBeat": beat})
     end = None
-    if e.get("end") and "t" in e["end"]:
+    if last is not None and e.get("end") and "t" in e["end"]:
         bar, beat = pos(e["end"]["t"])
         end = {**e["end"], "bar": bar, "beat": beat} if (bar, beat) > last else None
     return {**e, "sections": secs, "end": end, "bars": len(t["barStarts"])}
@@ -254,7 +255,8 @@ def analyze(uuid, use_audio=True, use_edits=True, use_cue_labels=True, **seg_kw)
     colors = {}
     try:   # your section edits hold their colors; a song without edits may have colors from the dice (other modes)
         path = os.path.join(EDITS, f"{uuid}.json") if edits else os.path.join(config.COLORS_DIR, f"{uuid}.json")
-        colors = json.load(open(path)).get("colors") or {}
+        with open(path) as f:
+            colors = json.load(f).get("colors") or {}
     except (OSError, ValueError):
         colors = {}
     if edits:  # your sections win; a cut may fall on any beat. Stats use the bars each section covers.
@@ -282,12 +284,13 @@ def analyze(uuid, use_audio=True, use_edits=True, use_cue_labels=True, **seg_kw)
         pieces = sorted(set(pieces) | {max(0, z["startBar"] - 1) for z in edits if z["startBeat"] == 1} | {nbars})
     else:
         for i, (s0, e0) in enumerate(zip(bounds, bounds[1:])):
+            cue = cue_of[i]
             sections.append({
                 "startBar": s0 + 1, "startBeat": 1, "endBar": e0, "bars": e0 - s0,
                 "start": round(time_at(s0), 3), "end": round(time_at(e0), 3),
                 "type": auto_types[i][0], "note": auto_types[i][1],
-                "confidence": 1.0 if cue_of[i] else (0.8 if i in carried else rl[i][1]),
-                **({"cue": cue_of[i][2]} if cue_of[i] else {}),
+                "confidence": 1.0 if cue else (0.8 if i in carried else rl[i][1]),
+                **({"cue": cue[2]} if cue else {}),
                 "energy": round(stats[i]["energy"], 3), "drums": round(stats[i]["drums"], 3),
                 "vocals": None if stats[i]["vocals"] is None else round(stats[i]["vocals"], 3),
                 "onGrid": (s0 - o) % 4 == 0,

@@ -7,16 +7,18 @@ import json
 import os
 import sys
 import tempfile
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import config  # noqa: E402
 import grid_edits  # noqa: E402
 import phrase_grids  # noqa: E402
 
-tmp = tempfile.mkdtemp()
+scratch = tempfile.TemporaryDirectory()
+tmp = scratch.name
 phrase_grids.DIR = os.path.join(tmp, "phrase-grids")
 config.GRID_DIR = os.path.join(tmp, "grid-edits")
-config.makedirs_on_drive = lambda p: os.makedirs(p, exist_ok=True)
+config.DRIVE = None
 config.SETTINGS["grids"] = {"useDjay": True, "algorithm": "hybrid"}   # (the defaults, whatever this Mac's settings say)
 U = "a" * 32
 EST = {"beats": [i * .5 for i in range(40)], "firstDownBeatIndex": 2, "beatsPerBar": 4, "bpm": 120.0, "key": 7, "keyMargin": .1,
@@ -42,20 +44,21 @@ ok("a djay grid: the estimate is ignored, the grid identical", grid_edits.apply(
 ok("the song lists see it, without its beats", "beats" not in phrase_grids.summaries()[U] and phrase_grids.summaries()[U]["bpm"] == 120.0)
 base = grid_edits.base_estimate(U, {})
 grid_edits.save_edit(U, {"tempoFactor": 2}, base)
-ok("an edit on the estimate says so", json.load(open(os.path.join(config.GRID_DIR, U + ".json")))["baseSource"] == "phrase")
+edit_path = Path(config.GRID_DIR, U + ".json")
+ok("an edit on the estimate says so", json.loads(edit_path.read_text())["baseSource"] == "phrase")
 g = grid_edits.apply(U, {})
 ok("the edit applies to the estimate", len(g["beats"]) == 79 and g["bpm"] == 240.0 and g["gridEdit"]["baseChanged"] is False)
 d = copy.deepcopy(DJAY)
 g = grid_edits.apply(U, d)
 ok("djay analyses it later: your edit stays on the estimate", len(g["beats"]) == 79 and g["bpm"] == 240.0)
-grid_edits.delete(U) if False else os.remove(os.path.join(config.GRID_DIR, U + ".json"))
+edit_path.unlink()
 d = copy.deepcopy(DJAY)
 ok("the edit removed: djay's grid", grid_edits.apply(U, d) == DJAY)
 grid_edits.save_edit(U, {"tempoFactor": 2}, DJAY)
 d = copy.deepcopy(DJAY)
 g = grid_edits.apply(U, d)
-ok("an edit on djay's grid stays on djay's grid", "baseSource" not in json.load(open(os.path.join(config.GRID_DIR, U + ".json"))) and g["bpm"] == 200.0 and "estimate" not in g)
-open(phrase_grids._path("b" * 32), "w").write("{not json")
+ok("an edit on djay's grid stays on djay's grid", "baseSource" not in json.loads(edit_path.read_text()) and g["bpm"] == 200.0 and "estimate" not in g)
+Path(phrase_grids._path("b" * 32)).write_text("{not json")
 ok("a damaged estimate is no estimate", grid_edits.apply("b" * 32, {}) == {})
 LATE = {**DJAY, "firstDownBeatIndex": 6, "alternateBeats": [1.0], "isStraightGrid": True}   # (beats finer than an edit rounds to; beat 1 past the first bar)
 grid_edits.save_edit("c" * 32, {"confirmed": True}, LATE)
@@ -75,5 +78,6 @@ g = grid_edits.apply(U, copy.deepcopy(DJAY))
 ok("Phrase's grids preferred: an edit made on djay's grid keeps djay's grid", g["bpm"] == 200.0 and "estimate" not in g)
 config.SETTINGS["grids"]["useDjay"] = True
 ok("djay's grids preferred again: djay's grid", grid_edits.apply(E, copy.deepcopy(DJAY)) == DJAY)
+scratch.cleanup()
 print("all passed" if not fails else f"{fails} FAILED")
 sys.exit(bool(fails))

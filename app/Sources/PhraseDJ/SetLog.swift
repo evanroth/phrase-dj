@@ -1,4 +1,4 @@
-// Set telemetry for DJDeck.log: enough to follow a set afterwards and find what went wrong, one line per event.
+// Local set log for PhraseDJ.log: enough to follow a set afterwards and find what went wrong, one line per event.
 // - every command the page sends the engine (the effect of every click, key and controller move): at once, or, for a
 //   knob, fader or scratch, one line once it settles (first → last value, how many moves, how long)
 // - while music plays, every 30 s: memory, CPU and GPU (the app, the library server and the helpers), the mixer's

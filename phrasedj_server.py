@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Local drop-a-track viewer for djay Pro.
 
-Usage:  python3 djay_server.py [--port 8777] [--no-open]
+Usage:  python3 phrasedj_server.py [--port 8777] [--no-open]
 Then drag a track from djay Pro (or its audio file from Finder) onto the page.
 
 Only listens on 127.0.0.1. Reads a copy of djay's library and re-copies it when
 djay writes changes, so cues and grids you edit show up on the next drop.
 """
+from __future__ import annotations
+
 import argparse
 import datetime
 import glob
@@ -27,6 +29,8 @@ import urllib.parse
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from _thread import LockType
+from typing import TypedDict
 from urllib.parse import parse_qs, unquote, urlparse
 
 import config  # (where things are: the settings, the packaged app's paths)
@@ -74,7 +78,8 @@ class Library:
             return
         if self.db:
             self.db.close()
-            shutil.rmtree(self.tmp, ignore_errors=True)
+            if self.tmp:
+                shutil.rmtree(self.tmp, ignore_errors=True)
         self.db, self.tmp = dx.open_db()
         self.stamp = stamp
         locs = {}
@@ -170,6 +175,7 @@ class Library:
     def load_history(self):
         """djay's History sessions (historySessions, historySessionItems: read only), newest first; each song once, in
         the order played; only songs in the library; empty sessions left out."""
+        assert self.db is not None
         known = {t["uuid"] for t in self.tracks}
         items = {}
         for key, data in self.db.execute("select key, data from database2 where collection='historySessionItems'"):
@@ -191,11 +197,12 @@ class Library:
             when = time.localtime(start)
             out.append({"id": key.upper(), "name": "History · " + time.strftime("%a %-d %b %Y, %H:%M", when), "date": start,
                         "path": [], "history": True, "tracks": tracks})
-        out.sort(key=lambda h: -h["date"])
+        out.sort(key=lambda h: h["date"], reverse=True)
         self.history = out
 
     def load_playlists(self):
         """djay's playlists and folders (mediaItemPlaylists), walked in djay's sidebar order."""
+        assert self.db is not None
         rows = {}
         for coll in ("mediaItemPlaylists", "mediaItemPlaylistItems"):
             rows[coll] = {}
@@ -420,7 +427,7 @@ h1 {{ margin:0; font-size:34px; }} .m {{ color:var(--muted); }} ul {{ margin:0; 
 
 PHRASING_PY = config.HELPER_PY
 
-# ---- stem separation: runs in the native-ARM venv (this server runs under Rosetta) ----
+# ---- stem separation: runs in the native-ARM venv ----
 sys.path.insert(0, os.path.join(HERE, "stems"))
 import paths as stempaths  # noqa: E402
 
@@ -520,7 +527,8 @@ def announce(job):
 
 def restore_queue():
     try:
-        pending = json.load(open(QUEUE_FILE))
+        with open(QUEUE_FILE) as f:
+            pending = json.load(f)
     except (OSError, ValueError):
         return 0
     for j in pending:
@@ -540,7 +548,12 @@ PAUSE_FILE = os.path.join(config.STATE_DIR, "stem_queue_paused")  # exists = pau
 # replaced Fast and High for playing. est: time against the song's length
 # (2026-11-24, BS-RoFormer for drums + bass, M2 Pro 16 GB: a vocal pass ~0.3× the song, drums + bass ~0.75×, writing ~0.07×;
 # Best measured 1.71× and 1.76×)
-QUALITIES = {"best": {"name": "Best", "est": 1.75}}
+class _Quality(TypedDict):
+    name: str
+    est: float
+
+
+QUALITIES: dict[str, _Quality] = {"best": {"name": "Best", "est": 1.75}}
 PIPELINE = 3   # stems/separate.py's "pipeline": stems made before it are worth separating again (2: Demucs, whose weights
 #   can't be sold, and loud songs lost part of each stem to OTHER; 1: more voice left in OTHER)
 QUALITY_RANK = {"fast": 0, "high": 1, "best": 2}   # (songs separated at Fast or High before: Best is worth doing)
@@ -678,7 +691,8 @@ def live_settings():
 
 def live_choice():
     try:
-        e = open(LIVE_FILE).read().strip()
+        with open(LIVE_FILE) as f:
+            e = f.read().strip()
     except OSError:
         e = ""
     return e if e == "off" or e == "auto" or e in LIVE_ENGINES else "auto"
@@ -753,7 +767,23 @@ def move_to_front(uuid):
 # own grids), one at a time, made the way Settings says (config.grids): on their own unless Settings turns that off
 # (estimate_auto), at once for a song loaded on a deck (estimate_now), else when you ask. It waits while music plays (the app's
 # pause, not one you make in the stems queue), but a song being loaded doesn't; it can be stopped ----
-EST = {"waiting": [], "current": None, "done": 0, "total": 0, "failed": {}, "finished": set(), "proc": None, "held": None, "stopping": False, "urgent": set()}
+class _EstimateQueue(TypedDict):
+    waiting: list[str]
+    current: str | None
+    done: int
+    total: int
+    failed: dict[str, str]
+    finished: set[str]
+    proc: subprocess.Popen[str] | None
+    held: str | None
+    stopping: bool
+    urgent: set[str]
+    startedAt: float | None
+    expected: float | None
+
+
+EST: _EstimateQueue = {"waiting": [], "current": None, "done": 0, "total": 0, "failed": {}, "finished": set(),
+                       "proc": None, "held": None, "stopping": False, "urgent": set(), "startedAt": None, "expected": None}
 EST_COND = threading.Condition()
 
 
@@ -850,6 +880,7 @@ def songs_remove(uuids):
         raise ValueError("only songs you dropped into Phrase DJ can be removed here: djay's stay in djay's library")
     with EST_COND:
         EST["waiting"][:] = [u for u in EST["waiting"] if u not in uuids]
+        EST["urgent"].difference_update(uuids)
     own_songs.remove(uuids)
     for u in uuids:
         sidebar.replace_song(u, None)
@@ -1162,6 +1193,7 @@ def onelib_targets():
     """Drives an export can go to: mounted volumes other than the startup disk that can be written (a USB drive or SD
     card): [{root, name, free, hasLibrary, format}]. Players read FAT32 and exFAT (and HFS+ on newer ones)."""
     out = []
+    data = os.path.realpath(config.STEMS_ROOT or "/") + os.sep   # (the drive Phrase DJ's data is on: never offered)
     try:
         names = sorted(os.listdir("/Volumes"))
     except OSError:
@@ -1169,7 +1201,8 @@ def onelib_targets():
     for n in names:
         root = os.path.join("/Volumes", n)
         try:
-            if os.path.realpath(root) == "/" or not os.path.isdir(root) or not os.access(root, os.W_OK):
+            real = os.path.realpath(root)
+            if real == "/" or data.startswith(real + os.sep) or not os.path.isdir(root) or not os.access(root, os.W_OK):
                 continue
             st = os.statvfs(root)
         except OSError:
@@ -1182,8 +1215,6 @@ def onelib_targets():
             fmt = ""
         out.append({"root": root, "name": n, "free": st.f_bavail * st.f_frsize, "hasLibrary": os.path.isfile(os.path.join(root, onelibrary.DB_REL)),
                     "format": fmt, "playerReadable": fmt in ("msdos", "exfat", "hfs", "")})
-    data = os.path.realpath(config.STEMS_ROOT or "/") + os.sep   # (the drive Phrase DJ's data is on: never offered)
-    out = [d for d in out if not data.startswith(os.path.realpath(d["root"]) + os.sep)]
     return sorted(out, key=lambda d: not d["playerReadable"])
 
 
@@ -1195,8 +1226,8 @@ def onelib_export_songs(uuids):
     out, missing = [], 0
     for u in dict.fromkeys(uuids):
         t = by.get(u)
-        path = next((p for p in (t or {}).get("paths", []) if os.path.isfile(p)), None)
-        if not path:
+        path = next((p for p in t.get("paths", []) if os.path.isfile(p)), None) if t else None
+        if not t or not path:
             missing += 1
             continue
         g = current_grid(u)   # (takes the lock itself)
@@ -1204,7 +1235,8 @@ def onelib_export_songs(uuids):
             rec = dx.get(LIB.db, "mediaItemUserData", u) or {}
         cues = [{"hotcue": c["number"], "time": c["time"], **({"endTime": c["endTime"]} if c.get("endTime") is not None else {}),
                  **({"name": c["comment"]} if c.get("comment") else {})}
-                for c in rec.get("cuePoints") or [] if isinstance(c.get("number"), int) and 1 <= c["number"] <= 8 and (c.get("time") or -1) >= 0]
+                for c in rec.get("cuePoints") or [] if isinstance(c.get("number"), int) and 1 <= c["number"] <= 8
+                and c.get("time") is not None and c["time"] >= 0]
         out.append({"uuid": u, "title": t["title"], "artist": t["artist"], "path": path, "duration": t["duration"], "bpm": t["bpm"],
                     "keyIndex": t.get("key"), "rating": t.get("rating"), "cues": cues,
                     "grid": {k: g.get(k) for k in ("beats", "firstDownBeatIndex", "beatsPerBar")}})
@@ -1244,8 +1276,20 @@ def _onelib_export_run(root, nodes):
 # itself is there (an unplugged drive empties nothing; songs dropped by hand never leave on their own). Polled every
 # WATCH_EVERY seconds, and at once after a change or "Check now": the standard library has no file events. A file
 # looked at already (in djay's library under another path, or unreadable) isn't read again until it changes.
-WATCH = {"lock": threading.Lock(), "wake": threading.Event(), "seen": {}, "last": None, "scanning": False,
-         "added": 0, "moved": 0, "removed": 0, "error": None}
+class _WatchState(TypedDict):
+    lock: LockType
+    wake: threading.Event
+    seen: dict[str, float]
+    last: float | None
+    scanning: bool
+    added: int
+    moved: int
+    removed: int
+    error: str | None
+
+
+WATCH: _WatchState = {"lock": threading.Lock(), "wake": threading.Event(), "seen": {}, "last": None, "scanning": False,
+                      "added": 0, "moved": 0, "removed": 0, "error": None}
 WATCH_EVERY = 120
 WATCH_BATCH = 200   # files a tag read (one helper process each)
 
@@ -1352,8 +1396,8 @@ def estimate_request(uuids, urgent=False):
         raise ValueError(f"{config.drive_label()} isn't connected, so an estimate can't be saved right now")
     with LOCK:
         by_id = LIB.by_id
-    added = []
-    for u in uuids:
+    added = dict.fromkeys(uuids)
+    for u in added:
         t = by_id.get(u)
         if not t:
             raise ValueError("that song isn't in your library")
@@ -1361,7 +1405,6 @@ def estimate_request(uuids, urgent=False):
             raise ValueError("that song has djay's grid, which is kept (Settings ▸ Library can prefer Phrase DJ's own)")
         if not _est_file(t):
             raise ValueError("this song's file isn't on this Mac: is its drive connected?")
-        added.append(u)
     with EST_COND:
         if not EST["waiting"] and not EST["current"]:
             EST.update(done=0, total=0, failed={}, finished=set())
@@ -1376,7 +1419,10 @@ def estimate_request(uuids, urgent=False):
             EST["waiting"][:0] = moved
             EST["urgent"].update(moved)
         # one song (asked for from its page) goes first; a whole library goes to the back
-        EST["waiting"][:0 if len(new) == 1 or urgent else len(EST["waiting"])] = new
+        if len(new) == 1 or urgent:
+            EST["waiting"][:0] = new
+        else:
+            EST["waiting"].extend(new)
         if urgent:
             EST["urgent"].update(new)
         EST["total"] += len(new)
@@ -1446,6 +1492,7 @@ def estimate_auto():
 def estimate_stop():
     with EST_COND:
         EST["waiting"].clear()
+        EST["urgent"].clear()
         if EST["proc"] and EST["current"]:
             EST["stopping"] = True
             EST["proc"].kill()
@@ -1471,10 +1518,11 @@ def estimate_status(uuid=None, queue=False):
     the one running first (a library shows them)."""
     with EST_COND:
         cur = EST["current"]
-        out = {"running": bool(cur or EST["waiting"]), "current": cur, "waiting": len(EST["waiting"]), "done": EST["done"], "total": EST["total"],
-               "failed": len(EST["failed"]), "held": EST["held"]}
-        if cur and EST.get("startedAt"):
-            out["elapsed"], out["expected"] = round(time.time() - EST["startedAt"], 2), EST.get("expected")
+        out: dict[str, object] = {"running": bool(cur or EST["waiting"]), "current": cur, "waiting": len(EST["waiting"]),
+                                  "done": EST["done"], "total": EST["total"], "failed": len(EST["failed"]), "held": EST["held"]}
+        started = EST["startedAt"]
+        if cur and started is not None:
+            out["elapsed"], out["expected"] = round(time.time() - started, 2), EST["expected"]
         if queue:
             out["queue"] = ([cur] if cur else []) + list(EST["waiting"])
         if uuid:
@@ -1526,7 +1574,7 @@ def estimate_worker():
         with EST_COND:
             while not EST["waiting"]:
                 if p:   # (nothing left to do: the model's memory goes back)
-                    p.stdin.close(); p.wait(); p = EST["proc"] = None
+                    p.communicate(); p = EST["proc"] = None
                 EST["held"] = None
                 EST_COND.wait()
         held = _est_held()
@@ -1535,7 +1583,7 @@ def estimate_worker():
             EST["held"] = None if urgent else held
             if held and not urgent:
                 if p:   # (its models' memory, several GB, goes back while the music plays; the next one starts them again)
-                    p.stdin.close(); p.wait(); p = EST["proc"] = None
+                    p.communicate(); p = EST["proc"] = None
                 EST_COND.wait(1)
                 continue
             if not EST["waiting"]:
@@ -1705,6 +1753,7 @@ def run_job(uuid, job):
             time.sleep(5)
     threading.Thread(target=watch, daemon=True).start()
     span, pinned = None, False  # (start %, end %) of the current model pass, for its own progress bar
+    assert p.stdout is not None  # stdout=PIPE
     for line in p.stdout:  # text mode turns the models' \r progress updates into lines
         heard[0] = time.monotonic()
         line = line.rstrip("\n")
@@ -2148,7 +2197,7 @@ def known_controllers():
             out.append({"name": p.get("name") or f, "maker": p.get("maker") or "", "models": p.get("models") or "",
                         "match": p.get("match") or [], "sound": own or bool(p.get("audioDevice")), "own": own,
                         "controls": len(p.get("controls") or [])})
-        out.sort(key=lambda c: (c["maker"].lower(), c["name"].lower()))
+        out.sort(key=lambda c: (str(c["maker"]).lower(), str(c["name"]).lower()))
         _KNOWN.update(sig=sig, list=out)
     return _KNOWN["list"]
 
@@ -2282,7 +2331,7 @@ def playlist_djay_xml(pid, without=(), only=None):
                  "Kind": DJ_KIND.get(os.path.splitext(f)[1].lower(), "Audio File"), "TotalTime": round(it.get("duration") or 0),
                  "Location": "file://localhost" + urllib.parse.quote(f)}
             if it.get("bpm"):
-                a["AverageBpm"] = "%.2f" % float(it["bpm"])
+                a["AverageBpm"] = f"{float(it['bpm']):.2f}"
             tracks.append("    <TRACK " + " ".join(f"{k}={qa(str(v))}" for k, v in a.items()) + "/>")
         keys.append(f'        <TRACK Key="{ids[f]}"/>')
     x = ['<?xml version="1.0" encoding="UTF-8"?>', '<DJ_PLAYLISTS Version="1.0.0">',
@@ -2331,7 +2380,13 @@ def _save_json(path, data):
     os.replace(tmp, path)
 
 
-RETRAIN = {"timer": None, "running": False, "again": False}
+class _RetrainState(TypedDict):
+    timer: threading.Timer | None
+    running: bool
+    again: bool
+
+
+RETRAIN: _RetrainState = {"timer": None, "running": False, "again": False}
 RETRAIN_LOCK = threading.Lock()
 
 
@@ -2394,15 +2449,15 @@ def stamp_times(uuid, sections, end, grid=None):
 def save_edits(uuid, body):
     """Validate and store section fixes from the viewer as phrasing/edits/<uuid>.json."""
     bars = int(body["bars"])
-    clean = []
+    clean, pos = [], []
     for z in body["sections"]:
         kind = str(z.get("type") or "")
         if kind not in config.SECTION_TYPES:
             raise ValueError(f"section type must be one of {', '.join(config.SECTION_TYPES)}")
         note = " ".join(str(z.get("note") or "").split())[:config.NOTE_MAX]
-        clean.append({"startBar": int(z["startBar"]), "startBeat": int(z.get("startBeat") or 1),
-                      "type": kind, "note": note})
-    pos = [(z["startBar"], z["startBeat"]) for z in clean]
+        bar, beat = int(z["startBar"]), int(z.get("startBeat") or 1)
+        pos.append((bar, beat))
+        clean.append({"startBar": bar, "startBeat": beat, "type": kind, "note": note})
     # (the first section may start before bar 1: pickup beats before the first downbeat, down to the track's first beat;
     # the analysis checks that against the grid)
     if (not clean or pos[0] < (-3, 1) or any(b <= a for a, b in zip(pos, pos[1:]))
@@ -2476,7 +2531,24 @@ def djson_found(uuid):
 # hashed once, ffmpeg reading the whole file; again only when the audio changed). Files Phrase DJ didn't write are left
 # alone and listed. And kept up to date: a song whose file Phrase DJ wrote is exported again after its grid or sections
 # change (Settings ▸ Meta-data ▸ Keep DJSON files up to date, on unless turned off).
-DJSON_BULK = {"state": "idle"}
+class _BulkExport(TypedDict, total=False):
+    state: str
+    name: str
+    only: str
+    total: int
+    done: int
+    written: int
+    unchanged: int
+    aside: int
+    other: list[str]
+    errors: list[str]
+    current: str | None
+    stop: bool
+    startedAt: float
+    finishedAt: float | None
+
+
+DJSON_BULK: _BulkExport = {"state": "idle"}
 DJSON_BULK_LOCK = threading.Lock()
 DJSON_TOUCHED = {}   # uuid -> its update's timer (a burst of edits: one export, after the last)
 
@@ -2543,7 +2615,6 @@ def djson_bulk_start(body):
     with DJSON_BULK_LOCK:
         if DJSON_BULK.get("state") == "running":
             raise ValueError("a DJSON export is already running")
-        DJSON_BULK.clear()
         DJSON_BULK.update(state="running", name=name, only=only, total=len(uuids), done=0, written=0, unchanged=0,
                           aside=0, other=[], errors=[], current=None, stop=False, startedAt=time.time(), finishedAt=None)
     threading.Thread(target=_djson_bulk_run, args=(uuids,), daemon=True).start()
@@ -2565,11 +2636,16 @@ def _djson_bulk_run(uuids):
             B = DJSON_BULK
             B["done"] += 1
             if r["result"] in ("written", "unchanged"):
-                B[r["result"]] += 1
+                if r["result"] == "written":
+                    B["written"] += 1
+                else:
+                    B["unchanged"] += 1
                 if r.get("why"):
                     B["aside"] += 1
             elif r["result"] == "other" and len(B["other"]) < 200:
-                B["other"].append(r["file"])
+                path = r["file"]
+                assert path is not None  # the existing sidecar we did not overwrite
+                B["other"].append(path)
             elif r["result"] == "error" and len(B["errors"]) < 200:
                 B["errors"].append(f"{names.get(u) or u}: {r.get('why')}")
     with DJSON_BULK_LOCK:
@@ -2600,7 +2676,7 @@ def djson_doc(body):
     try:
         return dp.djson.load(path)
     except (UnicodeDecodeError, json.JSONDecodeError) as e:
-        raise ValueError(f"that file isn't JSON ({e})")
+        raise ValueError(f"that file isn't JSON ({e})") from e
 
 
 def djson_preview(uuid, doc):
@@ -2805,6 +2881,7 @@ def autodj(req):
         if p is None or p.poll() is not None:
             p = AUTODJ["proc"] = subprocess.Popen([*config.HELPER_RUN, os.path.join(HERE, "autodj", "service.py")],
                                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        assert p.stdin is not None and p.stdout is not None  # stdin=PIPE, stdout=PIPE
         try:
             p.stdin.write(json.dumps(req) + "\n"); p.stdin.flush()
         except (BrokenPipeError, OSError):
@@ -3252,7 +3329,8 @@ def video_models():
             json.dump(names, f)
     except (OSError, ValueError):
         try:
-            names = json.load(open(idx))
+            with open(idx) as f:
+                names = json.load(f)
         except (OSError, ValueError):   # offline and never fetched: the models already here
             names = sorted(n for n in os.listdir(lib_dir) if MODEL_NAME.fullmatch(n)) if os.path.isdir(lib_dir) else []
     cdir = os.path.join(MODELS_DIR, "custom")
@@ -3296,13 +3374,13 @@ FILES = {
 }
 # The pages, each in skeleton(): path -> file here
 PAGES = {
-    "/": "drop_page.html",   # the outer viewer (search, drop a file); DJ Deck's SINGLE with no song is /single
-    "/autodj": "autodj.html",   # the Auto-DJ screen (plays in DJ Deck's two-deck engine)
-    "/mashup": "mashup.html",   # MASHUP: acapellas over instrumentals (DJ Deck's four-deck engine)
+    "/": "drop_page.html",   # the outer viewer (search, drop a file); Phrase DJ's SINGLE with no song is /single
+    "/autodj": "autodj.html",   # the Auto-DJ screen (plays in Phrase DJ's two-deck engine)
+    "/mashup": "mashup.html",   # MASHUP: acapellas over instrumentals (Phrase DJ's four-deck engine)
     "/twodeck": "twodeck.html", "/fourdeck": "twodeck.html",   # two- / four-deck mode: mixing by hand on the same engine (one page)
     "/welcome": "welcome.html",   # the onboarding (first launch; Settings ▸ Run setup again)
     "/settings": "settings.html",   # settings for every mode (tempo range, audio outputs, …)
-    "/video": "video.html",   # VIDEO: clips on a second screen (DJ Deck also serves this page itself)
+    "/video": "video.html",   # VIDEO: clips on a second screen (Phrase DJ also serves this page itself)
 }
 
 
@@ -3566,9 +3644,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(*phrasing(u.path.split("/")[3]))
         if u.path.startswith("/api/spotify") and not spotify_sync:
             return self.send(404, json.dumps({"error": "Spotify isn't part of this copy of Phrase DJ"}))
-        if u.path == "/api/spotify":   # Settings ▸ Library ▸ Spotify: the login, and the sync running (or last done)
+        if spotify_sync and u.path == "/api/spotify":   # Settings ▸ Library ▸ Spotify: the login, and the sync running (or last done)
             return self.send(200, json.dumps(spotify_sync.status()))
-        if u.path in ("/api/spotify/playlists", "/api/spotify/tracks"):   # the account's playlists; ?id=: one's tracks (?fresh=1: read again)
+        if spotify_sync and u.path in ("/api/spotify/playlists", "/api/spotify/tracks"):   # the account's playlists; ?id=: one's tracks (?fresh=1: read again)
             try:
                 fresh = bool(q.get("fresh"))
                 if u.path.endswith("playlists"):
@@ -4038,7 +4116,7 @@ class Handler(BaseHTTPRequestHandler):
                           f" (status after {first * 1000:.0f} ms) [{threading.current_thread().name}]",
                           file=sys.stderr, flush=True)
 
-    def log_message(self, fmt, *args):
+    def log_message(self, format, *args):
         pass
 
 
@@ -4073,6 +4151,11 @@ def dev_reload(srv):
         changed = [p for p in now.keys() | last.keys() if now.get(p) != last.get(p)]
         last = now
         if any(p.endswith(".py") for p in changed):
+            # A broken import during an edit must not take down the running library.
+            check = subprocess.run([sys.executable, "-c", "import phrasedj_server"], cwd=HERE)
+            if check.returncode:
+                print("--reload: import failed. Keeping the current server until the next Python edit.", flush=True)
+                continue
             print(f"--reload: {', '.join(os.path.relpath(p, HERE) for p in changed if p.endswith('.py'))} changed: starting again", flush=True)
             DEV["restart"] = True
             srv.shutdown()
@@ -4116,8 +4199,8 @@ def main():
         if resumed:
             print(f"Resumed {resumed} stem job(s) from before the restart.", flush=True)
     except OSError:
-        raise SystemExit(f"Port {args.port} is already in use. Try: python3 djay_server.py --port {args.port + 1}")
-    print(f"djay track viewer: {len(LIB.tracks)} tracks loaded. Open {url}  (Ctrl+C to stop)", flush=True)
+        raise SystemExit(f"Port {args.port} is already in use. Try: python3 phrasedj_server.py --port {args.port + 1}") from None
+    print(f"Phrase DJ: {len(LIB.tracks)} tracks loaded. Open {url}  (Ctrl+C to stop)", flush=True)
     meta = config.load_settings()["djay"].get("metadata") or config.DJAY_METADATA
     analysed, allowed = _analysed(meta) if os.path.isdir(meta) else (set(), True)
     print(f"djay analysis: {len(analysed)} songs readable" if allowed else "djay analysis: macOS won't let this server read it, so songs get Phrase DJ's grids",

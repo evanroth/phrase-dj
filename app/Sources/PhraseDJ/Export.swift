@@ -19,7 +19,7 @@ final class MixExport: @unchecked Sendable {
     let url: URL
     let totalFrames: Int, fadeFrames: Int
     private(set) var written = 0
-    let queue = DispatchQueue(label: "djdeck.export", qos: .userInitiated)
+    let queue = DispatchQueue(label: "phrasedj.export", qos: .userInitiated)
     private let proc = Process(), input = Pipe(), errors = Pipe()
     private var failed: String?
     private(set) var stemsMissing: String?   // (on `queue`)

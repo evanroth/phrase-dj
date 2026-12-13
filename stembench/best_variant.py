@@ -14,5 +14,6 @@ import separate  # noqa: E402
 
 separate.QUALITIES.update(old=["pass", "pass"], one=[], three=["pass", "pass"])
 if "old" in sys.argv:
-    separate.better_bass = lambda bass, inst: bass
-separate.main()
+    separate.main(bass_fn=lambda bass, inst: bass)
+else:
+    separate.main()

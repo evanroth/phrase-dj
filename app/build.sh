@@ -1,25 +1,28 @@
 #!/bin/zsh
-# Build DJ Deck as a native arm64 app (this Terminal runs under Rosetta, so force arm64),
+# Build Phrase DJ as a native arm64 app (this Terminal runs under Rosetta, so force arm64),
 # wrap it in an .app bundle and sign it ad hoc for running on this Mac.
 set -e
 cd "$(dirname "$0")"
+# The standalone package installs its own Python and models.
+if [[ $1 != --package ]]; then ../tools/setup.sh; fi
 arch -arm64 /usr/bin/swift build -c release --arch arm64
 BIN=$(arch -arm64 /usr/bin/swift build -c release --arch arm64 --show-bin-path)   # (where depends on the Swift version)
-APP=build/PhraseDJ.app   # (the executable inside keeps its name, DJDeck; the bundle id too, so permissions carry over)
+NAME=PhraseDJ   # Keep the existing bundle ID so permissions carry over.
+APP=build/$NAME.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/DJDeck" "$APP/Contents/MacOS/DJDeck"
+cp "$BIN/$NAME" "$APP/Contents/MacOS/$NAME"
 cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"   # (the icon: tools/make_icon.swift draws it)
 mkdir -p "$APP/Contents/Frameworks"
 ditto "$BIN/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"   # (updates: Updates.swift; ditto keeps its links)
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>Phrase DJ</string>
   <key>CFBundleDisplayName</key><string>Phrase DJ</string>
   <key>CFBundleIdentifier</key><string>local.djaypro.djdeck</string>
-  <key>CFBundleExecutable</key><string>DJDeck</string>
+  <key>CFBundleExecutable</key><string>$NAME</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleShortVersionString</key><string>0.1</string>

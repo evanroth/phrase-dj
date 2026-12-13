@@ -82,23 +82,23 @@ public final class CueRing: @unchecked Sendable {
     }
 }
 
-/// The headphone output: its own engine on its own device, playing the ring.
-public final class CueOutput {
-    public let engine = AVAudioEngine()
-    public let ring: CueRing
+/// The headphone output: control it on the main queue. Its render block only uses the ring and heartbeat.
+@MainActor public final class CueOutput {
+    public nonisolated let engine = AVAudioEngine()
+    public nonisolated let ring: CueRing
     public private(set) var deviceUID: String?
     private var node: AVAudioSourceNode?
     private var watch: NSObjectProtocol?
-    private var restartPending = false
+    private let pending = PendingRestart()
     /// Called (main queue) when the device went away and the output stopped.
     public var lost: (() -> Void)?
     let bufferFrames: UInt32 = 256
 
-    public init(ring: CueRing) {
+    public nonisolated init(ring: CueRing) {
         self.ring = ring
         let fmt = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
         unowned(unsafe) let r = ring
-        let node = AVAudioSourceNode(format: fmt) { [heartbeat] _, _, frameCount, abl -> OSStatus in
+        let node = AVAudioSourceNode(format: fmt) { @Sendable [heartbeat] _, _, frameCount, abl -> OSStatus in
             heartbeat.beat()   // (the output's alive: OutputHeartbeat)
             let bufs = UnsafeMutableAudioBufferListPointer(abl)
             guard bufs.count >= 2, let l = bufs[0].mData?.assumingMemoryBound(to: Float.self),
@@ -111,8 +111,8 @@ public final class CueOutput {
         engine.attach(node); engine.connect(node, to: engine.mainMixerNode, format: fmt)
     }
 
-    public var isRunning: Bool { engine.isRunning }
-    public let heartbeat = OutputHeartbeat()
+    public nonisolated var isRunning: Bool { engine.isRunning }
+    public nonisolated let heartbeat = OutputHeartbeat()
 
     /// About once a second: an output that stalled (OutputHeartbeat) started again on its device, or stopped (and
     /// `lost` called) if that's gone. True if either.
@@ -142,20 +142,14 @@ public final class CueOutput {
         deviceUID = uid
         // the device changed under it (a reconnect, a sample rate change): back on the same device, or stop if it's
         // gone. (a switch can send several back to back: once, a moment later, if it's still stopped then)
-        watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            guard let self, !self.restartPending else { return }
-            self.restartPending = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-                guard let self else { return }
-                self.restartPending = false
-                guard let uid = self.deviceUID, !self.engine.isRunning else { return }
-                let t0 = DispatchTime.now(), devs = listOutputDevices()
-                if devs.contains(where: { $0.uid == uid }) && self.start(deviceUID: uid, in: devs) {
-                    engineLog("headphone output restarted after a configuration change in \(msSince(t0)) ms"); return
-                }
-                engineLog("headphone output: its device is gone or won't start after a configuration change (\(msSince(t0)) ms)")
-                self.stop(); self.lost?()
+        watch = pending.observe(engine) { [weak self] _ in
+            guard let self, let uid = self.deviceUID, !self.engine.isRunning else { return }
+            let t0 = DispatchTime.now(), devs = listOutputDevices()
+            if devs.contains(where: { $0.uid == uid }) && self.start(deviceUID: uid, in: devs) {
+                engineLog("headphone output restarted after a configuration change in \(msSince(t0)) ms"); return
             }
+            engineLog("headphone output: its device is gone or won't start after a configuration change (\(msSince(t0)) ms)")
+            self.stop(); self.lost?()
         }
         return true
     }

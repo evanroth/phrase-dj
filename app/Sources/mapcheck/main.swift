@@ -111,6 +111,7 @@ print("\(engine.name): \(engine.controls.count) controls (\(engine.controls.filt
 
 var legacy = Legacy(), checked = 0, bad = 0, acted = 0
 var seenActions = Set<String>()
+@MainActor
 func one(_ st: UInt8, _ d1: UInt8, _ d2: UInt8) {
     let want = legacy.receive(st, d1, d2)
     let got = engine.handle(st, d1, d2, shift: legacy.shift)

@@ -47,8 +47,12 @@ def seed(lib, log=print):
     with LOCK:
         if _state().get("done"):
             return
+        # Source checkouts include the track list but not the recordings.
+        if not config.BUNDLE and not os.path.isdir(os.path.join(SRC, "files")):
+            return
         try:
-            spec = json.load(open(os.path.join(SRC, "songs.json")))
+            with open(os.path.join(SRC, "songs.json")) as f:
+                spec = json.load(f)
         except (OSError, ValueError):
             return   # (a source checkout without them: tools/make_demo.py)
         if not config.drive_ready():

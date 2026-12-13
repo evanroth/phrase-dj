@@ -1893,7 +1893,7 @@ function renderKey(k) {
   const el = $(`deck${k}`), dk = D[k], I = dk.info, kb = el.querySelector(".key");
   if (!I) { kb.innerHTML = "–"; kb.parentElement.title = ""; return; }
   const sh = I ? shiftAt(k, beatIndexAt(I, dk.t)) : { music: 0, vocals: 0 };
-  // (Phrase DJ's estimate when djay has no key: shown with ~, and never shifted to fit: djay_server.no_est_shift)
+  // (Phrase DJ's estimate when djay has no key: shown with ~, and never shifted to fit: phrasedj_server.no_est_shift)
   const est = I.keyIndex == null && I.keyEstimate != null, ki = est ? I.keyEstimate : I.keyIndex;
   const orig = keyOf(ki), now = keyOf(keyShift(ki, sh.vocals));
   if (!orig) { kb.innerHTML = "–"; kb.parentElement.title = "No key detected"; return; }

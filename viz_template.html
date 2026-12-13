@@ -660,7 +660,7 @@ button.join { font-size: 12px; padding: 3px 8px; }
 <div class="dj-panel" id="dj-panel" role="dialog" aria-labelledby="dj-h" hidden></div>
 <div class="cuetip" id="cuetip" hidden></div>
 <script type="application/json" id="data">__DATA__</script>
-<script>   // a script error goes to Phrase DJ's log (~/Library/Logs/DJDeck.log)
+<script>   // a script error goes to Phrase DJ's log (~/Library/Logs/PhraseDJ.log)
 addEventListener("error", e => { try { webkit.messageHandlers.engine.postMessage({ cmd: "log", msg: `page error: ${e.message} (line ${e.lineno})` }); } catch (_) {} });
 </script>
 <script src="/song-drop.js"></script>
@@ -876,7 +876,7 @@ const clampBar = b => Math.max(1, Math.min(b, Math.max(1, NBARS - spanBars() + 1
 const winStart = () => downbeats[view.bar - 1];
 const winEnd = () => { const i = FD + (view.bar - 1) * BPB + view.beats; return i < beats.length ? beats[i] : DUR; };
 function setBar(b) { view.bar = clampBar(b); stopPlay(); syncLoop(); drawOverview(); drawDetail(); if (typeof markCurrent === "function") markCurrent(); }
-// tell DJ Deck's engine where the loop is (it wraps on the exact sample); the browser wraps in followLoop
+// tell Phrase DJ's engine where the loop is (it wraps on the exact sample); the browser wraps in followLoop
 function syncLoop() {
   if (typeof NATIVE === "undefined" || !NATIVE || !AUD.el || !AUD.el.post) return;
   AUD.el.post(LOOP.on ? { cmd: "loop", start: winStart(), end: winEnd() } : { cmd: "loop", off: true });
@@ -1793,7 +1793,7 @@ $("facts").innerHTML = facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join(
 $("paths").innerHTML = (D.files || []).map(f => `<div>${esc(decodeURIComponent(f.replace("file://", "")))}</div>`).join("");
 $("foot").textContent = `Track ID ${D.uuid}. Read from djay's MediaLibrary.db and its .djayMetadata analysis file.`;
 
-/* ---------- phrasing (only when served by djay_server.py) ---------- */
+/* ---------- phrasing (only when served by phrasedj_server.py) ---------- */
 let PH = null;
 // Until the phrasing arrives (it's worked out afresh each time: ~1 s), the waveform takes its sections and colors from
 // the song's analysis the other modes use (cached: a few ms), so it opens in its own colors; and it isn't drawn at all
@@ -2153,7 +2153,7 @@ $("ph-reset").onclick = () => {
     .catch(err => setEditStatus(`Couldn't reset: ${err.message}`));
 };
 
-/* ---------- track playback (only when served by djay_server.py) ---------- */
+/* ---------- track playback (only when served by phrasedj_server.py) ---------- */
 const sectionAt = t => PH && PH.sections.find(z => t >= z.start && t < z.end);
 const barAtTime = t => (t < downbeats[0] ? 0 : barOf(beatBefore(t)));
 function currentSection() {
@@ -2162,7 +2162,7 @@ function currentSection() {
 }
 const ICON = { play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>', pause: '<svg viewBox="0 0 24 24"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>' };
 const AUD = { el: null, ok: false, used: false, t: 0, raf: 0, last: 0, wasIn: false };
-// Inside the DJ Deck app (app/), a native engine plays the audio: stems sample-locked, beat lock jumps on
+// Inside the Phrase DJ app (app/), a native engine plays the audio: stems sample-locked, beat lock jumps on
 // the exact sample. NativeAudio stands in for the <audio> element so the rest of the page works unchanged.
 const NATIVE = !!(window.__NATIVE_ENGINE && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine);
 const NAT = { stems: false, loaded: false };
@@ -2459,7 +2459,7 @@ function followLoop() {
     // fire a waiting jump on its lock line (checked every frame; a few ms early to cover the seek itself).
     // Any overshoot is carried over, so the jump keeps the beat's phase.
     // loop: crossing the end of the box jumps back to its start (overshoot carried, so the beat stays in phase)
-    // (DJ Deck's engine loops on the exact sample itself; an older DJ Deck build without loops gets this too)
+    // (Phrase DJ's engine loops on the exact sample itself; an older Phrase DJ build without loops gets this too)
     if ((!NATIVE || !NAT.loopEngine) && LOOP.on && AUD.wasIn && AUD.t >= winEnd() - 0.008 && AUD.t < winEnd() + 0.5) {
       seekTo(winStart() + Math.max(0, AUD.t - winEnd()), { exact: true }); AUD.t = AUD.el.currentTime;
     }
@@ -3119,7 +3119,7 @@ function initStems() {
   pollStems();
 }
 
-/* ---------- stem library (tracks with a saved STEM file; served by djay_server.py) ---------- */
+/* ---------- stem library (tracks with a saved STEM file; served by phrasedj_server.py) ---------- */
 // the library (library_panel.js, shared with TWO DECK and FOUR DECK): what's particular to this page
 const PANEL = LibPanel.create({ esc, keyOf, refBpm: () => null, isCurrent: u => u === D.uuid,
   lastHead: "", lastCell: () => "",
@@ -3410,7 +3410,7 @@ $("lib-big").onclick = () => setLibBig(!LOWER.big);
 addEventListener("keydown", e => { if (e.key === "Escape" && LOWER.big) setLibBig(false); });
 syncLower();
 try { if (EDITABLE) localStorage.setItem("djay.lastTrack", D.uuid); } catch (_) {}   // where the Auto-DJ's Stop comes back to
-if (window.Activity) Activity.mount($("ss-slot"));   // what's being separated (served by djay_server.py)
+if (window.Activity) Activity.mount($("ss-slot"));   // what's being separated (served by phrasedj_server.py)
 setBar(Math.max(1, barOf(nearestBeat(cues.length ? cues[0].time : 0))));
 drawAll();
 let rt; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(drawAll, 60); });

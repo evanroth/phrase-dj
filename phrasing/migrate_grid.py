@@ -76,7 +76,7 @@ def main():
                 moves.append(f"{z['startBar']}.{z.get('startBeat') or 1}→{bar}.{beat}")
             secs.append({**z, "startBar": bar, "startBeat": beat, "t": round(t, 4)})
         end = None
-        if e.get("end"):
+        if last is not None and e.get("end"):
             t = e["end"].get("t", at(e["end"]["bar"], e["end"].get("beat")))
             bar, beat = pos_at(nb, nfd, bpb, t)
             if (bar, beat) > last:

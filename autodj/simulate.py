@@ -21,7 +21,14 @@ for it in items:
     if r and r.get("barVocals"):
         tracks[it["uuid"]] = planner.Track(r)
 n = int(sys.argv[1]) if len(sys.argv) > 1 else 12
-cur = tracks.get(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] else max(tracks.values(), key=lambda t: sum(1 for x in tracks.values() if abs(x.bpm / t.bpm - 1) <= 0.05))
+if not tracks:
+    sys.exit("No tracks with vocal analysis are available.")
+if len(sys.argv) > 2 and sys.argv[2]:
+    if sys.argv[2] not in tracks:
+        sys.exit(f"No track with vocal analysis for UUID {sys.argv[2]}.")
+    cur = tracks[sys.argv[2]]
+else:
+    cur = max(tracks.values(), key=lambda t: sum(1 for x in tracks.values() if abs(x.bpm / t.bpm - 1) <= 0.05))
 h = {"round": 1, "played": {}}
 choose.record_play(h, cur.uuid, 0, 0)
 def key_note(pl):

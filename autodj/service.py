@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Auto-DJ helper process for djay_server.py (runs in the phrasing venv: numpy/scipy).
+"""Auto-DJ helper process for phrasedj_server.py (runs in the phrasing venv: numpy/scipy).
 
 Reads one JSON request per line on stdin, answers one JSON line on stdout. Keeps analysed tracks in memory
 (re-analysed when their sections, grid or stems change).
@@ -87,7 +87,8 @@ def vocal_activity(uuid, t):
     """Per bar, the share of the vocal stem's waveform that shows (its envelope, META-DATA/stems/<uuid>/peaks.json, at
     least planner.SUNG_LEVEL of full scale), or None without one."""
     try:
-        pk = json.load(open(os.path.join(config.STEMS_META, uuid, "peaks.json")))
+        with open(os.path.join(config.STEMS_META, uuid, "peaks.json")) as f:
+            pk = json.load(f)
         v, rate = base64.b64decode(pk["stems"]["vocals"]["max"]), float(pk["rate"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -104,7 +105,8 @@ def bar_gaps(uuid, t):
     stop or a choppy break that bar loudness averages away. {"all": the whole song, "V" / "D" / "B": each stem group
     alone (B: other + bass)}, or None without stems."""
     try:
-        pk = json.load(open(os.path.join(config.STEMS_META, uuid, "peaks.json")))
+        with open(os.path.join(config.STEMS_META, uuid, "peaks.json")) as f:
+            pk = json.load(f)
         rate = float(pk["rate"])
         env = {n: base64.b64decode(pk["stems"][n]["rms"]) for n in pk["stems"]}
     except (OSError, ValueError, KeyError, TypeError):
@@ -192,7 +194,8 @@ def artist_of(uuid):
 
 
 def handle_mashup(q):
-    p = {**mashup.DEFAULTS, **(q.get("params") or {})}
+    params = q.get("params") or {}
+    p = {**mashup.DEFAULTS, **params}
     keys = q.get("keys") or {}
 
     def key_of(t):
@@ -211,10 +214,10 @@ def handle_mashup(q):
             if t and (mashup.sings(t) or not vocals) and not any(mashup.same_song(t, x) for x in avoid):
                 out[u] = t
         return out
-    sess = p.get("session")
+    sess = params.get("session")
     if sess:   # an export: its own history
         h = SESSIONS.setdefault("m:" + sess, {"round": 1, "played": {}})
-        for e in p.get("plays") or []:
+        for e in params.get("plays") or []:
             choose.record_play(h, e["uuid"], int(e.get("entry") or 0), int(e.get("exit") or 0), artist_of(e["uuid"]), e.get("at"))
     else:
         h = mashup.load_history()
@@ -243,7 +246,7 @@ def handle_mashup(q):
     if what not in ("vocal", "beat"):
         return {"error": f"unknown mashup step {what}"}
     # a song already on any deck (the page's "loaded", playing or not) is never picked again: one song on two decks
-    loaded = set(p.get("loaded") or [])
+    loaded = set(params.get("loaded") or [])
     if force is not None and force.uuid in skip | loaded:
         return {"error": "that song is already on a deck"}
     vocs = pool([u for u in q.get("vocs") or [] if u not in loaded], True) if what == "vocal" else None

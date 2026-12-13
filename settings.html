@@ -826,7 +826,7 @@ async function watchScan() {
   note.textContent = msg; delete note.dataset.busy; $("watch-scan").disabled = false;
 }
 $("watch-scan").onclick = watchScan;
-// OneLibrary drives: import (onelibrary.py; djay_server onelib_*)
+// OneLibrary drives: import (onelibrary.py; phrasedj_server onelib_*)
 let OL = { drives: [], job: null, preview: null, root: null }, olT = 0;
 const olSize = b => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`;
 async function olLoad() {
@@ -873,7 +873,7 @@ async function olPreview(root) {
   };
 }
 $("ol-look").onclick = olLoad;
-// Serato's and rekordbox's libraries: import in place (serato_lib.py, rekordbox_lib.py; djay_server lib_*), followed as
+// Serato's and rekordbox's libraries: import in place (serato_lib.py, rekordbox_lib.py; phrasedj_server lib_*), followed as
 // OneLibrary's import is. Each app: its row's list (sr-list / rb-list), chooser and note
 const LIBAPP = { serato: { id: "sr", label: "Serato", lists: "crates", none: "No Serato library found (in ~/Music/_Serato_ or on a connected drive)." },
                  rekordbox: { id: "rb", label: "rekordbox", lists: "playlists", none: "No rekordbox library on this Mac." } };
@@ -933,7 +933,7 @@ async function olExportPick() {
 }
 $("ol-export").onclick = olExportPick;
 // Spotify: log in (one or more accounts), the account's playlists, sync them or some of their tracks; syncs queue
-// (spotify_sync.py; djay_server /api/spotify*)
+// (spotify_sync.py; phrasedj_server /api/spotify*)
 let SP = { st: null, pls: null, open: null, who: null, loading: false }, spT = 0;
 const spGet = async u => { const r = await fetch(u, { cache: "no-store" }), j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
 const spPost = async (act, body) => { const r = await fetch(`/api/spotify/${act}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }), j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
@@ -1504,7 +1504,7 @@ try { const v = +localStorage.getItem("djay.tempoRange"); if ([4, 6, 8, 10, 16, 
 $(`r${range}`).checked = true;
 document.querySelectorAll('input[name="range"]').forEach(r => r.onchange = () => { try { localStorage.setItem("djay.tempoRange", r.value); } catch (_) {} });
 
-// outputs (DJ Deck tells us the devices)
+// outputs (Phrase DJ tells us the devices)
 function outputs(d) {
   const name = x => `${x.name}${x.bluetooth ? " · Bluetooth (~0.2 s late)" : ""}`;
   const mainUid = d.main || (d.list.find(x => x.name === d.defaultName) || {}).uid || "";

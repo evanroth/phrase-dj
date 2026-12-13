@@ -19,32 +19,38 @@
 import AppKit
 import DeckEngine
 import IOKit.hid
+import os
 
-final class KontrolS3 {
-    static let productName = "Traktor Kontrol S3"
+/// The HID thread needs these controls immediately, even when the page is busy.
+private struct S3Controls: Sendable {
+    var active = [0, 1]                      // each side's deck (A / C, B / D)
+    var assigned: [Int?] = [nil, nil]        // AUTO-MODE: the engine deck a side plays instead (its scratch deck), Controllers.noDeck: none
+    var jogOn = [true, true]                 // the JOG button: touching the wheel scratches (off: it only nudges)
+    var xfSides: [Int] = [0, 1, -1, -1]      // each engine deck's crossfader side (0 left, 1 right, -1 not on it)
+    var xfCurve: Float = 0
+    var xf: Float = 0.5
+    var shift = [false, false]
+    var shifted: Bool { shift[0] || shift[1] }
+
+    // Apply each change under the same lock so an older cut can't overwrite a newer one.
+    func applyCuts(_ mixer: Mixer) {
+        for (i, dk) in mixer.decks.enumerated() {
+            let side = i < xfSides.count ? xfSides[i] : -1
+            dk.setCut(side < 0 ? 1 : Mixer.scratchCurve(xf, side: side, curve: xfCurve))
+        }
+    }
+}
+
+/// The manager, device, report buffers and jog history never leave this thread. The main actor
+/// posts commands to its run loop, not to a queue that could run alongside a report callback.
+private final class S3HID: NSObject {
     static let vendor = 0x17cc, product = 0x1900
-    unowned let ctl: Controllers
+    private weak var owner: KontrolS3?
     private let mixer: Mixer
+    private let controls: OSAllocatedUnfairLock<S3Controls>
     private var manager: IOHIDManager?
-    private var thread: Thread?
-    private var runLoop: CFRunLoop?
-    private var device: IOHIDDevice?                 // (HID thread)
+    private var device: IOHIDDevice?
     private let inBuf = UnsafeMutablePointer<UInt8>.allocate(capacity: 256)
-    /// Connected (main thread).
-    private(set) var connected = false
-
-    // ---- shared between the HID thread and the main one (under lk)
-    private let lk = NSLock()
-    private var deckCount = 2                        // the page's decks (FOUR DECK: 4)
-    private var active = [0, 1]                      // each side's deck (A / C, B / D)
-    private var assigned: [Int?] = [nil, nil]        // AUTO-MODE: the engine deck a side plays instead (its scratch deck), Controllers.noDeck: none
-    private var jogOn = [true, true]                 // the JOG button: touching the wheel scratches (off: it only nudges)
-    private var xfSides: [Int] = [0, 1, -1, -1]      // each engine deck's crossfader side (0 left, 1 right, -1 not on it)
-    private var xfCurve: Float = 0
-    private var xf: Float = 0.5
-    private var shift = [false, false]
-
-    // ---- the HID thread's
     private var r1 = [UInt8](repeating: 0, count: 22), have1 = false
     private var r2 = [Int](repeating: -1, count: 64), sent2 = [Int](repeating: -1, count: 64)   // (by offset: up to 0x3D)
     struct Jog {
@@ -56,36 +62,57 @@ final class KontrolS3 {
     private var jog = [Jog(), Jog()]
     static let ticksPerTurn = 768.0, secondsPerTurn = 1.8   // (a turn: 1.8 s of the song, a record at 33⅓)
 
-    // ---- the main thread's: lights
-    private var pageLights: [String: Int] = [:]       // the page's light states (MappingEngine.lightKey → value)
-    private var sentA: [UInt8] = [], sentAAt = 0.0
-    private var sentMeters: [UInt8] = [], sentMetersAt = 0.0
-    private var lightTimer: Timer?
-    private var fxDeck = 0                            // the deck the FX select buttons arm (the last channel FX button pressed)
-    private var pending: [String: (a: String, deck: Int, v: Double)] = [:], flushQueued = false
+    init(owner: KontrolS3, mixer: Mixer, controls: OSAllocatedUnfairLock<S3Controls>) {
+        self.owner = owner; self.mixer = mixer; self.controls = controls
+    }
+    deinit { inBuf.deallocate() }
 
-    init(ctl: Controllers, mixer: Mixer) {
-        self.ctl = ctl; self.mixer = mixer
-        let t = Thread { [weak self] in self?.hidThread() }
-        t.name = "Kontrol S3"; t.qualityOfService = .userInteractive
-        thread = t; t.start()
+    @MainActor private lazy var thread = Thread(target: self, selector: #selector(hidThread(_:)), object: nil)
+    @MainActor func start() {
+        thread.name = "Kontrol S3"; thread.qualityOfService = .userInteractive
+        thread.start()
+    }
+    private final class Command: NSObject, Sendable {
+        enum Action: Sendable { case releaseHand(Int), resendKnobs, send([UInt8]) }
+        let action: Action
+        init(_ action: Action) { self.action = action }
+    }
+    @MainActor private func post(_ action: Command.Action) {
+        perform(#selector(handle(_:)), on: thread, with: Command(action), waitUntilDone: false)
+    }
+    @MainActor func releaseHand(_ s: Int) { post(.releaseHand(s)) }
+    @MainActor func resendKnobs() { post(.resendKnobs) }
+    @MainActor func send(_ report: [UInt8]) { post(.send(report)) }
+
+    @objc private func handle(_ command: Command) {
+        switch command.action {
+        case .releaseHand(let s):
+            if jog[s].hand { letGo(s) }
+        case .resendKnobs:
+            for (o, a, deck, _) in Self.knobs where a != "pitch" && sent2[o] >= 0 {
+                let raw = sent2[o], v = raw == 2047 || raw == 2048 ? 0.5 : Double(raw) / 4095
+                DispatchQueue.main.async { [weak owner] in owner?.queue(a, deck, v) }
+            }
+        case .send(let report):
+            guard let device else { return }
+            _ = IOHIDDeviceSetReport(device, kIOHIDReportTypeOutput, CFIndex(report[0]), report, report.count)
+        }
     }
 
     // MARK: the HID thread
-    private func hidThread() {
+    @objc private func hidThread(_: Any?) {
         let m = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         IOHIDManagerSetDeviceMatching(m, [kIOHIDVendorIDKey: Self.vendor, kIOHIDProductIDKey: Self.product] as CFDictionary)
         let me = Unmanaged.passUnretained(self).toOpaque()
         IOHIDManagerRegisterDeviceMatchingCallback(m, { ctx, _, _, dev in
-            Unmanaged<KontrolS3>.fromOpaque(ctx!).takeUnretainedValue().attach(dev)
+            Unmanaged<S3HID>.fromOpaque(ctx!).takeUnretainedValue().attach(dev)
         }, me)
         IOHIDManagerRegisterDeviceRemovalCallback(m, { ctx, _, _, dev in
-            Unmanaged<KontrolS3>.fromOpaque(ctx!).takeUnretainedValue().detach(dev)
+            Unmanaged<S3HID>.fromOpaque(ctx!).takeUnretainedValue().detach(dev)
         }, me)
-        runLoop = CFRunLoopGetCurrent()
         IOHIDManagerScheduleWithRunLoop(m, CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue)
         let r = IOHIDManagerOpen(m, IOOptionBits(kIOHIDOptionsTypeNone))
-        if r != kIOReturnSuccess { djLog("controllers: %@: the USB (HID) manager wouldn't open (%d)", Self.productName, r) }
+        if r != kIOReturnSuccess { djLog("controllers: %@: the USB (HID) manager wouldn't open (%d)", KontrolS3.productName, r) }
         manager = m
         // the jog wheels' nudge ends when they stop (nothing more comes)
         let tm = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, CFAbsoluteTimeGetCurrent() + 0.05, 0.03, 0, 0) { [weak self] _ in self?.jogWatch() }
@@ -95,24 +122,24 @@ final class KontrolS3 {
     private func attach(_ dev: IOHIDDevice) {
         guard device == nil else { return }
         let r = IOHIDDeviceOpen(dev, IOOptionBits(kIOHIDOptionsTypeNone))
-        guard r == kIOReturnSuccess else { djLog("controllers: %@ found, but it wouldn't open (%d)", Self.productName, r); return }
+        guard r == kIOReturnSuccess else { djLog("controllers: %@ found, but it wouldn't open (%d)", KontrolS3.productName, r); return }
         device = dev; have1 = false; r2 = r2.map { _ in -1 }; sent2 = sent2.map { _ in -1 }; kf = kf.map { _ in KnobFilter() }; jog = [Jog(), Jog()]
         IOHIDDeviceRegisterInputReportWithTimeStampCallback(dev, inBuf, 256, { ctx, _, _, _, id, rep, len, _ in
-            Unmanaged<KontrolS3>.fromOpaque(ctx!).takeUnretainedValue().report(Int(id), rep, len)
+            Unmanaged<S3HID>.fromOpaque(ctx!).takeUnretainedValue().report(Int(id), rep, len)
         }, Unmanaged.passUnretained(self).toOpaque())
         // the knobs and faders where they are now (they only report when they move)
         var b = [UInt8](repeating: 0, count: 64); var n = CFIndex(b.count); b[0] = 2
         // (only as report 2 with its id first: a misread would set every fader wrong)
         if IOHIDDeviceGetReport(dev, kIOHIDReportTypeInput, 2, &b, &n) == kIOReturnSuccess, n >= 0x3F, b[0] == 2 { b.withUnsafeBufferPointer { report(2, UnsafeMutablePointer(mutating: $0.baseAddress!), n) } }
-        djLog("controllers: %@ connected (USB HID)", Self.productName)
-        DispatchQueue.main.async { [weak self] in self?.setConnected(true) }
+        djLog("controllers: %@ connected (USB HID)", KontrolS3.productName)
+        DispatchQueue.main.async { [weak owner] in owner?.setConnected(true) }
     }
     private func detach(_ dev: IOHIDDevice) {
         guard dev == device else { return }
         for s in 0..<2 where jog[s].hand { letGo(s) }
         device = nil
-        djLog("controllers: %@ disconnected", Self.productName)
-        DispatchQueue.main.async { [weak self] in self?.setConnected(false) }
+        djLog("controllers: %@ disconnected", KontrolS3.productName)
+        DispatchQueue.main.async { [weak owner] in owner?.setConnected(false) }
     }
     /// An input report (HID thread).
     private func report(_ id: Int, _ p: UnsafeMutablePointer<UInt8>, _ len: CFIndex) {
@@ -125,7 +152,7 @@ final class KontrolS3 {
     }
 
     // ---- report 1: buttons, encoders, jog wheels
-    enum Btn {
+    enum Btn: Sendable {
         case play, cue, shift, sync, keylock, hotcues, samples, pad(Int), browsePush, preview, star, libFocus, maxLib
         case loopPush, rev, flux, grid, jogBtn, jumpPush, jogTouch
         case deck(Int), pfl(Int), fxOn(Int), fxSel(Int), ext
@@ -163,14 +190,14 @@ final class KontrolS3 {
         for (i, m, side, btn) in Self.buttons where (old[i] ^ b[i]) & m != 0 {
             let down = b[i] & m != 0
             if case .jogTouch = btn { jogTouch(side, down, now); continue }
-            if case .shift = btn { lk.lock(); shift[side] = down; lk.unlock() }
-            DispatchQueue.main.async { [weak self] in self?.pressed(btn, side: side, down: down) }
+            if case .shift = btn { controls.withLock { $0.shift[side] = down } }
+            DispatchQueue.main.async { [weak owner] in owner?.pressed(btn, side: side, down: down) }
         }
         for (i, hi, side, which) in Self.encoders {
             let o = hi ? Int(old[i]) >> 4 : Int(old[i]) & 15, v = hi ? Int(b[i]) >> 4 : Int(b[i]) & 15
             guard o != v else { continue }
             let d = ((v - o + 8) & 15) - 8
-            DispatchQueue.main.async { [weak self] in self?.turned(which, side: side, by: d) }
+            DispatchQueue.main.async { [weak owner] in owner?.turned(which, side: side, by: d) }
         }
         for s in 0..<2 { jogMoved(s, b, now) }
     }
@@ -185,8 +212,7 @@ final class KontrolS3 {
     }
     /// The engine deck side `s` plays now (nil: none).
     private func engineDeck(_ s: Int) -> Int? {
-        lk.lock(); defer { lk.unlock() }
-        let d = assigned[s] ?? active[s]
+        let d = controls.withLock { $0.assigned[s] ?? $0.active[s] }
         return d < mixer.decks.count ? d : nil
     }
     /// The wheel touched on top: the record held where it is (the deck stops under the hand, as a record does), and
@@ -194,7 +220,7 @@ final class KontrolS3 {
     private func jogTouch(_ s: Int, _ down: Bool, _ now: Double) {
         jog[s].touched = down
         if !down { if jog[s].hand { letGo(s) }; return }
-        lk.lock(); let on = jogOn[s], sh = shift[0] || shift[1]; lk.unlock()
+        let (on, sh) = controls.withLock { ($0.jogOn[s], $0.shifted) }
         if on && !sh, let di = engineDeck(s) { _ = hold(s, di) }
     }
     /// The hand takes the record on deck `di` (HID thread): false if it has no song.
@@ -218,7 +244,7 @@ final class KontrolS3 {
         guard d != 0 else { return }
         let dt = Double((timer - j.timer) & 0xFFFFFF) / 400_000
         j.tick = tick; j.timer = timer
-        lk.lock(); let on = jogOn[s], sh = shift[0] || shift[1]; lk.unlock()
+        let (on, sh) = controls.withLock { ($0.jogOn[s], $0.shifted) }
         guard let di = engineDeck(s) else { return }
         let dk = mixer.decks[di]
         if j.touched && on && !sh {
@@ -233,28 +259,22 @@ final class KontrolS3 {
         // turned by its edge (or with shift: a search): nudged faster / slower while it turns, by its speed (a turn a
         // second: ±8%); with shift, a search (a second of the song a tick… a jump, its speed)
         j.lastMove = now
-        if sh { let v = Double(d) * 0.25; DispatchQueue.main.async { [weak self] in self?.page("seekBy", di, v) }; return }
+        if sh { let v = Double(d) * 0.25; DispatchQueue.main.async { [weak owner] in owner?.page("seekBy", di, v) }; return }
         let turns = dt > 0 ? Double(d) / Self.ticksPerTurn / max(dt, 0.002) : 0
         j.bend = max(-0.3, min(0.3, turns * 0.08))
-        if now - j.bendSentAt > 0.03 { j.bendSentAt = now; let v = j.bend; DispatchQueue.main.async { [weak self] in self?.page("jogBend", di, v) } }
+        if now - j.bendSentAt > 0.03 { j.bendSentAt = now; let v = j.bend; DispatchQueue.main.async { [weak owner] in owner?.page("jogBend", di, v) } }
     }
     /// Every 30 ms (HID thread): a wheel that stopped turning ends its nudge.
     private func jogWatch() {
         let now = CACurrentMediaTime()
         for s in 0..<2 where jog[s].bend != 0 && now - jog[s].lastMove > 0.08 {
             jog[s].bend = 0
-            if let di = engineDeck(s) { DispatchQueue.main.async { [weak self] in self?.page("jogBend", di, 0) } }
+            if let di = engineDeck(s) { DispatchQueue.main.async { [weak owner] in owner?.page("jogBend", di, 0) } }
         }
     }
     private func letGo(_ s: Int) {
         jog[s].hand = false
         if jog[s].deck >= 0 && jog[s].deck < mixer.decks.count { mixer.decks[jog[s].deck].scratch(false) }
-    }
-    /// A side's deck changes (assign, a deck button): a hand on the wheel lets go of the deck it held.
-    private func releaseHand(_ s: Int) {
-        guard let rl = runLoop else { return }
-        CFRunLoopPerformBlock(rl, CFRunLoopMode.defaultMode.rawValue) { [weak self] in if self?.jog[s].hand == true { self?.letGo(s) } }
-        CFRunLoopWakeUp(rl)
     }
 
     // ---- report 2: knobs and faders (12 bits)
@@ -301,31 +321,43 @@ final class KontrolS3 {
             guard out != sent2[o] else { continue }
             sent2[o] = out
             let v = out == 2047 || out == 2048 ? 0.5 : Double(out) / 4095
-            if a == "xf" { lk.lock(); xf = Float(v); lk.unlock(); applyCuts() }
+            if a == "xf" { controls.withLock { [mixer] in $0.xf = Float(v); $0.applyCuts(mixer) } }
             if a == "pitch" && first { continue }   // (the tempo faders: from their first move, not where they rest)
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                if a == "pitch" { if let d = self.pageDeck(side) { self.queue(a, d, 1 - v) } }   // (0 at the top: slower, as on a turntable)
-                else { self.queue(a, deck, v) }
+            DispatchQueue.main.async { [weak owner] in
+                guard let owner else { return }
+                if a == "pitch" { if let d = owner.pageDeck(side) { owner.queue(a, d, 1 - v) } }   // (0 at the top: slower, as on a turntable)
+                else { owner.queue(a, deck, v) }
             }
         }
     }
-    /// The crossfader on the decks (any thread): each deck on a side × that side's share (the curve), the others full.
-    private func applyCuts() {
-        lk.lock(); let x = xf, sides = xfSides, c = xfCurve; lk.unlock()
-        for (i, dk) in mixer.decks.enumerated() {
-            let side = i < sides.count ? sides[i] : -1
-            dk.setCut(side < 0 ? 1 : Mixer.scratchCurve(x, side: side, curve: c))
-        }
-    }
+}
 
-    // MARK: the main thread
-    private func setConnected(_ on: Bool) {
+// MARK: the main thread
+@MainActor final class KontrolS3 {
+    nonisolated static let productName = "Traktor Kontrol S3"
+    private unowned let ctl: Controllers
+    private let mixer: Mixer
+    private let controls = OSAllocatedUnfairLock(initialState: S3Controls())
+    private lazy var hid = S3HID(owner: self, mixer: mixer, controls: controls)
+    private(set) var connected = false
+    private var deckCount = 2                        // the page's decks (FOUR DECK: 4)
+    private var pageLights: [String: Int] = [:]       // the page's light states (MappingEngine.lightKey → value)
+    private var sentA: [UInt8] = [], sentAAt = 0.0
+    private var sentMeters: [UInt8] = [], sentMetersAt = 0.0
+    private var lightTimer: Timer?
+    private var fxDeck = 0                            // the deck the FX select buttons arm (the last channel FX button pressed)
+    private var pending: [String: (a: String, deck: Int, v: Double)] = [:], flushQueued = false
+
+    init(ctl: Controllers, mixer: Mixer) {
+        self.ctl = ctl; self.mixer = mixer
+        hid.start()
+    }
+    fileprivate func setConnected(_ on: Bool) {
         connected = on
         sentA = []; sentMeters = []; pageLights = [:]
         if on {
             lightTimer?.invalidate()
-            lightTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.showLights() }
+            lightTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.showLights() } }
         } else {
             lightTimer?.invalidate(); lightTimer = nil
             for d in mixer.decks { d.setCut(1) }
@@ -335,56 +367,46 @@ final class KontrolS3 {
     /// The page that's open: its decks (2, or FOUR DECK's 4), each engine deck's crossfader side (-1: not on it) and
     /// the curve; the faders and knobs sent again (the page takes them as they are).
     func pageOpened(decks: Int, sides: [Int]?, curve: Float?) {
-        lk.lock()
         deckCount = decks
-        if decks < 4 { active = [0, 1] }
-        if let sides { xfSides = sides }
-        if let curve { xfCurve = curve }
-        lk.unlock()
-        applyCuts()
-        resendKnobs()
+        controls.withLock { [mixer] state in
+            if decks < 4 { state.active = [0, 1] }
+            if let sides { state.xfSides = sides }
+            if let curve { state.xfCurve = curve }
+            state.applyCuts(mixer)
+        }
+        hid.resendKnobs()
     }
     func setCrossfader(sides: [Int]?, curve: Float?, position: Float?) {
-        lk.lock()
-        if let sides { xfSides = sides }
-        if let curve { xfCurve = curve }
-        if let position { xf = max(0, min(1, position)) }
-        lk.unlock()
-        applyCuts()
+        controls.withLock { [mixer] state in
+            if let sides { state.xfSides = sides }
+            if let curve { state.xfCurve = curve }
+            if let position { state.xf = max(0, min(1, position)) }
+            state.applyCuts(mixer)
+        }
     }
     /// The page left: the crossfader off the decks.
     func pageLeft() {
-        lk.lock(); xfSides = [-1, -1, -1, -1]; lk.unlock()
-        for d in mixer.decks { d.setCut(1) }
-    }
-    private func resendKnobs() {
-        guard let rl = runLoop else { return }
-        CFRunLoopPerformBlock(rl, CFRunLoopMode.defaultMode.rawValue) { [weak self] in
-            guard let self else { return }
-            for (o, a, deck, _) in Self.knobs where a != "pitch" && self.sent2[o] >= 0 {
-                let raw = self.sent2[o], v = raw == 2047 || raw == 2048 ? 0.5 : Double(raw) / 4095
-                DispatchQueue.main.async { [weak self] in self?.queue(a, deck, v) }
-            }
+        controls.withLock { [mixer] in
+            $0.xfSides = [-1, -1, -1, -1]
+            $0.applyCuts(mixer)
         }
-        CFRunLoopWakeUp(rl)
     }
     func assign(_ s: Int, deck: Int?) {
         guard (0...1).contains(s) else { return }
-        lk.lock(); let was = assigned[s]; assigned[s] = deck; lk.unlock()
-        if was != deck { releaseHand(s) }
+        let was = controls.withLock { let was = $0.assigned[s]; $0.assigned[s] = deck; return was }
+        if was != deck { hid.releaseHand(s) }
     }
     /// The deck index the page knows a side's presses by: FOUR DECK the side's deck; else the side (AUTO-MODE plays
     /// its scratch deck from the side it's on itself).
-    private func pageDeck(_ s: Int) -> Int? {
-        lk.lock(); defer { lk.unlock() }
-        return deckCount >= 4 ? active[s] : s
+    fileprivate func pageDeck(_ s: Int) -> Int? {
+        deckCount >= 4 ? controls.withLock { $0.active[s] } : s
     }
-    private func page(_ a: String, _ deck: Int, _ v: Double = 1) {
-        lk.lock(); let sh = shift[0] || shift[1]; lk.unlock()
+    fileprivate func page(_ a: String, _ deck: Int, _ v: Double = 1) {
+        let sh = controls.withLock { $0.shifted }
         ctl.app.emitADJ("midi", ["a": a, "deck": deck, "v": v, "shift": sh])
     }
     /// A knob or fader to the page: at most every 10 ms each (its latest value).
-    private func queue(_ a: String, _ deck: Int, _ v: Double) {
+    fileprivate func queue(_ a: String, _ deck: Int, _ v: Double) {
         pending["\(a).\(deck)"] = (a, deck, v)
         guard !flushQueued else { return }
         flushQueued = true
@@ -399,7 +421,7 @@ final class KontrolS3 {
     // changes): each is given as a made-up MIDI message (channel 0 the left deck, 1 the right, 2 the mixer), so it maps
     // like any controller's. What stays the S3's own (fixed there too): Shift, JOG, the deck buttons, FX
     // select 1-3 (the last FX button's deck), the jog wheels and the knobs and faders (the app's mixer).
-    static func message(_ b: Btn, side s: Int) -> (ch: Int, num: Int)? {
+    private static func message(_ b: S3HID.Btn, side s: Int) -> (ch: Int, num: Int)? {
         switch b {
         case .play: return (s, 0)
         case .cue: return (s, 1)
@@ -440,15 +462,22 @@ final class KontrolS3 {
         for e in es { page(e.a, own ? (pageDeck(s) ?? s) : e.deck, e.v) }
         return true
     }
-    private func pressed(_ b: Btn, side s: Int, down: Bool) {
-        lk.lock(); let sh = shift[0] || shift[1], four = deckCount >= 4; lk.unlock()
+    fileprivate func pressed(_ b: S3HID.Btn, side s: Int, down: Bool) {
+        let sh = controls.withLock { $0.shifted }, four = deckCount >= 4
         // the S3's own, whatever the mapping
         switch b {
-        case .play, .cue, .pad: if down { releaseHand(s) }   // (a hand on the record lets go)
+        case .play, .cue, .pad: if down { hid.releaseHand(s) }   // (a hand on the record lets go)
         case .jogBtn:
-            if down { lk.lock(); jogOn[s].toggle(); let on = jogOn[s]; lk.unlock(); djLog("controllers: S3 %@ jog wheel: %@", s == 0 ? "left" : "right", on ? "touch scratches" : "nudges only") }
+            if down {
+                let on = controls.withLock { $0.jogOn[s].toggle(); return $0.jogOn[s] }
+                djLog("controllers: S3 %@ jog wheel: %@", s == 0 ? "left" : "right", on ? "touch scratches" : "nudges only")
+            }
         case .deck(let k):
-            if down, four { lk.lock(); let was = active[s]; active[s] = k; lk.unlock(); if was != k { releaseHand(s) }; djLog("controllers: S3 %@ side plays deck %d", s == 0 ? "left" : "right", k + 1) }
+            if down, four {
+                let was = controls.withLock { let was = $0.active[s]; $0.active[s] = k; return was }
+                if was != k { hid.releaseHand(s) }
+                djLog("controllers: S3 %@ side plays deck %d", s == 0 ? "left" : "right", k + 1)
+            }
         case .fxOn(let k): if down { fxDeck = k }
         case .fxSel(let i): if down && (1...3).contains(i) && !ctl.learning { page("fxSlot", fxDeck, Double(i - 1)) }
         default: break
@@ -460,8 +489,8 @@ final class KontrolS3 {
         }
         showLights()
     }
-    private func turned(_ which: Int, side s: Int, by n: Int) {
-        lk.lock(); let sh = shift[0] || shift[1]; lk.unlock()
+    fileprivate func turned(_ which: Int, side s: Int, by n: Int) {
+        let sh = controls.withLock { $0.shifted }
         // the browse / loop / beatjump knobs: CC 0 / 1 / 2 on the side's channel, a click ±1 (as an endless knob's)
         _ = mapped(0xB0 | UInt8(s), which, UInt8(n & 0x7F), side: s, shift: sh)
     }
@@ -498,7 +527,8 @@ final class KontrolS3 {
     static let deckColors: [C] = [.sky, .sky, .orange, .orange]
     private func showLights() {
         guard connected else { return }
-        lk.lock(); let act = active, four = deckCount >= 4, jo = jogOn, sh = shift, asg = assigned; lk.unlock()
+        let four = deckCount >= 4
+        let (act, jo, sh, asg) = controls.withLock { ($0.active, $0.jogOn, $0.shift, $0.assigned) }
         var a = [UInt8](repeating: 0, count: 83); a[0] = 0x80
         let plain = { (on: Bool) -> UInt8 in on ? 0x77 : 0x20 }
         for s in 0..<2 {
@@ -539,7 +569,7 @@ final class KontrolS3 {
             // the jog ring: where the record is in its turn (1.8 s a turn), a segment lit, while it plays
             if eng < mixer.decks.count, mixer.decks[eng].isLoaded {
                 let dk = mixer.decks[eng], t = Double(max(0, dk.position - dk.inputLatency)) / sampleRate
-                let seg = Int((t / Self.secondsPerTurn).truncatingRemainder(dividingBy: 1) * 8) % 8
+                let seg = Int((t / S3HID.secondsPerTurn).truncatingRemainder(dividingBy: 1) * 8) % 8
                 a[(s == 0 ? 0x43 : 0x4B) + seg] = 0x7F
             }
         }
@@ -559,7 +589,7 @@ final class KontrolS3 {
         let now = CACurrentMediaTime()
         guard a != sentA || now - sentAAt > 1 else { return }
         sentA = a; sentAAt = now
-        send(a)
+        hid.send(a)
     }
     /// The level meters (from the tick: each channel's peak, linear; the master's).
     func showMeters(_ peaks: [Float], master: Float) {
@@ -577,15 +607,6 @@ final class KontrolS3 {
         let now = CACurrentMediaTime()
         guard b != sentMeters || now - sentMetersAt > 1 else { return }
         sentMeters = b; sentMetersAt = now
-        send(b)
-    }
-    private func send(_ r: [UInt8]) {
-        guard let rl = runLoop else { return }
-        CFRunLoopPerformBlock(rl, CFRunLoopMode.defaultMode.rawValue) { [weak self] in
-            guard let dev = self?.device else { return }
-            var r = r
-            _ = IOHIDDeviceSetReport(dev, kIOHIDReportTypeOutput, CFIndex(r[0]), &r, r.count)
-        }
-        CFRunLoopWakeUp(rl)
+        hid.send(b)
     }
 }

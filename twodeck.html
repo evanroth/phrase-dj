@@ -1754,7 +1754,7 @@ function play(k, opt = {}) {
   const at = performance.now(); dk.playAt = at;
   setTimeout(() => {   // the engine reports it playing within a few ticks; if not, say so and log why
     if (D[k].playing || dk.playAt !== at || (dk.pausedAt || 0) > at) return;   // (or it was paused / pressed again meanwhile)
-    dk.note = `Deck ${k + 1} didn't start (details in ~/Library/Logs/DJDeck.log)`; renderHead(k);
+    dk.note = `Deck ${k + 1} didn't start (details in ~/Library/Logs/PhraseDJ.log)`; renderHead(k);
     post({ cmd: "dd.state", why: `deck ${k + 1} PLAY didn't start · page: ${dk.uuid} sync ${dk.sync} pitch ${dk.pitch.toFixed(2)} t ${dk.t.toFixed(3)} · last report ${Math.round(performance.now() - D[k].at)} ms ago` });
   }, 700 + start * 1000); dk.playing = true; dk.at = performance.now(); renderTransport(k);
 }

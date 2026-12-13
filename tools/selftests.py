@@ -6,7 +6,7 @@ Needs: a built app (app/build.sh), a server from this folder already running (it
 djay's library. Plays nothing aloud (--silent), leaves the controllers alone, touches no saved settings or playlists.
 The app's windows open behind yours (open -g); expect it in the Dock while it runs.
 
-    python3 djay_server.py --port 8790 --no-open &       (then:)
+    python3 phrasedj_server.py --port 8790 --no-open &       (then:)
     python3 tools/selftests.py [--only sync,flow] [--server http://127.0.0.1:8790] [--json out.json] [--list]
 
 Exit status 1 when any test fails. --json writes every number, to compare two runs (e.g. main vs a branch).
@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG = os.path.expanduser("~/Library/Logs/DJDeck.log")
+LOG = os.path.expanduser("~/Library/Logs/PhraseDJ.log")
 CRASHES = os.path.expanduser("~/Library/Logs/PhraseDJ/crashes")
 
 # (name, page with {a} {b} {c} {d} {plain} filled in, seconds). Left out: tests that need a person, a device, a folder
@@ -95,11 +95,11 @@ def pick_songs(server):
     plain = next((t["uuid"] for t in get(server, "/api/search?q=" + urllib.parse.quote("e"))
                   if t["uuid"] not in have and t.get("duration", 0) > 120), s[0])
     return {"a": s[0], "b": s[1], "c": s[2 % len(s)], "d": s[3 % len(s)], "plain": plain,
-            "allstems": "00000000-0000-0000-0000-000000000000"}   # (MASHUP's playlists: All Stems, djay_server.ALL_STEMS)
+            "allstems": "00000000-0000-0000-0000-000000000000"}   # (MASHUP's playlists: All Stems, phrasedj_server.ALL_STEMS)
 
 
 def read_from(offset):
-    """The app's log written since `offset` (across a rotation to DJDeck.1.log)."""
+    """The app's log written since `offset` (across a rotation to PhraseDJ.1.log)."""
     size = os.path.getsize(LOG)
     if size < offset:   # rotated mid-run: the rest of the old file, then the new one
         with open(LOG.replace(".log", ".1.log"), "rb") as f:

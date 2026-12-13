@@ -2,12 +2,13 @@
 // gets anything; every other address is "not found". It runs only while the friends stream is on.
 //   GET /listen/<key>   the listening page (a play button, the show's details, what's playing)
 //   GET /live/<key>     the stream: AAC (ADTS) over HTTP, as internet radio sends it (browsers, VLC, phones play it)
-//   GET /now/<key>      the show as JSON (whether it's on, details, what's playing, listeners); other DJ Decks'
+//   GET /now/<key>      the show as JSON (whether it's on, details, what's playing, listeners); other Phrase DJs'
 //                       "Friends live now" list reads it
 // Each listener gets the last ~2 s at once (so it starts quickly), then the stream as it comes. One that can't keep
 // up (its unsent audio past ~10 s) is dropped.
 import Foundation
 import Network
+import os
 
 struct ShowInfo: Codable {
     var name = "", location = "", genre = "", website = "", notes = ""
@@ -16,25 +17,46 @@ struct ShowInfo: Codable {
 
 final class FriendsServer: CastSink {
     let port: UInt16, key: String
-    var maxListeners = 20
-    var info = ShowInfo()                              // set on the hub's queue
-    private(set) var listeners = 0, peak = 0, served = 0
     private let queue: DispatchQueue
-    private var listener: NWListener?
-    private var clients: [ObjectIdentifier: Client] = [:]
-    private var backlog: [Data] = []                   // the last ~2 s of ADTS frames
     private let since = Date()
-    var failed: ((String) -> Void)?                    // the port couldn't be opened (main thread)
+    @MainActor var failed: ((String) -> Void)?
 
-    final class Client {
+    private final class Client: Sendable {
         let conn: NWConnection
-        var pending = 0
+        let pending = OSAllocatedUnfairLock(initialState: 0)
         init(_ c: NWConnection) { conn = c }
     }
 
-    init(port: UInt16, key: String, queue: DispatchQueue) {
-        self.port = port; self.key = key; self.queue = queue
+    struct Counts {
+        var listeners = 0, peak = 0, served = 0
     }
+
+    private struct Request {
+        let conn: NWConnection
+        var head = Data()
+    }
+
+    private struct State {
+        var maxListeners: Int
+        var info = ShowInfo()
+        var counts = Counts()
+        var listener: NWListener?
+        var requests: [ObjectIdentifier: Request] = [:]
+        var clients: [ObjectIdentifier: Client] = [:]
+        var backlog: [Data] = []   // the last ~2 s of ADTS frames
+    }
+
+    // The hub queue orders audio and network callbacks. The UI only reads a snapshot.
+    private let state: OSAllocatedUnfairLock<State>
+    var counts: Counts { state.withLock { $0.counts } }
+
+    init(port: UInt16, key: String, queue: DispatchQueue, maxListeners: Int) {
+        self.port = port; self.key = key; self.queue = queue
+        state = OSAllocatedUnfairLock(initialState: State(maxListeners: maxListeners))
+    }
+
+    func setMaxListeners(_ max: Int) { queue.async { self.state.withLock { $0.maxListeners = max } } }
+    func setInfo(_ info: ShowInfo) { queue.async { self.state.withLock { $0.info = info } } }
 
     func start() throws {
         let p = NWParameters.tcp
@@ -42,17 +64,25 @@ final class FriendsServer: CastSink {
         let l = try NWListener(using: p, on: NWEndpoint.Port(rawValue: port)!)
         l.newConnectionHandler = { [weak self] c in self?.accept(c) }
         l.stateUpdateHandler = { [weak self] st in
-            if case .failed(let e) = st { djLog("broadcast friends: listener failed %@", "\(e)"); DispatchQueue.main.async { self?.failed?("\(e)") } }
+            if case .failed(let e) = st {
+                djLog("broadcast friends: listener failed %@", "\(e)")
+                DispatchQueue.main.async { [weak self] in self?.failed?("\(e)") }
+            }
         }
+        state.withLock { $0.listener = l }
         l.start(queue: queue)
-        listener = l
     }
 
     func stop() {
         queue.async {
-            self.listener?.cancel(); self.listener = nil
-            for c in self.clients.values { c.conn.cancel() }
-            self.clients = [:]; self.listeners = 0
+            let old = self.state.withLock { state in
+                let old = state
+                state.listener = nil; state.requests = [:]; state.clients = [:]; state.counts.listeners = 0
+                return old
+            }
+            old.listener?.cancel()
+            for request in old.requests.values { request.conn.cancel() }
+            for c in old.clients.values { c.conn.cancel() }
         }
     }
 
@@ -60,44 +90,74 @@ final class FriendsServer: CastSink {
 
     func audio(_ p: AACPacket) {
         let f = adts(p.data)
-        backlog.append(f); if backlog.count > 90 { backlog.removeFirst(backlog.count - 90) }   // (~2 s)
-        for c in clients.values { send(c, f) }
+        let clients = state.withLock { state in
+            state.backlog.append(f)
+            if state.backlog.count > 90 { state.backlog.removeFirst(state.backlog.count - 90) }
+            return state.clients.values
+        }
+        for c in clients { send(c, f) }
     }
 
     private func send(_ c: Client, _ d: Data) {
-        if c.pending > 240_000 { drop(c, "too slow"); return }   // ~10 s unsent at 192 kbps
-        c.pending += d.count
+        let size = d.count
+        let ready = c.pending.withLock { bytes in
+            guard bytes <= 240_000 else { return false }   // ~10 s unsent at 192 kbps
+            bytes += size
+            return true
+        }
+        guard ready else { drop(c, "too slow"); return }
         c.conn.send(content: d, completion: .contentProcessed { [weak self] e in
-            c.pending -= d.count
+            c.pending.withLock { $0 -= size }
             if e != nil { self?.drop(c, nil) }
         })
     }
 
     private func drop(_ c: Client, _ why: String?) {
-        guard clients.removeValue(forKey: ObjectIdentifier(c)) != nil else { return }
-        c.conn.cancel(); listeners = clients.count
+        let remaining = state.withLock { state -> Int? in
+            guard state.clients.removeValue(forKey: ObjectIdentifier(c)) != nil else { return nil }
+            state.counts.listeners = state.clients.count
+            return state.counts.listeners
+        }
+        guard let listeners = remaining else { return }
+        c.conn.cancel()
         djLog("broadcast friends: a listener left%@ (%d now)", why.map { " (\($0))" } ?? "", listeners)
     }
 
     // MARK: requests
 
     private func accept(_ c: NWConnection) {
-        c.start(queue: queue)
-        var head = Data()
-        let deadline = DispatchWorkItem { c.cancel() }   // a request has 10 s to arrive
-        queue.asyncAfter(deadline: .now() + 10, execute: deadline)
-        func more() {
-            c.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] d, _, done, e in
-                guard let self else { return }
-                if let d { head.append(d) }
-                if let r = head.range(of: Data("\r\n\r\n".utf8)) {
-                    deadline.cancel()
-                    self.answer(c, String(decoding: head[..<r.lowerBound], as: UTF8.self))
-                } else if e != nil || done || head.count > 8192 { deadline.cancel(); c.cancel() }
-                else { more() }
-            }
+        let id = ObjectIdentifier(c)
+        let active = state.withLock { state in
+            guard state.listener != nil else { return false }
+            state.requests[id] = Request(conn: c)
+            return true
         }
-        more()
+        guard active else { c.cancel(); return }
+        c.start(queue: queue)
+        queue.asyncAfter(deadline: .now() + 10) { [weak self, weak c] in
+            guard let self, let c else { return }
+            if self.state.withLock({ $0.requests.removeValue(forKey: id) }) != nil { c.cancel() }
+        }
+        readRequest(c)
+    }
+
+    private func readRequest(_ c: NWConnection) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, done, error in
+            guard let self else { c.cancel(); return }
+            let id = ObjectIdentifier(c)
+            let head = self.state.withLock { state -> Data? in
+                if let data { state.requests[id]?.head.append(data) }
+                return state.requests[id]?.head
+            }
+            guard let head else { return }   // timed out or stopped
+            if let r = head.range(of: Data("\r\n\r\n".utf8)) {
+                self.state.withLock { $0.requests[id] = nil }
+                self.answer(c, String(decoding: head[..<r.lowerBound], as: UTF8.self))
+            } else if error != nil || done || head.count > 8192 {
+                self.state.withLock { $0.requests[id] = nil }
+                c.cancel()
+            } else { self.readRequest(c) }
+        }
     }
 
     private func answer(_ c: NWConnection, _ head: String) {
@@ -112,12 +172,18 @@ final class FriendsServer: CastSink {
         case "now": reply(c, 200, "application/json", nowJSON())
         case "live":
             if parts[0] == "HEAD" { reply(c, 200, "audio/aac", Data()); return }
-            if clients.count >= maxListeners { reply(c, 503, "text/plain", Data("full".utf8)); return }
-            let h = "HTTP/1.1 200 OK\r\nContent-Type: audio/aac\r\nCache-Control: no-cache, no-store\r\nAccess-Control-Allow-Origin: *\r\n"
-                + "icy-name: \(info.name.isEmpty ? "Phrase DJ" : String(info.name.prefix(80)).replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: " "))\r\nConnection: close\r\n\r\n"
             let cl = Client(c)
-            clients[ObjectIdentifier(cl)] = cl
-            listeners = clients.count; peak = max(peak, listeners); served += 1
+            let stream = state.withLock { state -> (String, Int, [Data])? in
+                guard state.clients.count < state.maxListeners else { return nil }
+                state.clients[ObjectIdentifier(cl)] = cl
+                state.counts.listeners = state.clients.count
+                state.counts.peak = max(state.counts.peak, state.clients.count)
+                state.counts.served += 1
+                return (state.info.name, state.clients.count, state.backlog)
+            }
+            guard let (name, listeners, backlog) = stream else { reply(c, 503, "text/plain", Data("full".utf8)); return }
+            let h = "HTTP/1.1 200 OK\r\nContent-Type: audio/aac\r\nCache-Control: no-cache, no-store\r\nAccess-Control-Allow-Origin: *\r\n"
+                + "icy-name: \(name.isEmpty ? "Phrase DJ" : String(name.prefix(80)).replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: " "))\r\nConnection: close\r\n\r\n"
             djLog("broadcast friends: a listener joined (%d now)", listeners)
             c.stateUpdateHandler = { [weak self, weak cl] st in
                 guard let self, let cl else { return }
@@ -130,6 +196,7 @@ final class FriendsServer: CastSink {
     }
 
     private func nowJSON() -> Data {
+        let (info, listeners) = state.withLock { ($0.info, $0.counts.listeners) }
         var d: [String: Any] = ["live": true, "listeners": listeners, "since": since.timeIntervalSince1970, "app": "Phrase DJ"]
         d["name"] = info.name; d["location"] = info.location; d["genre"] = info.genre; d["website"] = info.website
         d["notes"] = info.notes; d["nowPlaying"] = info.nowPlaying

@@ -7,7 +7,7 @@ import QuartzCore
 
 setbuf(stdout, nil)
 let args = CommandLine.arguments
-// mixcheck --load <file.stem.mp4>: decode a deck's stems and measure them the way DJ Deck loads a song (timings)
+// mixcheck --load <file.stem.mp4>: decode a deck's stems and measure them the way Phrase DJ loads a song (timings)
 // mixcheck --loads <file>...: decode several songs' stems at once, twice over (as quick mode switches do), with timings
 if args.count > 2 && args[1] == "--loads" {
     let files = Array(args.dropFirst(2)), t0 = Date()
@@ -1006,7 +1006,7 @@ if args.count > 2 && args[1] == "--cpu" {
     exit(0)
 }
 // mixcheck --ranemaster <seconds>: the Rane's master (its recording inputs 5-6) read alongside the running app, its
-// level (RMS, dBFS) every 100 ms, timed as DJDeck.log is: set against the log's paddle moves, how much louder (or
+// level (RMS, dBFS) every 100 ms, timed as PhraseDJ.log is: set against the log's paddle moves, how much louder (or
 // quieter) the deck is on the FX return than on its channel
 if args.count > 2 && args[1] == "--ranemaster", let secs = Double(args[2]) {
     guard let dev = listOutputDevices().first(where: { $0.name == "Rane ONE MKII" }) else { print("no Rane"); exit(1) }

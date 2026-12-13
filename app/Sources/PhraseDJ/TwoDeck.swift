@@ -37,7 +37,7 @@
 // bar away): a synced deck on its master's, the master on a playing follower's. Not synced, it starts exactly where it
 // stands, Beat lock or not (it was put on the other deck's beat too: scratched off the grid, then PLAY, it jumped up to
 // half a beat or bar). Only the deck being started moves, never one you're hearing. `preview`: the nearest beat only.
-//   dd.state {why}                          write the mixer's state to the log (~/Library/Logs/DJDeck.log)
+//   dd.state {why}                          write the mixer's state to the log (~/Library/Logs/PhraseDJ.log)
 //   dd.cue {deck, on}                       send a deck to the headphones (as it sounds before its fader)
 //   dd.lights {s: [[action, deck, v, value]]} the controller's lights: each action's state (controller_lights.js)
 //   dd.held {deck, on}                      a hot cue / CUE held (playing only while held): a controller shows it stopped
@@ -113,7 +113,7 @@ extension AppDelegate {
         }
         guard let d = int("deck"), mx.decks.indices.contains(d) else { return }
         let dk = mx.decks[d]
-        defer {   // what the transport commands did (the log: ~/Library/Logs/DJDeck.log)
+        defer {   // what the transport commands did (the log: ~/Library/Logs/PhraseDJ.log)
             if ["dd.play", "dd.pause", "dd.sync", "dd.seek", "dd.jumpAt", "dd.beatJump"].contains(cmd) {
                 // (from the controller's PLAY / CUE: how long the press took to get here, through the page)
                 let press = ["dd.play", "dd.pause"].contains(cmd) ? controllers?.sincePress(d).map { String(format: " · %.0f ms after the controller's press", $0 * 1000) } ?? "" : ""

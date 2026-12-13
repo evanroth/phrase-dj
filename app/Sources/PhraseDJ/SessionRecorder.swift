@@ -34,7 +34,7 @@ extension AppDelegate {
         // the Rane playing the decks: its own master (the app's output to it isn't the mix)
         let out = currentDevice(mixer.engine)
         let rane = controllers?.raneName != nil && out?.name.localizedCaseInsensitiveContains("Rane") == true ? out?.id : nil
-        let go = { [self] in
+        let go: @MainActor @Sendable () -> Void = { [self] in
             do {
                 let r = try SessionRecorder(mixer: mixer, raneDevice: rane)
                 recorder = r
@@ -67,7 +67,7 @@ extension AppDelegate {
         }
     }
     /// Stop (the page's button, or quitting). `then`: once the MP3 is closed.
-    func stopSessionRecording(note: String? = nil, then: (() -> Void)? = nil) {
+    func stopSessionRecording(note: String? = nil, then: (@MainActor @Sendable () -> Void)? = nil) {
         guard let r = recorder else { emitRecState(); then?(); return }
         recorder = nil
         DispatchQueue.global(qos: .userInitiated).async { [self] in

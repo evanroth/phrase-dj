@@ -6,6 +6,7 @@ Needs its code (git clone into work/msst) and a venv with torch, omegaconf, ml_c
 
 Writes OUT_DIR/<wav name>/<stem>.wav (float) and OUT_DIR/run.json: seconds taken and the GPU memory it peaked at.
 """
+from importlib import import_module
 import json
 import os
 import sys
@@ -20,8 +21,11 @@ os.environ.setdefault("PYTORCH_MPS_LOW_WATERMARK_RATIO", "0.4")    # (under the 
 import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 import torch  # noqa: E402
-from utils.model_utils import demix  # noqa: E402
-from utils.settings import get_model_from_config  # noqa: E402
+
+if not os.path.isdir(MSST):
+    raise ImportError(f"Clone Music-Source-Separation-Training into {MSST} to run the MSST benchmark.")
+demix = import_module("utils.model_utils").demix
+get_model_from_config = import_module("utils.settings").get_model_from_config
 
 
 def main():

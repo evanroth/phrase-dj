@@ -16,8 +16,9 @@ enum Diag {
     static let hangs = dir.appendingPathComponent("hangs")
     static let crashes = dir.appendingPathComponent("crashes")
     private static let sentinel = dir.appendingPathComponent("running.plist")
-    nonisolated(unsafe) static var hangWatch: HangWatch?
-    nonisolated(unsafe) static var stallTimer: Timer?
+    @MainActor private static var hangWatch: HangWatch?
+    @MainActor private static var stallTimer: Timer?
+    @MainActor private static var lastTick = 0.0
     static let thrown = Atomic<Int>(0)
 
     static let packaged = AppDelegate.bundleResources != nil
@@ -83,11 +84,12 @@ enum Diag {
         NSDictionary(dictionary: ["pid": getpid(), "start": Date().timeIntervalSince1970, "version": version]).write(to: sentinel, atomically: true)
         guard let last, let start = last["start"] as? Double else { return }
         let started = Date(timeIntervalSince1970: start)
+        let lastVersion = last["version"] as? String ?? "?", pid = "\(last["pid"] ?? "?")"
         DispatchQueue.global(qos: .utility).async {
             let found = crashReports(since: started)
             for r in found { try? FileManager.default.copyItem(at: r, to: crashes.appendingPathComponent(r.lastPathComponent)) }
             djLog("the last session (%@, pid %@, started %@) ended without quitting: a crash, a force quit or the Mac restarting. %@",
-                  last["version"] as? String ?? "?", "\(last["pid"] ?? "?")", started.formatted(date: .abbreviated, time: .standard),
+                  lastVersion, pid, started.formatted(date: .abbreviated, time: .standard),
                   found.isEmpty ? "No crash report found." : "Crash reports: \(found.map(\.lastPathComponent).joined(separator: ", ")) (copied to \(crashes.path))")
         }
     }
@@ -101,18 +103,18 @@ enum Diag {
                 let name = u.lastPathComponent
                 guard name.hasSuffix(".ips") || name.hasSuffix(".crash") || name.hasSuffix(".hang"),
                       let mod = try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, mod >= date else { return false }
-                if name.hasPrefix("DJDeck") { return true }
+                if name.hasPrefix("PhraseDJ") { return true }
                 guard name.hasPrefix("python") || name.hasPrefix("Python"), let h = try? FileHandle(forReadingFrom: u) else { return false }
                 defer { try? h.close() }
                 let head = String(decoding: h.readData(ofLength: 16384), as: UTF8.self)
-                return head.contains("DJDeck") || head.contains("Phrase DJ") || head.contains("phrase-dj")
+                return head.contains("PhraseDJ") || head.contains("Phrase DJ") || head.contains("phrase-dj")
             }
         }
     }
 
     // MARK: the system around the app
 
-    private static var memorySource: DispatchSourceMemoryPressure?
+    @MainActor private static var memorySource: DispatchSourceMemoryPressure?
     /// The Mac's memory pressure as last reported: normal, warning or critical (the pages say why real-time stems fall behind).
     @MainActor static var pressure = "normal"
 
@@ -181,7 +183,7 @@ enum Diag {
         do { try p.run() } catch { djLog("stack sample failed: %@", "\(error)"); done?(nil) }
     }
 
-    /// The server's pid, if that process is alive (it writes its pid on start: djay_server.py, server_log.py).
+    /// The server's pid, if that process is alive (it writes its pid on start: phrasedj_server.py, server_log.py).
     static func serverPID() -> pid_t? {
         guard let s = try? String(contentsOf: dir.appendingPathComponent("server-\(serverPort).pid"), encoding: .utf8),
               let pid = pid_t(s.trimmingCharacters(in: .whitespacesAndNewlines)), kill(pid, 0) == 0 else { return nil }
@@ -206,9 +208,13 @@ enum Diag {
     @MainActor static func setStallLogging(_ on: Bool) {
         stallTimer?.invalidate(); stallTimer = nil
         guard on else { return }
-        var last = CACurrentMediaTime()
+        lastTick = CACurrentMediaTime()
         stallTimer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { _ in
-            let n = CACurrentMediaTime(); if n - last > 0.08 { djLog("main thread held up ~%.0f ms", (n - last - 0.02) * 1000) }; last = n
+            MainActor.assumeIsolated {
+                let now = CACurrentMediaTime()
+                if now - lastTick > 0.08 { djLog("main thread held up ~%.0f ms", (now - lastTick - 0.02) * 1000) }
+                lastTick = now
+            }
         }
     }
 }
@@ -402,13 +408,13 @@ extension AppDelegate {
             sw_vers:
             \(run("/usr/bin/sw_vers", []))
             processes:
-            \(run("/bin/ps", ["-U", String(getuid()), "-o", "pid,ppid,%cpu,%mem,rss,etime,command"]).split(separator: "\n").filter { $0.contains("PID") || $0.contains("DJDeck") || $0.contains("djay_server") || $0.contains("separate.py") || $0.contains("autodj") || $0.contains("phras") }.joined(separator: "\n"))
+            \(run("/bin/ps", ["-U", String(getuid()), "-o", "pid,ppid,%cpu,%mem,rss,etime,command"]).split(separator: "\n").filter { $0.contains("PID") || $0.contains("PhraseDJ") || $0.contains("phrasedj_server") || $0.contains("separate.py") || $0.contains("autodj") || $0.contains("phras") }.joined(separator: "\n"))
 
             vm_stat:
             \(run("/usr/bin/vm_stat", []))
             """
             try? info.write(to: folder.appendingPathComponent("system.txt"), atomically: true, encoding: .utf8)
-            for name in ["DJDeck.log", "DJDeck.1.log", "PhraseDJ-server.log", "PhraseDJ-server.1.log"] {
+            for name in ["PhraseDJ.log", "PhraseDJ.1.log", "PhraseDJ-server.log", "PhraseDJ-server.1.log"] {
                 try? fm.copyItem(at: LogFile.dir.appendingPathComponent(name), to: folder.appendingPathComponent(name))
             }
             for (src, sub) in [(Diag.hangs, "hangs"), (Diag.crashes, "crashes")] {
@@ -435,7 +441,7 @@ extension AppDelegate {
                     NSWorkspace.shared.activateFileViewerSelecting([zip])
                 } else {
                     a.messageText = "The debug report couldn't be saved"
-                    a.informativeText = "The logs are in ~/Library/Logs (DJDeck.log, PhraseDJ-server.log)."
+                    a.informativeText = "The logs are in ~/Library/Logs (PhraseDJ.log, PhraseDJ-server.log)."
                 }
                 a.beginSheetModal(for: self.window)
             }

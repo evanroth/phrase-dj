@@ -21,7 +21,14 @@ import QuartzCore
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
+/// Keep observer tokens and remove them when their video layer goes away.
+final class VideoObservers {
+    var tokens: [NSObjectProtocol] = []
+    deinit { tokens.forEach { NotificationCenter.default.removeObserver($0) } }
+}
+
 /// The picture: two players on top of each other, one on screen, the other waiting at its clip's random moment.
+@MainActor
 final class VideoOutput: NSObject, NSWindowDelegate {
     /// Phrase changes and song changes heard so far (the random colours' "every phrase" / "every song")
     var phraseCount = 0, songCount = 0, songU: String?
@@ -52,7 +59,7 @@ final class VideoOutput: NSObject, NSWindowDelegate {
     private var backReady = false, cutWhenReady = false, fading = false
     private var prepSeq = 0
     private var bag: [String] = []                   // the clips not shown yet this round (each before any again)
-    private var ends: [NSObjectProtocol] = []
+    private let observers = VideoObservers()
 
     override init() {
         clips = (ud.stringArray(forKey: "videoClips") ?? []).map { Clip(path: $0) }
@@ -78,16 +85,18 @@ final class VideoOutput: NSObject, NSWindowDelegate {
         }
         // a clip that ends before the next change: from its start again
         for p in players {
-            ends.append(NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { n in
+            observers.tokens.append(NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { n in
                 guard let item = n.object as? AVPlayerItem, p.currentItem === item else { return }
                 p.seek(to: .zero) { _ in }
             })
         }
-        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self else { return }
-            if self.on { self.place() }
-            self.changed?()
-        }
+        observers.tokens.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.on { self.place() }
+                self.changed?()
+            }
+        })
         checkClips()
         if ud.bool(forKey: "videoOn") { DispatchQueue.main.async { self.start() } }
     }
@@ -329,6 +338,7 @@ final class VideoOutput: NSObject, NSWindowDelegate {
 }
 
 /// Each deck's song's phrase lines (seconds), from the server's analysis (the same lines the pages draw).
+@MainActor
 final class PhraseWatch {
     var times: [String: [Double]] = [:]
     var names: [String: String] = [:]                  // "Artist – Title" (BROADCAST's now playing)
@@ -339,7 +349,7 @@ final class PhraseWatch {
         if let t = times[uuid] { return t }
         if let a = asked[uuid], -a.timeIntervalSinceNow < 30 { return nil }   // asked (or failed lately)
         asked[uuid] = Date()
-        Task {
+        Task.detached {
             guard let (data, r) = try? await URLSession.shared.data(from: URL(string: "\(server)/api/autodj/track/\(uuid)")!),
                   (r as? HTTPURLResponse)?.statusCode == 200,
                   let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -348,13 +358,15 @@ final class PhraseWatch {
             }
             let title = d["title"] as? String ?? "", artist = d["artist"] as? String ?? ""
             let name = [artist, title].filter { !$0.isEmpty }.joined(separator: " – ")
-            await MainActor.run { self.names[uuid] = name }
             let fd = (d["firstDownBeatIndex"] as? NSNumber)?.intValue ?? 0
             let bpb = max(1, (d["beatsPerBar"] as? NSNumber)?.intValue ?? 4)
             var bars = ((d["phrases"] ?? d["lines"]) as? [NSNumber])?.map(\.intValue) ?? []
             if bars.isEmpty { bars = Array(stride(from: 0, to: (beats.count - fd) / bpb, by: 8)) }   // no phrases: every 8 bars
             let t = bars.compactMap { b -> Double? in let i = fd + b * bpb; return i >= 0 && i < beats.count ? beats[i] : nil }.sorted()
-            await MainActor.run { self.times[uuid] = t }
+            await MainActor.run {
+                self.names[uuid] = name
+                self.times[uuid] = t
+            }
         }
         return nil
     }
@@ -494,7 +506,7 @@ extension AppDelegate {
         cast.videoRec = nil
         emitVideo("rec", videoRecState())   // (off now; "saved" follows when the file is finished)
         r.stop { [weak self] result in
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 switch result {
                 case .success(let (url, secs)): self?.emitVideo("rec", ["on": false, "saved": url.path, "seconds": secs, "note": why ?? ""])
                 case .failure(let e): self?.emitVideo("rec", ["on": false, "error": "The recording couldn't be saved: \(e.localizedDescription)" + (FileManager.default.fileExists(atPath: r.url.path) ? " What was written is in \(r.url.lastPathComponent)." : "")])

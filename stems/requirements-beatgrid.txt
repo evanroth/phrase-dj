@@ -1,0 +1,3 @@
+# Hybrid grids: beatgrid (Apache-2.0 or MIT) builds from source with Rust 1.87 or newer.
+# Required in the installer. Development without Rust uses Beat This! alone.
+beatgrid @ https://github.com/tha23rd/beatgrid/archive/ae25ffbdab6539fcdfafe74ed83865721c857cc1.zip#subdirectory=crates/beatgrid-py&sha256=2da54104a18bd1cba15bb713a966b6697dedc0155f5070ec57e083f48eb6d847

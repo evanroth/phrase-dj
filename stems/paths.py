@@ -1,5 +1,5 @@
 """Where stem files go, and the safety rules around it (standard library only:
-imported by both djay_server.py and stems/separate.py).
+imported by both phrasedj_server.py and stems/separate.py).
 
 A file under MUSIC_ROOT gets one NI STEM file at the mirrored path under STEMS_ROOT:
   MUSIC-LIBRARY/2026/07/01 - WIPEOUT.flac -> MUSIC-LIBRARY-STEMS/2026/07/01 - WIPEOUT.stem.mp4
@@ -77,7 +77,8 @@ def our_files():
     out = set()
     for p in glob.glob(os.path.join(CACHE, "*", "meta.json")):
         try:
-            f = json.load(open(p)).get("file")
+            with open(p) as meta:
+                f = json.load(meta).get("file")
             if f:
                 out.add(os.path.realpath(f))
         except (OSError, ValueError):

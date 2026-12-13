@@ -9,7 +9,7 @@ stereo float32 tracks of `frames` each, interleaved L R (as the app plays them):
 app decodes the mix into it; this reads the mix and writes the four stems. OTHER is always the mix less the other
 three, so the stems add up to the mix exactly and the app can switch between stems and mix without a seam.
 
-Two engines (the app's Settings ▸ Stems picks one):
+Three engines (the app's Settings ▸ Stems picks one):
 - stemgen: StemgenRT (https://github.com/sweetspotsoundsystem/stemgen-rt, v0.8.0 independent models), three small
   causal ONNX models on the CPU, ~5x real time on an M3 Max with one thread each. Its weights are CC BY-NC-SA 4.0
   (non-commercial), trained on MUSDB18-HQ and MoisesDB: stems/models/stemgenrt/ holds them, never the packaged app.
@@ -31,10 +31,11 @@ fadeIn / fadeOut: the stems just before `start` (after `end`) are already there,
 cross-faded into them over FADE frames, so no step where two jobs meet.
 """
 import json
-import mmap
+from multiprocessing.shared_memory import SharedMemory
 import os
 import sys
 import time
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -87,14 +88,10 @@ class Song:
     """One song's shared memory: tracks[k] is a (frames, 2) float32 view (0 the mix, then STEMS)."""
 
     def __init__(self, shm, frames):
-        import _posixshmem   # (not multiprocessing.shared_memory: its resource tracker unlinks what it didn't make)
-        fd = _posixshmem.shm_open(shm, os.O_RDWR, mode=0o600)
-        try:
-            self.map = mmap.mmap(fd, 5 * frames * 2 * 4)
-        finally:
-            os.close(fd)
+        # Swift owns the segment and unlinks it. SharedMemory adds the POSIX slash itself.
+        self.map = SharedMemory(name=shm.removeprefix("/"), track=False)
         self.frames = frames
-        self.tracks = np.ndarray((5, frames, 2), np.float32, buffer=self.map)
+        self.tracks = np.ndarray((5, frames, 2), np.float32, buffer=self.map.buf)
         self.stemgen = None    # StemgenRT's state for this song (its models carry on job to job)
 
     def mix(self, a, b):
@@ -133,7 +130,7 @@ class Song:
         t[3, lo:hi] = other
 
     def close(self):
-        self.tracks = None
+        del self.tracks
         self.map.close()
 
 
@@ -183,7 +180,7 @@ class StemgenRT:
         for h in range(x.shape[1] // HOP):
             feed[audio] = x[None, :, h * HOP:(h + 1) * HOP]
             r = s.run(None, feed)
-            out[:, h * HOP:(h + 1) * HOP] = r[0][0, 0]
+            out[:, h * HOP:(h + 1) * HOP] = np.asarray(r[0])[0, 0]
             for nm, v in zip(names, r[1:]):
                 feed[nm] = v
         state.clear(); state.update({nm: feed[nm] for nm in names})
@@ -230,8 +227,6 @@ class RoFormer:
         # (before torch: an MPS allocation over the cap raises an error rather than taking the Mac's memory; separate.py)
         os.environ.setdefault("PYTORCH_MPS_HIGH_WATERMARK_RATIO", "0.5")
         os.environ.setdefault("PYTORCH_MPS_LOW_WATERMARK_RATIO", "0.4")
-        import warnings
-        warnings.filterwarnings("ignore")
         import torch
         torch.set_num_threads(2)   # (its CPU side: two threads, not every core; the decks' audio comes first)
         import yaml
@@ -241,8 +236,12 @@ class RoFormer:
         d = models_dir()
         with open(os.path.join(d, name + ".yaml")) as f:
             cfg = yaml.load(f, Loader=yaml.FullLoader)
-        r = RoformerLoader().load_model(model_path=os.path.join(d, name + ".ckpt"), config=cfg, device="cpu")
-        if not getattr(r, "success", False):
+        # audio-separator probes the FFT shape with random noise. Actual audio uses its own window.
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", r"A window was not provided\. A rectangular window", UserWarning,
+                                    r"torch\.functional$")
+            r = RoformerLoader().load_model(model_path=os.path.join(d, name + ".ckpt"), config=cfg, device="cpu")
+        if not r.success or r.model is None:
             raise RuntimeError(getattr(r, "error_message", "BS-RoFormer didn't load"))
         self.torch = torch
         self.device = "mps" if torch.backends.mps.is_available() else "cpu"
@@ -302,8 +301,6 @@ class SCNetSmall(RoFormer):
     def __init__(self):
         os.environ.setdefault("PYTORCH_MPS_HIGH_WATERMARK_RATIO", "0.5")
         os.environ.setdefault("PYTORCH_MPS_LOW_WATERMARK_RATIO", "0.4")
-        import warnings
-        warnings.filterwarnings("ignore")
         import torch
         torch.set_num_threads(2)   # (its CPU side: two threads; the decks' audio comes first)
         import scnet

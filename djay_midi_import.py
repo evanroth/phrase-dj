@@ -126,10 +126,9 @@ def translate_keypath(kp):
         n = next((x for x in g.groups() if x), None)
         if table is GLOBAL and n and action in ("fader", "pfl", "load"):
             deck = int(n)
-        if v == "n":
-            v = int(n)
-        elif v == "n-1":
-            v = int(n) - 1
+        if v in ("n", "n-1"):
+            assert n is not None  # these patterns capture a number
+            v = int(n) - (v == "n-1")
         elif v == "num":
             v = _num(n)
         elif v == "-num":
@@ -216,9 +215,9 @@ def translate(path, device=None):
         if pads and not plain:   # (hot cue n in hot cue mode: the pad n)
             dk, n, c = pads[0]
             plain = (("pad", dk, n, "hold"), c)
-        if not plain and not shifted:
+        first = plain or shifted
+        if not first:
             continue
-        first = (plain or shifted)
         (action, deck, v, kind), c0 = first
         ctype = c0.get("controlType") or ""
         if msg == "note":

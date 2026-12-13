@@ -29,7 +29,7 @@ final class SkyscapesLayer: VideoLayerView {
     private var shape: [CGSize?] = [nil, nil]   // each player's video size, once known
     private var lastPhrase: Int?, lastSong: Int?, changedAt = Date()
     private var failures = 0, saidOffline = false
-    private var ends: [NSObjectProtocol] = []
+    private let observers = VideoObservers()
     var failed: ((String) -> Void)?
 
     static var list: [SkyscapesPiece]?          // (the live list, once loaded this run)
@@ -50,15 +50,15 @@ final class SkyscapesLayer: VideoLayerView {
         for (i, s) in shows.enumerated() {
             s.videoGravity = .resizeAspectFill; s.opacity = 0; s.backgroundColor = NSColor.clear.cgColor
             host.addSublayer(s)
-            players[i].isMuted = true; players[i].actionAtItemEnd = .none
+            let player = players[i]
+            player.isMuted = true; player.actionAtItemEnd = .none
             // a one-minute loop: from the top again at its end
-            ends.append(NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] n in
-                guard let self, let item = n.object as? AVPlayerItem, self.players[i].currentItem === item else { return }
-                self.players[i].seek(to: .zero)
+            observers.tokens.append(NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { n in
+                guard let item = n.object as? AVPlayerItem, player.currentItem === item else { return }
+                player.seek(to: .zero)
             })
         }
     }
-    deinit { ends.forEach { NotificationCenter.default.removeObserver($0) } }
 
     func update(_ s: VideoLayerSpec) {
         let was = spec
@@ -93,7 +93,7 @@ final class SkyscapesLayer: VideoLayerView {
 
     // MARK: the list
 
-    private func pieces(_ done: @escaping ([SkyscapesPiece]) -> Void) {
+    private func pieces(_ done: @escaping @MainActor @Sendable ([SkyscapesPiece]) -> Void) {
         if let l = Self.list { done(l); return }
         var req = URLRequest(url: Self.listURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
         req.setValue("Phrase DJ", forHTTPHeaderField: "User-Agent")

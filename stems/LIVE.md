@@ -52,7 +52,7 @@ a Mac with a small GPU can run StemgenRT faster than BS-RoFormer, though it soun
 - **Measured as the model loads.** The helper times two short runs and tells the app (`loaded`: `perSecond`). The
   scheduler plans its jobs by that from the first one, and the server keeps the best seen
   (`live_stems_measured.json`).
-- **What you're told** (`live_advice` in `djay_server.py`): 3× real time or more is enough for two decks. From 1.5×,
+- **What you're told** (`live_advice` in `phrasedj_server.py`): 3× real time or more is enough for two decks. From 1.5×,
   one deck. Under that it can't keep up, and the app suggests turning it off and saving stems instead. Settings ▸
   Stems and the onboarding's last step always say it. The deck pages say it once in a dialog (`activity.js`) when it
   isn't "fast".
@@ -105,7 +105,7 @@ refilled there, with all four stems ready.
 
 Settings ▸ Stems ▸ Real-time stems: Auto (the default), SCNet (faster), BS-RoFormer (better), Off. Auto picks
 BS-RoFormer on a Mac with 30 or more GPU cores and 32 GB or more (an M Max or Ultra), SCNet small elsewhere
-(djay_server.py `live_auto`). The helper keeps one GPU engine loaded: loading the other unloads it unless a song still
+(phrasedj_server.py `live_auto`). The helper keeps one GPU engine loaded: loading the other unloads it unless a song still
 open uses it.
 
 ## Measured (2026-11-25, M3 Max, 36 GB; updated 2026-11-26)
@@ -145,5 +145,5 @@ Listen before trusting it on drum-led hip-hop.
 |---|---|---|
 | `stems/.venv/bin/python tools/check_live_stems.py [--song F --ref F.stem.mp4 \| --library N]` | the helper alone, as the app drives it | stems add up to the mix, job by job equals one long job, seams, speed, quality against Best |
 | `app/.build/…/livecheck <song> [--two <song>] [--out DIR]` | the real deck and scheduler, in real time, no window | stems after a load / jump, share played with stems, render times, the swap residual; WAVs to look at |
-| `DJDeck --silent --always-draw --quit-after 34 --page "/twodeck?a=<uuid>&selftest=live" --shot x.png --shot-after 18` | the app | each second in DJDeck.log: the deck's line, the lanes drawn, what's separated, the page's frame rate |
+| `PhraseDJ --silent --always-draw --quit-after 34 --page "/twodeck?a=<uuid>&selftest=live" --shot x.png --shot-after 18` | the app | each second in PhraseDJ.log: the deck's line, the lanes drawn, what's separated, the page's frame rate |
 | `stems/.venv/bin/python tools/audio_report.py A.wav B.wav [--at S]` | any WAVs | a PNG (waveform, spectrogram, level) and the clicks in each |

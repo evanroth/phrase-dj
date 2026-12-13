@@ -1,8 +1,8 @@
 import Foundation
 
-/// NSLog, and the same line appended to ~/Library/Logs/DJDeck.log (DJ Deck opened from Finder prints nowhere else
+/// NSLog, and the same line appended to ~/Library/Logs/PhraseDJ.log (Phrase DJ opened from Finder prints nowhere else
 /// that can be read back). Safe from any thread: the line is stamped here and written on a queue of its own, so the
-/// main thread never waits on the disk. Past 4 MB the log moves to DJDeck.1.log (the one before is dropped), so what
+/// main thread never waits on the disk. Past 4 MB the log moves to PhraseDJ.1.log (the one before is dropped), so what
 /// led up to a problem is still there after it.
 func djLog(_ format: String, _ args: CVarArg...) {
     let line = String(format: format, arguments: args)
@@ -12,7 +12,7 @@ func djLog(_ format: String, _ args: CVarArg...) {
 
 /// A log file under ~/Library/Logs, written on its own queue, with one older generation kept (`name`.1.log).
 final class LogFile: @unchecked Sendable {
-    static let app = LogFile(name: "DJDeck")
+    static let app = LogFile(name: "PhraseDJ")
     static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs")
 
     let url: URL, previous: URL

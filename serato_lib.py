@@ -91,7 +91,8 @@ def _path(base, p):
 def _order(root):
     """Crate names in Serato's sidebar order (neworder.pref), or []."""
     try:
-        b = open(os.path.join(root, "neworder.pref"), "rb").read()
+        with open(os.path.join(root, "neworder.pref"), "rb") as f:
+            b = f.read()
     except OSError:
         return []
     t = b.decode("utf-16-be", "replace")
@@ -110,7 +111,8 @@ def crates(root):
     out = []
     for n in files:
         try:
-            b = open(os.path.join(d, n + ".crate"), "rb").read()
+            with open(os.path.join(d, n + ".crate"), "rb") as f:
+                b = f.read()
         except OSError:
             continue
         paths = [_text(x) for t, v in records(b) if t == "otrk" for tt, x in records(v) if tt == "ptrk"]

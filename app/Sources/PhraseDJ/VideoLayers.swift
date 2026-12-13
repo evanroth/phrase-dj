@@ -15,6 +15,7 @@ import AppKit
 import AVFoundation
 import CoreImage
 import DeckEngine
+import os
 import ScreenCaptureKit
 import Vision
 import WebKit
@@ -62,6 +63,7 @@ struct VideoLayerSpec: Codable, Equatable {
 }
 
 /// One layer's view in the stack.
+@MainActor
 protocol VideoLayerView: AnyObject {
     var view: NSView { get }
     func update(_ s: VideoLayerSpec)
@@ -140,8 +142,9 @@ final class ClipsLayer: VideoLayerView {
 
 // MARK: Phrase DJ's window, live
 
-final class ScreenLayer: NSObject, VideoLayerView, SCStreamOutput, SCStreamDelegate {
+final class ScreenLayer: NSObject, VideoLayerView, SCStreamDelegate {
     private let display = AVSampleBufferDisplayLayer()
+    private lazy var frames = ScreenFrames(display.sampleBufferRenderer)
     lazy var view: NSView = LayerHostView(display)
     weak var appWindow: NSWindow?
     private var stream: SCStream?
@@ -163,20 +166,31 @@ final class ScreenLayer: NSObject, VideoLayerView, SCStreamOutput, SCStreamDeleg
                 cfg.width = Int(w.frame.width * scale); cfg.height = Int(w.frame.height * scale)
                 cfg.minimumFrameInterval = CMTime(value: 1, timescale: 30); cfg.queueDepth = 4; cfg.showsCursor = true
                 let st = SCStream(filter: SCContentFilter(desktopIndependentWindow: win), configuration: cfg, delegate: self)
-                try st.addStreamOutput(self, type: .screen, sampleHandlerQueue: q)
+                try st.addStreamOutput(frames, type: .screen, sampleHandlerQueue: q)
                 try await st.startCapture()
                 self.stream = st
             } catch { djLog("video: screen layer: %@", "\(error)"); self.failed?("The screen layer needs the Screen Recording permission (System Settings ▸ Privacy & Security): \(error.localizedDescription)") }
         }
     }
     func stop() { let st = stream; stream = nil; Task { try? await st?.stopCapture() }; display.sampleBufferRenderer.flush() }
+    nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
+        let id = ObjectIdentifier(stream)
+        DispatchQueue.main.async {
+            if let current = self.stream, ObjectIdentifier(current) == id { self.stream = nil }
+        }
+    }
+}
+
+/// ScreenCaptureKit delivers frames on video.screen. Only the renderer, not its view, is needed there.
+private final class ScreenFrames: NSObject, SCStreamOutput {
+    private let renderer: AVSampleBufferVideoRenderer
+    init(_ renderer: AVSampleBufferVideoRenderer) { self.renderer = renderer }
     func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen, sb.isValid,
               let att = (CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
               let raw = att[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete else { return }
-        display.sampleBufferRenderer.enqueue(sb)
+        renderer.enqueue(sb)
     }
-    func stream(_ stream: SCStream, didStopWithError error: Error) { DispatchQueue.main.async { self.stream = nil } }
 }
 
 // MARK: the waveforms
@@ -254,15 +268,15 @@ final class WavesLayer: VideoLayerView {
 
 // MARK: the camera
 
-final class CameraLayer: NSObject, VideoLayerView, AVCaptureVideoDataOutputSampleBufferDelegate {
+final class CameraLayer: VideoLayerView {
     private let host = CALayer(), shot = CALayer()
     private var preview: AVCaptureVideoPreviewLayer?
     lazy var view: NSView = { let v = CameraView(self); v.layer = host; v.wantsLayer = true; v.autoresizingMask = [.width, .height]; return v }()
-    private var session: AVCaptureSession?
+    private var session: OSAllocatedUnfairLock<AVCaptureSession>?
+    private var frames: CameraFrames?
+    private var starting: Task<Void, Never>?
     private let q = DispatchQueue(label: "video.camera", qos: .utility)
-    private let ci = CIContext(options: [.useSoftwareRenderer: false])
     private var spec = VideoLayerSpec(id: "camera", type: "camera")
-    private var lastMask = Date.distantPast
     var failed: ((String) -> Void)?
     final class CameraView: NSView {
         weak var owner: CameraLayer?
@@ -271,8 +285,7 @@ final class CameraLayer: NSObject, VideoLayerView, AVCaptureVideoDataOutputSampl
         override func layout() { super.layout(); owner?.place() }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
-    override init() {
-        super.init()
+    init() {
         shot.contentsGravity = .resizeAspectFill; shot.masksToBounds = true
         host.addSublayer(shot)
     }
@@ -280,8 +293,11 @@ final class CameraLayer: NSObject, VideoLayerView, AVCaptureVideoDataOutputSampl
         let cutChanged = (s.cutout ?? false) != (spec.cutout ?? false)
         spec = s
         view.alphaValue = CGFloat(s.on ? s.opacity : 0)
-        if s.on && session == nil { start() } else if !s.on && session != nil { stop() }
-        else if cutChanged, session != nil { stop(); start() }
+        if !s.on { stop() }
+        else {
+            if cutChanged, session != nil { stop() }
+            start()
+        }
         place()
     }
     /// Full screen, or a corner (pip) at its size share of the width, 16:9.
@@ -298,36 +314,51 @@ final class CameraLayer: NSObject, VideoLayerView, AVCaptureVideoDataOutputSampl
         CATransaction.commit()
     }
     func start() {
-        guard session == nil else { return }
-        AVCaptureDevice.requestAccess(for: .video) { ok in
-            DispatchQueue.main.async {
-                guard ok else { self.failed?("The camera layer needs camera access (System Settings ▸ Privacy & Security ▸ Camera)"); return }
-                guard let dev = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: dev) else { self.failed?("No camera found"); return }
-                let s = AVCaptureSession(); s.sessionPreset = .high
-                guard s.canAddInput(input) else { return }
-                s.addInput(input)
-                if self.spec.cutout == true {
-                    let out = AVCaptureVideoDataOutput()
-                    out.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-                    out.alwaysDiscardsLateVideoFrames = true
-                    out.setSampleBufferDelegate(self, queue: self.q)
-                    if s.canAddOutput(out) { s.addOutput(out) }
-                    self.preview?.removeFromSuperlayer(); self.preview = nil
-                } else {
-                    let p = AVCaptureVideoPreviewLayer(session: s); p.videoGravity = .resizeAspectFill
-                    self.host.addSublayer(p); self.preview = p; self.shot.contents = nil
+        guard session == nil, starting == nil else { return }
+        starting = Task { [weak self] in
+            let ok = await AVCaptureDevice.requestAccess(for: .video)
+            guard let self, !Task.isCancelled else { return }
+            starting = nil
+            guard ok else { failed?("The camera layer needs camera access (System Settings ▸ Privacy & Security ▸ Camera)"); return }
+            guard let dev = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: dev) else { failed?("No camera found"); return }
+            let s = AVCaptureSession(); s.sessionPreset = .high
+            guard s.canAddInput(input) else { return }
+            s.addInput(input)
+            if spec.cutout == true {
+                let out = AVCaptureVideoDataOutput()
+                out.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+                out.alwaysDiscardsLateVideoFrames = true
+                frames = CameraFrames { [weak self] image in
+                    guard let self, self.frames != nil else { return }
+                    CATransaction.begin(); CATransaction.setDisableActions(true); self.shot.contents = image; CATransaction.commit()
                 }
-                self.session = s
-                self.place()
-                self.q.async { s.startRunning() }
+                out.setSampleBufferDelegate(frames, queue: q)
+                if s.canAddOutput(out) { s.addOutput(out) }
+            } else {
+                let p = AVCaptureVideoPreviewLayer(session: s); p.videoGravity = .resizeAspectFill
+                host.addSublayer(p); preview = p
             }
+            // After setup, only the camera queue drives the session, in start/stop order.
+            let capture = OSAllocatedUnfairLock(uncheckedState: s)
+            session = capture
+            place()
+            q.async { capture.withLock { $0.startRunning() } }
         }
     }
     func stop() {
-        let s = session; session = nil
-        q.async { s?.stopRunning() }
+        starting?.cancel(); starting = nil
+        if let session { q.async { session.withLock { $0.stopRunning() } } }
+        session = nil; frames = nil
         preview?.removeFromSuperlayer(); preview = nil; shot.contents = nil
     }
+}
+
+/// Vision's request and mask timing belong to the camera callback queue, not the view.
+private final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    private let show: @MainActor @Sendable (CGImage) -> Void
+    private let ci = CIContext(options: [.useSoftwareRenderer: false])
+    private var lastMask = Date.distantPast
+    init(show: @escaping @MainActor @Sendable (CGImage) -> Void) { self.show = show }
     // the person only: Vision's mask over the frame, about 15 times a second
     private lazy var request: VNGeneratePersonSegmentationRequest = {
         let r = VNGeneratePersonSegmentationRequest(); r.qualityLevel = .balanced; r.outputPixelFormat = kCVPixelFormatType_OneComponent8; return r
@@ -342,12 +373,13 @@ final class CameraLayer: NSObject, VideoLayerView, AVCaptureVideoDataOutputSampl
         m = m.transformed(by: CGAffineTransform(scaleX: frame.extent.width / m.extent.width, y: frame.extent.height / m.extent.height))
         let out = frame.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: CIImage.empty(), kCIInputMaskImageKey: m])
         guard let cg = ci.createCGImage(out, from: frame.extent) else { return }
-        DispatchQueue.main.async { CATransaction.begin(); CATransaction.setDisableActions(true); self.shot.contents = cg; CATransaction.commit() }
+        DispatchQueue.main.async { [show] in show(cg) }
     }
 }
 
 // MARK: the stack
 
+@MainActor
 final class VideoLayerStack {
     private let ud = UserDefaults.standard
     private(set) var specs: [VideoLayerSpec]

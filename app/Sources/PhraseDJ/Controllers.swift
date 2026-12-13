@@ -33,23 +33,19 @@ import AppKit
 import AVFoundation
 import CoreMIDI
 import DeckEngine
+import os
 
-final class Controllers {
+@MainActor final class Controllers {
     unowned let app: AppDelegate
     private var client = MIDIClientRef(), inPort = MIDIPortRef(), outPort = MIDIPortRef()
     private var raneSrc: MIDIEndpointRef = 0, raneDst: MIDIEndpointRef = 0
     private(set) var raneName: String?
-    static let umpWords = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4]   // (a UMP's size in words, by its type)
+    nonisolated static let umpWords = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4]   // (a UMP's size in words, by its type)
     private var shift = false
     private var fader = [Int](repeating: 64 << 7, count: 2)   // 14-bit pitch fader positions
     private let mixer: Mixer
-    // the platters: the MIDI thread's, and the watchdog's (a record at rest sends nothing): under platLock
-    private let platLock = NSLock()
-    private var plat = [Platter(), Platter()]
-    /// The engine deck each of the Rane's decks plays (its platter scratches, its motor follows): its own, or
-    /// AUTO-MODE's scratch deck while that's on and given to it (assign; under platLock)
-    private var target = [0, 1]
-    private var platMixerOn = false
+    // Only the platters are shared with CoreMIDI and the watchdog. Neither waits for the page to run.
+    private let platters: OSAllocatedUnfairLock<Platters>
     private var watchdog: DispatchSourceTimer?
     private var shownPlaying: [Bool?] = [nil, nil]   // (main thread) the play state last sent to the Rane, per deck
     private var held = [false, false]                // (main thread) a hot cue / CUE held: playing only while held
@@ -58,6 +54,9 @@ final class Controllers {
     private var playDown = [false, false]            // (main thread) PLAY held (its press came)
     private var healAt = [0.0, 0.0]                  // (main thread) when the motor was last put right (at most once a second)
     private var pressAt = [0.0, 0.0]   // (main thread) when PLAY / CUE was pressed on each deck: the log says how long it took
+    private var lightStates: [String: Int] = [:]   // (the page's last: the Rane's lights again when a binding changes)
+    private var previewing: [Int: Int] = [:]        // (Settings' pad colour picker: the pads it shows, key → value)
+    private var faderSeen = Set<String>()
     static let raneName = "Rane ONE MKII"
     /// The Traktor Kontrol S3 (over USB HID: KontrolS3.swift)
     private(set) var s3: KontrolS3?
@@ -76,10 +75,11 @@ final class Controllers {
     init(app: AppDelegate) {
         self.app = app
         mixer = app.mixer
-        MIDIClientCreateWithBlock("PhraseDJ" as CFString, &client) { [weak self] n in
-            if n.pointee.messageID == .msgSetupChanged { DispatchQueue.main.async { self?.scan() } }
+        platters = OSAllocatedUnfairLock(initialState: Platters(mixer: mixer))
+        MIDIClientCreateWithBlock("PhraseDJ" as CFString, &client) { @Sendable [weak self] n in
+            if n.pointee.messageID == .msgSetupChanged { DispatchQueue.main.async { [weak self] in self?.scan() } }
         }
-        MIDIInputPortCreateWithProtocol(client, "in" as CFString, ._1_0, &inPort) { [weak self] list, ref in
+        MIDIInputPortCreateWithProtocol(client, "in" as CFString, ._1_0, &inPort) { @Sendable [weak self] list, ref in
             let dev = Int(bitPattern: ref)   // (0: the Rane; else a generic device's id: MidiDevice)
             var msgs: [(UInt64, UInt8, UInt8, UInt8)] = []
             // every packet, read in place (a packet can be longer than the struct's 64 words; a copy of the list held the
@@ -97,18 +97,24 @@ final class Controllers {
                     guard type == 2 else { continue }
                     let st = UInt8((w >> 16) & 0xFF), d1 = UInt8((w >> 8) & 0x7F), d2 = UInt8(w & 0x7F)
                     // the platters: deck 1 and 2's CC 6, here and now (their own time stamps say when they moved)
-                    if dev == 0 && st & 0xF0 == 0xB0 && d1 == 6 && st & 0x0F < 2 { self?.platterMessage(Int(st & 0x0F), Int(d2), Controllers.seconds(ts)) }
-                    else { msgs.append((ts, st, d1, d2)) }
+                    if dev == 0 && st & 0xF0 == 0xB0 && d1 == 6 && st & 0x0F < 2 {
+                        let t = Controllers.seconds(ts)
+                        self?.platters.withLock { $0.platter(Int(st & 0x0F), Int(d2), t) }
+                    } else { msgs.append((ts, st, d1, d2)) }
                 }
             }
-            if !msgs.isEmpty {
-                if dev != 0 { DispatchQueue.main.async { msgs.forEach { self?.receiveGeneric(dev, $0.1, $0.2, $0.3, at: Controllers.seconds($0.0)) } }; return }
-                DispatchQueue.main.async { msgs.forEach { self?.receive($0.0, $0.1, $0.2, $0.3) } }
+            guard !msgs.isEmpty else { return }
+            DispatchQueue.main.async { [weak self, msgs] in
+                guard let self else { return }
+                for (ts, st, d1, d2) in msgs {
+                    if dev == 0 { self.receive(ts, st, d1, d2) }
+                    else { self.receiveGeneric(dev, st, d1, d2, at: Controllers.seconds(ts)) }
+                }
             }
         }
         let wd = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "platters", qos: .userInteractive))
         wd.schedule(deadline: .now() + 0.1, repeating: 0.02)
-        wd.setEventHandler { [weak self] in self?.platterWatch() }
+        wd.setEventHandler { @Sendable [weak self] in self?.platters.withLock { $0.platterWatch() } }
         wd.resume(); watchdog = wd
         MIDIOutputPortCreate(client, "out" as CFString, &outPort)
         loadMapping()
@@ -150,7 +156,7 @@ final class Controllers {
     }
 
     // ---- any other MIDI device
-    final class MidiDevice {
+    @MainActor final class MidiDevice {
         let id: Int, name: String
         var src: MIDIEndpointRef = 0, dst: MIDIEndpointRef = 0
         var mapping: MappingEngine?
@@ -224,20 +230,20 @@ final class Controllers {
     private func greet(_ d: MidiDevice) {
         d.keepAlive?.cancel(); d.keepAlive = nil
         guard d.dst != 0, let m = d.mapping else { return }
-        for msg in m.initMessages { sendBytes(msg, to: d.dst) }
+        for msg in m.initMessages { Self.sendBytes(msg, to: d.dst, port: outPort) }
         if !m.initMessages.isEmpty { djLog("controllers: %@: %d start-up messages sent", d.name, m.initMessages.count) }
         guard let (msg, every) = m.keepAlive else { return }
         let t = DispatchSource.makeTimerSource(queue: .global(qos: .utility)), dst = d.dst
         t.schedule(deadline: .now() + every, repeating: every, leeway: .milliseconds(20))
-        t.setEventHandler { [weak self] in self?.sendBytes(msg, to: dst) }
+        t.setEventHandler { @Sendable [outPort] in Controllers.sendBytes(msg, to: dst, port: outPort) }
         t.resume(); d.keepAlive = t
     }
     /// Any MIDI 1.0 message (a sysex too: as MIDI 2.0's 7-bit data packets, 6 bytes each) to a device.
-    private func sendBytes(_ b: [UInt8], to dst: MIDIEndpointRef) {
+    private nonisolated static func sendBytes(_ b: [UInt8], to dst: MIDIEndpointRef, port: MIDIPortRef) {
         guard let st = b.first else { return }
         if st != 0xF0 {
             guard b.count == 3 || b.count == 2 else { return }
-            send(st, b[1], b.count == 3 ? b[2] : 0, to: dst); return
+            send(st, b[1], b.count == 3 ? b[2] : 0, to: dst, port: port); return
         }
         let data = Array(b.dropFirst().prefix { $0 != 0xF7 })
         var list = MIDIEventList()
@@ -250,7 +256,7 @@ final class Controllers {
                                UInt32(p[2]) << 24 | UInt32(p[3]) << 16 | UInt32(p[4]) << 8 | UInt32(p[5])]
             pk = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, pk, 0, 2, &w)
         }
-        MIDISendEventList(outPort, dst, &list)
+        MIDISendEventList(port, dst, &list)
     }
     static func fileName(_ device: String) -> String { device.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-") }
     /// The MIDI controllers the app knows (controllers/*.json with "generic": true): each one's port names ("match")
@@ -325,8 +331,7 @@ final class Controllers {
     static let jogSecondsPerTurn = 1.8, jogSearchSecondsPerTurn = 60.0
     /// The engine deck a controller's deck plays (decks 1 and 2: AUTO-MODE's scratch deck while it's on, as the Rane's).
     private func jogDeck(_ k: Int) -> Int? {
-        var d = k
-        if k < 2 { platLock.lock(); d = target[k]; platLock.unlock() }
+        let d = k < 2 ? platters.withLock { $0.target[k] } : k
         return d >= 0 && d < mixer.decks.count ? d : nil
     }
     private func jogEvent(_ dev: MidiDevice, _ a: String, _ k: Int, _ v: Double, _ t: Double) {
@@ -334,7 +339,7 @@ final class Controllers {
         var j = gjog[key] ?? GenericJog()
         defer { gjog[key] = j }
         if gjogTimer == nil {
-            gjogTimer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { [weak self] _ in self?.jogWatch() }
+            gjogTimer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.jogWatch() } }
         }
         guard let di = jogDeck(k) else { return }
         if a == "jogTouch" {
@@ -470,7 +475,7 @@ final class Controllers {
         let devs = devs ?? listOutputDevices()
         routeEditor(devs)
         guard app.mixerOn else { return }
-        platLock.lock(); platMixerOn = true; platLock.unlock()
+        platters.withLock { $0.mixerOn = true }
         let mx = app.mixer
         if raneName != nil, let dev = devs.first(where: { $0.name == Self.raneName }) {
             if mx.outputUID != dev.uid { mx.setOutput(uid: dev.uid) }
@@ -524,7 +529,7 @@ final class Controllers {
                 djLog("controllers: deck %d PLAY %@ (%02X %d)", k + 1, on ? "pressed" : press ? "let go alone: taken as a press" : "let go", Int(st), Int(d2))
                 playDown[k] = on
                 if press {
-                    pressSettle(k)
+                    platters.withLock { $0.pressSettle(k) }
                     // (the Rane has started or stopped its motor itself: the app's state again, once the press has acted)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.shownPlaying[k] = nil }
                 }
@@ -535,7 +540,13 @@ final class Controllers {
             if on && (20...35).contains(d1) { transportPressed(k) }
             if (20...35).contains(d1) { padTouched(ch, 20 + (Int(d1) - 20) % 8) }
             if (100...107).contains(d1) { padTouched(ch, Int(d1)) }
-            if d1 == 36 { if on { platLock.lock(); plat[k].motorOn.toggle(); let m = plat[k].motorOn; platLock.unlock(); djLog("controllers: deck %d motor %@", k + 1, m ? "on" : "off") }; return }
+            if d1 == 36 {
+                if on {
+                    let m = platters.withLock { $0.plat[k].motorOn.toggle(); return $0.plat[k].motorOn }
+                    djLog("controllers: deck %d motor %@", k + 1, m ? "on" : "off")
+                }
+                return
+            }
         }
         // the FX section (as djay maps it; what the unit sends, from the log): channels 9 / 10 the left / right FX
         // buttons (notes 0-2 / 3-5; left: deck 1's 3 effects, right: deck 2's) and each deck's paddle (note 16, on and
@@ -658,10 +669,11 @@ final class Controllers {
         case "dd.mapLightTest":   // {id}: its light on for a second (its "on" value), then as it was
             guard let dev = generic(editDevice), dev.dst != 0, let c = dev.mapping?.control(id: m["id"] as? String ?? "") else { break }
             let st: UInt8 = (c.msg == "cc" ? 0xB0 : 0x90) | UInt8(c.ch)
-            send(st, UInt8(c.num), UInt8(c.lightOn ?? 127), to: dev.dst)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                guard let self else { return }
-                self.send(st, UInt8(c.num), UInt8(c.lightOff ?? 0), to: dev.dst); dev.lights = [:]; self.showGenericLights(only: dev)
+            let number = UInt8(c.num), off = UInt8(c.lightOff ?? 0)
+            send(st, number, UInt8(c.lightOn ?? 127), to: dev.dst)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak dev] in
+                guard let self, let dev else { return }
+                self.send(st, number, off, to: dev.dst); dev.lights = [:]; self.showGenericLights(only: dev)
             }
             return
         case "dd.mapPadColors":   // {colors: [8] (null: the profile's)}: hot cues 1-8's pad colours
@@ -724,8 +736,8 @@ final class Controllers {
     }
 
     /// When PLAY / CUE was pressed (for sincePress)
-    private static let tick: Double = { var tb = mach_timebase_info_data_t(); mach_timebase_info(&tb); return Double(tb.numer) / Double(tb.denom) / 1e9 }()
-    static func seconds(_ ts: UInt64) -> Double { ts > 0 ? Double(ts) * tick : CACurrentMediaTime() }
+    private nonisolated static let tick: Double = { var tb = mach_timebase_info_data_t(); mach_timebase_info(&tb); return Double(tb.numer) / Double(tb.denom) / 1e9 }()
+    nonisolated static func seconds(_ ts: UInt64) -> Double { ts > 0 ? Double(ts) * tick : CACurrentMediaTime() }
     /// How long ago PLAY / CUE was pressed on the deck, if it just was (once; for the log).
     func sincePress(_ k: Int) -> Double? {
         guard pressAt.indices.contains(k), pressAt[k] > 0 else { return nil }
@@ -734,7 +746,22 @@ final class Controllers {
         return s < 2 ? s : nil
     }
 
-    // ---- the platters (the MIDI thread and the watchdog, under platLock)
+    func holdForStart(_ d: Int) -> Int? {
+        guard raneName != nil, d < mixer.decks.count else { return nil }
+        let dk = mixer.decks[d]
+        guard dk.isLoaded, !dk.isPlayingOrCoasting, dk.direct == nil, !dk.scratching.load(ordering: .acquiring) else { return nil }
+        return platters.withLock { [held] in $0.holdForStart(d, held: held) }
+    }
+}
+
+/// Accessed under Controllers.platters from the MIDI thread, the watchdog and the main thread.
+private struct Platters: Sendable {
+    let mixer: Mixer
+    var plat = [Platter(), Platter()]
+    /// Each side plays its own engine deck, or AUTO-MODE's scratch deck while assigned to it.
+    var target = [0, 1]
+    var mixerOn = false
+
     // The Rane's motor turns the record while its deck plays and stops with it: its own PLAY button starts and stops
     // it (whatever the deck in the app is doing: a hot cue held plays the song with the record still). So the record
     // is expected to turn at the motor's speed when the motor runs, else to rest; anything else is a hand on it. While
@@ -771,11 +798,7 @@ final class Controllers {
         var startLag = 0.11                           // (learnt) how far behind an instant start the platter's start leaves the song, s
         var expected: Double { motorOn && running ? motorRef : 0 }
     }
-    private func platterMessage(_ k: Int, _ v: Int, _ t: Double) {
-        platLock.lock(); defer { platLock.unlock() }
-        platter(k, v, t)
-    }
-    private func platter(_ k: Int, _ v: Int, _ t: Double) {
+    mutating func platter(_ k: Int, _ v: Int, _ t: Double) {
         var p = plat[k]
         defer { plat[k] = p }
         if let r = p.raw { var d = v - r; if d > 64 { d -= 128 } else if d < -64 { d += 128 }; p.counts += d }
@@ -832,7 +855,7 @@ final class Controllers {
         freeCheck(k, &p, t)
         if p.freeIgnored { return }
         let di = target[k]
-        guard platMixerOn, di < mixer.decks.count else { return }
+        guard mixerOn, di < mixer.decks.count else { return }
         let dk = mixer.decks[di]
         if p.hand && (!dk.isLoaded || dk.loads.load(ordering: .acquiring) != p.loads) {
             p.hand = false; p.startHold = false   // (a song loaded meanwhile: the deck has let go; the hand starts over with the new one)
@@ -877,7 +900,7 @@ final class Controllers {
         }
     }
     /// A cue held while the record slows down by itself (the motor not turning it): the deck lets go of it and plays
-    /// the cue at its own speed. (platLock held)
+    /// the cue at its own speed.
     private func freeCheck(_ k: Int, _ p: inout Platter, _ t: Double) {
         guard p.cueHeld, !p.freeIgnored, p.expected == 0, t - p.lastMsg < 0.05, p.vel > 150, p.lastMsg - p.freeFrom > 0.06 else { return }
         p.freeIgnored = true
@@ -894,8 +917,7 @@ final class Controllers {
     }
     /// Every 20 ms: a record at rest sends nothing, so what stopped is seen here: the motor (after STOP), or, the
     /// motor not running, a hand that stopped moving the record (let go: the deck carries on as it was).
-    private func platterWatch() {
-        platLock.lock(); defer { platLock.unlock() }
+    mutating func platterWatch() {
         let now = CACurrentMediaTime()
         for k in plat.indices {
             if plat[k].traceUntil > 0 && now - plat[k].traceAt >= 0.1 {   // (the speed trace: one line when it ends)
@@ -916,20 +938,19 @@ final class Controllers {
             if !plat[k].hand && rest > 0.3 && now >= plat[k].settleUntil && plat[k].running { plat[k].running = false; djLog("controllers: deck %d platter at rest", k + 1) }
             if plat[k].hand && plat[k].expected == 0 && rest > 0.15 {
                 plat[k].hist.removeAll(); plat[k].steadyAt = 0; plat[k].steadyFrom = now
-                letGo(k, &plat[k], "still for %.2f s, the motor not running", rest)
+                release(k, "still for %.2f s, the motor not running", rest)
             }
         }
     }
     /// The motor told to start or stop: the record is left alone while it gets going or stops (1.5 s at most). A hand
     /// on it stays on: the deck plays or stops under it and keeps following the record; once the hand lets go, the
     /// record is expected to turn at the motor's speed (the deck then plays on from where it is) or to rest.
-    private func motorChanged(_ k: Int, starts up: Bool) {
-        platLock.lock(); defer { platLock.unlock() }
+    mutating func motorChanged(_ k: Int, starts up: Bool) {
         guard plat.indices.contains(k) else { return }
         var p = plat[k]
         defer { plat[k] = p }
         let now = CACurrentMediaTime()
-        traceStart(&p, now)
+        Self.traceStart(&p, now)
         p.motorTold = up
         p.freeIgnored = false
         // (was: the deck let go here, and at the press (pressSettle): it played or stopped by itself until the hand
@@ -947,18 +968,17 @@ final class Controllers {
         if !up { p.running = false }
     }
     /// (the log: the platter's speed for the next 2.5 s)
-    private func traceStart(_ p: inout Platter, _ now: Double) {
+    private static func traceStart(_ p: inout Platter, _ now: Double) {
         if p.traceUntil == 0 { p.traceAt = now; p.trace = "" }
         p.traceUntil = now + 2.5
     }
     /// The Rane's PLAY: it starts or stops its motor at once, before the app has; the record is left alone meanwhile
     /// (the app's change, a moment later, settles it properly: motorChanged). A hand on the record stays on: the
     /// deck plays or stops under it, and the song stays where the hand holds the record.
-    private func pressSettle(_ k: Int) {
-        platLock.lock(); defer { platLock.unlock() }
+    mutating func pressSettle(_ k: Int) {
         guard plat.indices.contains(k) else { return }
         let now = CACurrentMediaTime()
-        traceStart(&plat[k], now)
+        Self.traceStart(&plat[k], now)
         plat[k].motorTold = nil   // (which way the Rane switched it: the app's state says, 0.3 s on)
         if plat[k].hand { plat[k].settleUntil = 0; djLog("controllers: deck %d PLAY pressed with a hand on the record: the deck stays with the record", k + 1); return }
         guard plat[k].motorOn else { return }
@@ -971,12 +991,9 @@ final class Controllers {
     /// holding the record still keeps it there until it lets go. (Was: the song started at once at full speed, under
     /// a hand holding the record too.) Returns how far on a deck lined up with another should be put (frames: the
     /// ground the platter's start loses against an instant one, learnt), or nil if it isn't held.
-    func holdForStart(_ d: Int) -> Int? {
-        guard raneName != nil, d < mixer.decks.count else { return nil }
+    mutating func holdForStart(_ d: Int, held: [Bool]) -> Int? {
+        guard mixerOn, let k = target.firstIndex(of: d), !held[k] else { return nil }
         let dk = mixer.decks[d]
-        guard dk.isLoaded, !dk.isPlayingOrCoasting, dk.direct == nil, !dk.scratching.load(ordering: .acquiring) else { return nil }
-        platLock.lock(); defer { platLock.unlock() }
-        guard platMixerOn, let k = plat.indices.first(where: { target[$0] == d }), !held[k] else { return nil }
         var p = plat[k]
         defer { plat[k] = p }
         let now = CACurrentMediaTime(), rate = max(0.5, mixer.rate(of: d))
@@ -995,13 +1012,30 @@ final class Controllers {
         djLog("controllers: deck %d PLAY from a stop: the deck holds the record at %.2f s and starts as it turns (the motor's %.0f counts a second)", k + 1, p.anchorFrame / sampleRate, ref)
         return Int(p.startLag * rate * sampleRate)
     }
+    mutating func release(_ k: Int, _ why: String, _ n: Double = 0) {
+        var p = plat[k]
+        letGo(k, &p, why, n)
+        plat[k] = p
+    }
+    mutating func setHeld(_ k: Int, _ on: Bool) {
+        let now = CACurrentMediaTime()
+        for c in plat.indices where target[c] == k {
+            var p = plat[c]
+            p.cueHeld = on
+            if on { freeCheck(c, &p, now) } else if p.freeIgnored { p.freeIgnored = false; djLog("controllers: deck %d cue let go: the turning record is followed again", c + 1) }
+            plat[c] = p
+        }
+    }
+}
+
+extension Controllers {
     /// The decks' play state to the Rane, when it changes (every tick; main thread): its PLAY button's light (green /
     /// red) and its motor follow the app's decks, as with djay (its mapping's only outputs: turntable1/2
     /// .isPlayingButtonState, note 0, 12 / 4).
     func showPlayState() {
         guard raneDst != 0 else { return }
         healMotors()
-        platLock.lock(); let tg = target; platLock.unlock()
+        let tg = platters.withLock { $0.target }
         // (a paused set: the decks are still "playing", but nothing is heard: the motors stop; the scratch deck plays on)
         let paused = mixer.paused.load(ordering: .relaxed)
         for k in 0..<min(2, mixer.decks.count) {
@@ -1015,11 +1049,11 @@ final class Controllers {
             guard shownPlaying[k] != playing else { continue }
             let changed = shownPlaying[k] != nil   // (else: connecting, or re-sent after a press)
             shownPlaying[k] = playing
-            platLock.lock(); plat[k].motorTold = playing; platLock.unlock()
+            platters.withLock { $0.plat[k].motorTold = playing }
             send(0x90 | UInt8(k), 0, playing ? 12 : 4)     // the PLAY light
             send(0xB0 | UInt8(k), playing ? 67 : 68, 127)  // the motor
             djLog("controllers: deck %d motor %@ (sent%@)", k + 1, playing ? "start" : "stop", changed ? "" : " again")
-            if changed { motorChanged(k, starts: playing) }
+            if changed { platters.withLock { $0.motorChanged(k, starts: playing) } }
         }
     }
     /// The platter out of step with its deck (turning steadily at the motor's speed while the deck is stopped, or at
@@ -1029,7 +1063,7 @@ final class Controllers {
         let now = CACurrentMediaTime()
         for k in 0..<min(2, mixer.decks.count) {
             guard let shown = shownPlaying[k], now - healAt[k] > 1 else { continue }
-            platLock.lock(); let p = plat[k]; platLock.unlock()
+            let p = platters.withLock { $0.plat[k] }
             guard p.motorOn, !p.hand, now > p.settleUntil else { continue }
             // (turning: held at the motor's speed for half a second; slowing down after a stop isn't)
             let turning = p.running && now - p.lastMsg < 0.1 && p.motorRef > 0 && abs(p.steadyAt - p.motorRef) < 0.12 * p.motorRef && now - p.steadyFrom > 0.5
@@ -1059,8 +1093,6 @@ final class Controllers {
         if s3?.connected == true { s3?.setLights(states) }
         showRaneLights(); showGenericLights()
     }
-    private var lightStates: [String: Int] = [:]   // (the page's last: the Rane's lights again when a binding changes)
-    private var previewing: [Int: Int] = [:]        // (Settings' pad colour picker: the pads it shows, key → value)
     /// Settings' pad colour picker: the Rane's 16 pads lit with these colours (deck 1's 1-8, deck 2's), until nil.
     private func padPreview(_ vals: [Int]?) {
         guard let mapping else { return }
@@ -1106,25 +1138,25 @@ final class Controllers {
     /// the record lets go of the deck it held; the motor follows the new deck's state.
     /// A controller deck with no engine deck (the other one while AUTO-MODE's scratch deck is on: its platter does
     /// nothing; its motor turns while the set plays, which is heard on its channel)
-    static let noDeck = 1 << 20
+    nonisolated static let noDeck = 1 << 20
     func assign(_ k: Int, deck: Int?) {
         guard (0...1).contains(k) else { return }
         s3?.assign(k, deck: deck)
         let d = deck ?? k
-        platLock.lock()
-        if target[k] != d {
-            if plat[k].hand { letGo(k, &plat[k], "its deck reassigned") }
-            target[k] = d
-            if d == Controllers.noDeck { djLog("controllers: deck %d: the set's channel, its platter idle, its motor with the set (the scratch deck is on the other)", k + 1) }
-            else { djLog("controllers: deck %d plays engine deck %d%@", k + 1, d + 1, d == k ? "" : " (the scratch deck)") }
+        let changed = platters.withLock { state in
+            guard state.target[k] != d else { return false }
+            if state.plat[k].hand { state.release(k, "its deck reassigned") }
+            state.target[k] = d
+            return true
         }
-        platLock.unlock()
+        guard changed else { return }
+        if d == Controllers.noDeck { djLog("controllers: deck %d: the set's channel, its platter idle, its motor with the set (the scratch deck is on the other)", k + 1) }
+        else { djLog("controllers: deck %d plays engine deck %d%@", k + 1, d + 1, d == k ? "" : " (the scratch deck)") }
         // (the motor follows the new deck on the next tick as a real start / stop, so the record is left alone while
         // it gets going or winds down: forgetting what was shown made it a "sent again", with no settling, and the
         // winding-down record dragged the scratch deck, the record getting going bent the set's deck)
     }
     /// (the log: the first move of each fader the scratch mix reads, to see the Rane sends them)
-    private var faderSeen = Set<String>()
     private func seenFader(_ what: String, _ v: UInt8) {
         guard !faderSeen.contains(what) else { return }
         faderSeen.insert(what); djLog("controllers: %@ seen (%d)", what, Int(v))
@@ -1133,28 +1165,27 @@ final class Controllers {
         if held.indices.contains(k) { held[k] = on }
         // (the platter playing that deck: a record slowing by itself lets go at once, before the cue's seek and play;
         // let go of the cue, the record still turning is followed again, from the cue)
-        platLock.lock(); defer { platLock.unlock() }
-        let now = CACurrentMediaTime()
-        for c in plat.indices where target[c] == k {
-            plat[c].cueHeld = on
-            if on { freeCheck(c, &plat[c], now) } else if plat[c].freeIgnored { plat[c].freeIgnored = false; djLog("controllers: deck %d cue let go: the turning record is followed again", c + 1) }
-        }
+        platters.withLock { $0.setHeld(k, on) }
     }
     func isHeld(_ k: Int) -> Bool { held.indices.contains(k) && held[k] }
     private func send(_ st: UInt8, _ d1: UInt8, _ d2: UInt8, to: MIDIEndpointRef? = nil) {
+        Self.send(st, d1, d2, to: to ?? raneDst, port: outPort)
+    }
+    private nonisolated static func send(_ st: UInt8, _ d1: UInt8, _ d2: UInt8, to dst: MIDIEndpointRef, port: MIDIPortRef) {
         var list = MIDIEventList()
         let pk = MIDIEventListInit(&list, ._1_0)
         var w: UInt32 = 0x2000_0000 | UInt32(st) << 16 | UInt32(d1) << 8 | UInt32(d2)   // (a MIDI 1.0 channel voice message, group 0)
         _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, pk, 0, 1, &w)
-        MIDISendEventList(outPort, to ?? raneDst, &list)
+        MIDISendEventList(port, dst, &list)
     }
     /// CUE, a pad … pressed on the deck while its record rests under a hand: the deck lets go, so the press does what
     /// it says (a held deck ignored it).
     private func transportPressed(_ k: Int) {
-        platLock.lock(); defer { platLock.unlock() }
-        guard plat.indices.contains(k), plat[k].hand, CACurrentMediaTime() - plat[k].lastMsg > 0.15 else { return }
-        plat[k].hist.removeAll(); plat[k].steadyAt = 0; plat[k].steadyFrom = CACurrentMediaTime()
-        letGo(k, &plat[k], "a CUE, pad or transport button pressed")
+        platters.withLock { state in
+            guard state.plat.indices.contains(k), state.plat[k].hand, CACurrentMediaTime() - state.plat[k].lastMsg > 0.15 else { return }
+            state.plat[k].hist.removeAll(); state.plat[k].steadyAt = 0; state.plat[k].steadyFrom = CACurrentMediaTime()
+            state.release(k, "a CUE, pad or transport button pressed")
+        }
     }
 }
 

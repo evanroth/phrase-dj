@@ -3,6 +3,7 @@
 // hour and renewed while it's on; it's removed when the stream stops (a crash leaves it to run out).
 import Darwin
 import Foundation
+import os
 
 struct PortMapping {
     var method = ""                 // "UPnP" / "NAT-PMP"
@@ -112,12 +113,22 @@ enum PortMapper {
         return (code == 200, body, fault)
     }
 
+    static func publicAddress() -> String? {
+        let request = URLRequest(url: URL(string: "https://api.ipify.org")!, timeoutInterval: 5)
+        guard let (data, response) = fetch(request), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private static func fetch(_ r: URLRequest) -> (Data, URLResponse)? {
         let sem = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var out: (Data, URLResponse)?
-        URLSession.shared.dataTask(with: r) { d, resp, _ in if let d, let resp { out = (d, resp) }; sem.signal() }.resume()
-        _ = sem.wait(timeout: .now() + r.timeoutInterval + 1)
-        return out
+        let result = OSAllocatedUnfairLock<(Data, URLResponse)?>(initialState: nil)
+        let task = URLSession.shared.dataTask(with: r) { data, response, _ in
+            if let data, let response { result.withLock { $0 = (data, response) } }
+            sem.signal()
+        }
+        task.resume()
+        guard sem.wait(timeout: .now() + r.timeoutInterval + 1) == .success else { task.cancel(); return nil }
+        return result.withLock { $0 }
     }
 
     // MARK: NAT-PMP (RFC 6886)

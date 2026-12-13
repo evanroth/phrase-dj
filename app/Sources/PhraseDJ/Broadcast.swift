@@ -1,6 +1,6 @@
-// BROADCAST: what DJ Deck plays, sent out live. One encoder (AAC, 192 kbps) feeds every destination at once:
+// BROADCAST: what Phrase DJ plays, sent out live. One encoder (AAC, 192 kbps) feeds every destination at once:
 //   - Friends (FriendsServer.swift): a private link; your Mac serves the stream itself, friends listen in a browser
-//   - Twitch (TwitchCast.swift): public, with a picture (the DJ Deck window, the VIDEO output, or a card)
+//   - Twitch (TwitchCast.swift): public, with a picture (the Phrase DJ window, the VIDEO output, or a card)
 //   - Internet radio (RadioCast.swift): a station's DJ input (Icecast), e.g. Stuy Radio
 //   - a recording of what went out (~/Music/Phrase DJ Broadcasts)
 // The audio comes from the two outputs' taps (the mixer's master and the single player's: Mixer / DeckEngine
@@ -8,15 +8,16 @@
 import AVFoundation
 import DeckEngine
 import QuartzCore
+import os
 
 /// One AAC packet (1024 frames) and when it plays, in seconds on the hub's clock (host time since the hub started).
 struct AACPacket { let data: Data; let pts: Double }
 
 /// A destination for the audio. Called on the hub's queue.
-protocol CastSink: AnyObject { func audio(_ p: AACPacket) }
+protocol CastSink: AnyObject, Sendable { func audio(_ p: AACPacket) }
 
 final class CastHub: @unchecked Sendable {
-    let queue = DispatchQueue(label: "djdeck.cast", qos: .userInitiated)
+    let queue = DispatchQueue(label: "phrasedj.cast", qos: .userInitiated)
     private let mixer: Mixer, single: DeckEngine
     private var sinks: [ObjectIdentifier: CastSink] = [:]
     private var timer: DispatchSourceTimer?
@@ -132,7 +133,8 @@ func adts(_ p: Data) -> Data {
 final class CastRecorder: CastSink {
     let url: URL
     private let fh: FileHandle
-    private(set) var bytes = 0
+    private let written = OSAllocatedUnfairLock(initialState: 0)
+    var bytes: Int { written.withLock { $0 } }
     init() throws {
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music/Phrase DJ Broadcasts")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -141,6 +143,10 @@ final class CastRecorder: CastSink {
         FileManager.default.createFile(atPath: url.path, contents: nil)
         fh = try FileHandle(forWritingTo: url)
     }
-    func audio(_ p: AACPacket) { let d = adts(p.data); try? fh.write(contentsOf: d); bytes += d.count }
+    func audio(_ p: AACPacket) {
+        let d = adts(p.data)
+        try? fh.write(contentsOf: d)
+        written.withLock { $0 += d.count }
+    }
     func close() { try? fh.close() }
 }

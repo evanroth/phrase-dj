@@ -17,6 +17,8 @@ offset_s gives that per file; worst cue against djay's 0.6 ms. Few files: more e
 Imported songs are treated as analysed by a DJ app: their grid and key go in phrase_grids marked trusted (not an
 estimate, not in Grids to check; the key syncs and matches), their hot cues in phrase_cues. A song already in the
 library keeps its grid and cues: it only joins the imported playlists. Standard library only."""
+from __future__ import annotations
+
 import json
 import os
 import re
@@ -26,6 +28,8 @@ import struct
 import subprocess
 import threading
 import time
+from _thread import LockType
+from typing import TypedDict
 
 import config
 
@@ -319,7 +323,12 @@ def read_drive(root):
 
 # ---- an import, in the background (the songs are copied: a drive is unplugged sooner or later) ----
 
-JOB = {"lock": threading.Lock(), "state": None}
+class _ExportJob(TypedDict):
+    lock: LockType
+    state: dict | None
+
+
+JOB: _ExportJob = {"lock": threading.Lock(), "state": None}
 
 
 def status():
@@ -450,7 +459,8 @@ def export_drive(root, songs, playlists, progress=lambda done, total, phase: Non
         cur = _worker({"cmd": "read", "db": db}, timeout=300)
         schema, tables = cur["schema"], cur["tables"]
     else:
-        tpl = json.load(open(TEMPLATE))
+        with open(TEMPLATE) as f:
+            tpl = json.load(f)
         schema, tables = tpl["schema"], {t: [] for t in tpl["schema"]}
         tables.update({t: [dict(r) for r in rows] for t, rows in tpl["rows"].items()})
     T = lambda name: tables.setdefault(name, [])
@@ -475,19 +485,21 @@ def export_drive(root, songs, playlists, progress=lambda done, total, phase: Non
     today = time.strftime("%Y-%m-%d")
     for k, s in enumerate(songs):
         progress(k, len(songs), "Copying songs")
-        ext = os.path.splitext(s["path"])[1].lower()
+        path = s["path"]
+        ext = os.path.splitext(path)[1].lower()
         wave = None   # (waveforms, sample rate and the file's album and genre: read from the file here, not the copy)
         try:
-            r = subprocess.run([*config.HELPER_RUN, os.path.join(HERE, "onelib_wave.py"), s["path"], str(offset_s(s["path"], 44100))],
+            r = subprocess.run([*config.HELPER_RUN, os.path.join(HERE, "onelib_wave.py"), path, str(offset_s(path, 44100))],
                                capture_output=True, text=True, timeout=300)
             wave = json.loads(r.stdout) if not r.returncode else None
         except (subprocess.TimeoutExpired, ValueError):
             pass
         s = {**s, "album": s.get("album") or (wave or {}).get("album"), "genre": s.get("genre") or (wave or {}).get("genre"),
              "year": s.get("year") or (wave or {}).get("year")}
-        rel = "/Contents/" + "/".join((_safe(s.get("artist"), "Unknown Artist"), _safe(s.get("album"), "Unknown Album"), _safe(os.path.basename(s["path"]), "song" + ext)))
-        size = os.path.getsize(s["path"])
-        row = by_path.get(rel) or by_file.get((size, os.path.basename(s["path"]).lower())) or by_file.get((size, "title:" + (s.get("title") or "").lower()))
+        filename = os.path.basename(path)
+        rel = "/Contents/" + "/".join((_safe(s.get("artist"), "Unknown Artist"), _safe(s.get("album"), "Unknown Album"), _safe(filename, "song" + ext)))
+        size = os.path.getsize(path)
+        row = by_path.get(rel) or by_file.get((size, filename.lower())) or by_file.get((size, "title:" + (s.get("title") or "").lower()))
         if row and os.path.isfile(os.path.join(root, (row.get("path") or "").lstrip("/"))):
             rel = row["path"]
         dest = os.path.join(root, rel.lstrip("/"))   # (on the drive already: the file stays, its grid, cues and details are written again)
@@ -495,7 +507,7 @@ def export_drive(root, songs, playlists, progress=lambda done, total, phase: Non
             kept += 1
         else:
             os.makedirs(os.path.dirname(dest), exist_ok=True)
-            shutil.copyfile(s["path"], dest + ".part")
+            shutil.copyfile(path, dest + ".part")
             os.replace(dest + ".part", dest)
             copied += 1
         rate = (wave or {}).get("rate") or 44100
@@ -515,7 +527,7 @@ def export_drive(root, songs, playlists, progress=lambda done, total, phase: Non
         cid = (row or {}).get("content_id") or next_cid
         next_cid = max(next_cid, cid + 1)
         artist = get_id("artist", s.get("artist") or "", {"nameForSearch": s.get("artist") or ""}) if s.get("artist") else None
-        new = {"content_id": cid, "title": s.get("title") or os.path.splitext(os.path.basename(s["path"]))[0],
+        new = {"content_id": cid, "title": s.get("title") or os.path.splitext(filename)[0],
                "bpmx100": round((s.get("bpm") or 0) * 100), "length": round(s.get("duration") or 0),
                "artist_id_artist": artist, "album_id": get_id("album", s.get("album"), {"artist_id": artist, "image_id": None, "isComplation": 0, "nameForSearch": None}),
                "genre_id": get_id("genre", s.get("genre")), "key_id": get_id("key", key_name(s.get("keyIndex"))),
@@ -535,7 +547,7 @@ def export_drive(root, songs, playlists, progress=lambda done, total, phase: Non
         tables["djay_content"][:] = [r for r in tables["djay_content"] if r.get("content_id") not in written]
     progress(len(songs), len(songs), "Writing the library")
     # playlists: one of the same name under the same parent is filled again, others are added
-    pl_of, made = {None: 0}, 0
+    pl_of, made = {}, 0
     for p in playlists:
         parent = pl_of.get(p["parent"], 0)
         row = next((r for r in T("playlist") if r.get("name") == p["name"] and (r.get("playlist_id_parent") or 0) == parent

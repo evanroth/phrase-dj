@@ -7,7 +7,7 @@ import Network
 
 final class RTMPSRelay: @unchecked Sendable {
     let host: String, port: UInt16
-    private let queue = DispatchQueue(label: "djdeck.rtmps")
+    private let queue = DispatchQueue(label: "phrasedj.rtmps")
     private var listener: NWListener?
     private var pairs: [(NWConnection, NWConnection)] = []
     private(set) var localPort: UInt16 = 0
@@ -41,7 +41,7 @@ final class RTMPSRelay: @unchecked Sendable {
     private func accept(_ local: NWConnection) {
         let remote = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: NWParameters(tls: NWProtocolTLS.Options(), tcp: NWProtocolTCP.Options()))
         pairs.append((local, remote))
-        let close = { [weak self] (why: String?) in
+        let close: @Sendable (String?) -> Void = { [weak self] why in
             local.cancel(); remote.cancel()
             self?.pairs.removeAll { $0.0 === local }
             if let why { djLog("twitch: relay closed (%@)", why) }
@@ -61,10 +61,10 @@ final class RTMPSRelay: @unchecked Sendable {
     }
 
     /// Copy one direction until it ends (then both close).
-    private func pump(from a: NWConnection, to b: NWConnection, _ close: @escaping (String?) -> Void) {
+    private func pump(from a: NWConnection, to b: NWConnection, _ close: @escaping @Sendable (String?) -> Void) {
         a.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, err in
             if let data, !data.isEmpty {
-                b.send(content: data, completion: .contentProcessed { e in
+                b.send(content: data, completion: .contentProcessed { [weak self] e in
                     if e != nil { close(nil); return }
                     if done { close(nil) } else { self?.pump(from: a, to: b, close) }
                 })

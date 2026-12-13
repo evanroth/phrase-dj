@@ -169,7 +169,7 @@ def read_mixxx(path):
         msg = "note" if ty in (0x80, 0x90) else "cc" if ty == 0xB0 else "pb" if ty == 0xE0 else None
         return msg and (msg, (st & 15) + 1, 0 if msg == "pb" else no)
     for c in root.iter("control"):
-        st, no = int(c.findtext("status"), 16), int(c.findtext("midino"), 16)
+        st, no = int(c.findtext("status", ""), 16), int(c.findtext("midino", ""), 16)
         k = key_of(st, no)
         if not k or st & 0xF0 == 0x80:
             continue
@@ -179,8 +179,8 @@ def read_mixxx(path):
                                       "opts": [o.tag.lower() for o in opts] if opts is not None else []})
     for o in root.iter("output"):
         try:
-            st, no = int(o.findtext("status"), 16), int(o.findtext("midino"), 16)
-        except (TypeError, ValueError):
+            st, no = int(o.findtext("status", ""), 16), int(o.findtext("midino", ""), 16)
+        except ValueError:
             continue
         k = key_of(st, no)
         if k and k not in lights:
@@ -227,7 +227,9 @@ def build(spec, mixxx_dir, report):
     for (ch, num, lsb) in spec.get("cc14", []):
         lsb_of[("cc", ch, num)] = lsb
         is_lsb.add(("cc", ch, lsb))
-    controls, rep = [], {"both": 0, "djay": 0, "mixxx": 0, "conflicts": [], "unbound": 0}
+    controls = []
+    rep = {"both": 0, "djay": 0, "mixxx": 0}
+    conflicts = []
     over = spec.get("over", {})
     for key in sorted(set(dmap) | set(mmap), key=lambda k: (k[1], k[0], k[2])):
         if key in is_lsb:
@@ -263,7 +265,7 @@ def build(spec, mixxx_dir, report):
         else:
             action, deck, v, kind, mode = "", None, None, None, None
         if d_tr and m_tr and m_tr[0] != d_tr[0] and not ({d_tr[0], m_tr[0]} <= JOG | {"jogTouch"} and (d_tr[0] in JOG) == (m_tr[0] in JOG)):
-            rep["conflicts"].append(f"{kid}: djay {d_tr[0]}({d_tr[2]}) / Mixxx {m_tr[0]}({m_tr[1]}) «{mx[0]['desc'][:40]}»")
+            conflicts.append(f"{kid}: djay {d_tr[0]}({d_tr[2]}) / Mixxx {m_tr[0]}({m_tr[1]}) «{mx[0]['desc'][:40]}»")
         if deck is None:
             deck = (de and next((int(x) for kp in de["kps"] for x in re.findall(r"turntable(\d)", kp)), None)) \
                 or next((_deck_of(e["group"]) for e in mx or [] if _deck_of(e["group"])), None) \
@@ -334,8 +336,6 @@ def build(spec, mixxx_dir, report):
                 c["lightOn"], c["lightOff"] = lt
             elif lt:
                 c["lightOn"], c["lightOff"] = lt[0] or 127, lt[1]
-        if not action:
-            rep["unbound"] += 1
         controls.append(c)
     # fixes, then what neither says
     byid = {c["id"]: c for c in controls}
@@ -359,8 +359,13 @@ def build(spec, mixxx_dir, report):
         assert c["id"] not in byid, c["id"]
         controls.append(c)
         byid[c["id"]] = c
+    bound = 0
     for c in controls:   # (its section: what it does)
-        a = c["bind"].get("action", "")
+        binding = c["bind"]
+        assert isinstance(binding, dict)
+        a = binding.get("action", "")
+        if a:
+            bound += 1
         if c.get("section"):
             continue
         c["section"] = "Mixer" if a in MIXER else "Browse" if a in LIBRARY else f"Effects, deck {c['deck']}" if a in FX \
@@ -391,11 +396,10 @@ def build(spec, mixxx_dir, report):
     with open(out, "w") as f:
         json.dump(prof, f, indent=1, ensure_ascii=False)
         f.write("\n")
-    bound = sum(1 for c in controls if c["bind"].get("action"))
     print(f"{spec['name']:28s} {len(controls):3d} controls, {bound:3d} bound; messages in both {rep['both']}, djay only {rep['djay']}, "
-          f"Mixxx only {rep['mixxx']}; {len(rep['conflicts'])} disagree")
+          f"Mixxx only {rep['mixxx']}; {len(conflicts)} disagree")
     if report:
-        for x in rep["conflicts"]:
+        for x in conflicts:
             print("   ", x)
 
 
@@ -408,6 +412,8 @@ if __name__ == "__main__":
     mixxx = args[0]
     only = args[args.index("--only") + 1] if "--only" in args else None
     for s in SPECS:
-        if only and only.lower() not in s["name"].lower():
+        name = s["name"]
+        assert isinstance(name, str)
+        if only and only.lower() not in name.lower():
             continue
         build(s, mixxx, "--report" in args)

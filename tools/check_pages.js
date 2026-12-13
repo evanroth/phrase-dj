@@ -15,7 +15,7 @@ for (const page of pages) {
   for (const m of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
     const attrs = m[1], type = (attrs.match(/type="([^"]+)"/) || [])[1], src = (attrs.match(/src="\/([^"]+)"/) || [])[1];
     const line = html.slice(0, m.index).split("\n").length;
-    if (src) {   // the server's shared files: /song-drop.js is song_drop.js (djay_server.py FILES)
+    if (src) {   // the server's shared files: /song-drop.js is song_drop.js (phrasedj_server.py FILES)
       const file = path.join(ROOT, src.replace(/-/g, "_"));
       if (fs.existsSync(file)) classic.push([src, fs.readFileSync(file, "utf8")]);
       else if (!/^vendor\//.test(src)) fail(`${page}: <script src="/${src}">`, "no such file");

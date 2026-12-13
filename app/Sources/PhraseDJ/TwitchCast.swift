@@ -1,5 +1,5 @@
 // BROADCAST (Twitch): the mix plus a picture, live to Twitch (or any RTMP server). The picture is a window captured
-// as it is on screen (DJ Deck's own, or the VIDEO output; ScreenCaptureKit, which needs the Screen Recording
+// as it is on screen (Phrase DJ's own, or the VIDEO output; ScreenCaptureKit, which needs the Screen Recording
 // permission), or a card drawn here (the show's name and what's playing; no permission). It's encoded on the Mac's
 // video encoder (H.264, VideoToolbox) and put, with the broadcast's AAC, into an FLV stream that ffmpeg sends on
 // (RTMPS) without touching it (-c copy). If the connection drops, it reconnects (a new ffmpeg) every 5 s.
@@ -9,6 +9,7 @@ import CoreMedia
 import DeckEngine
 import ScreenCaptureKit
 import VideoToolbox
+import os
 
 final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     enum Picture: String { case app, video, card }
@@ -18,10 +19,10 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
     let url: String, q: Quality
     private var relay: RTMPSRelay?                                   // RTMPS: ffmpeg → this (plain, on 127.0.0.1) → TLS → the server
     private var sendURL = ""                                         // where ffmpeg sends
-    private(set) var picture: Picture
+    @MainActor private(set) var picture: Picture
     private let hub: CastHub
-    private let wq = DispatchQueue(label: "djdeck.twitch")          // FLV writing (and the picture's repeats)
-    private let capQ = DispatchQueue(label: "djdeck.twitch.capture")
+    private let wq = DispatchQueue(label: "phrasedj.twitch")          // ffmpeg lifecycle and FLV writing
+    private let capQ = DispatchQueue(label: "phrasedj.twitch.capture")
     private var vt: VTCompressionSession?
     private var proc: Process?, pipe: Pipe?
     private var startHub = 0.0                                       // hub time the stream's timestamps start at
@@ -30,41 +31,60 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
     private var lastVTS = -1, lastATS = -1
     private var pending = 0                                          // bytes queued for ffmpeg, not written yet
     private var lastFrame: CVPixelBuffer?, lastEncodeAt = -1.0
-    private var repeatTimer: DispatchSourceTimer?
-    private var stream: SCStream?
-    private var stopping = false
-    private(set) var status = "Connecting…", error: String?, warning: String?
-    private(set) var bytesOut = 0, dropped = 0, reconnects = 0, startedAt = Date()
-    private var vIn = 0, vEnc = 0, vErr = 0, vOut = 0, vSkip = 0, lastVLog = Date()   // video frames: captured / encoded / failed / sent / skipped
+    @MainActor private var repeatTimer: DispatchSourceTimer?
+    @MainActor private var stream: SCStream?
+    private let stopped = OSAllocatedUnfairLock(initialState: false)
+    private var stopping: Bool { stopped.withLock { $0 } }
+    @MainActor private(set) var status = "Connecting…", error: String?, warning: String?
+    let startedAt = Date()
+    struct Stats {
+        var dropped = 0, reconnects = 0, kbps = 0
+        var captured = 0, encoded = 0, errors = 0
+    }
+    private let counters = OSAllocatedUnfairLock(initialState: Stats())
+    var stats: Stats { counters.withLock { $0 } }
+    private var bytesOut = 0, vOut = 0, vSkip = 0, lastVLog = Date()
     private var connectedAt: Date?
     private var rate: [(Date, Int)] = []
     private var errText = ""
-    var info = ShowInfo() { didSet { if picture == .card { wq.async { self.drawCard() } } } }
-    var changed: (() -> Void)?                                       // status changed (main thread)
+    @MainActor var info = ShowInfo() { didSet { if repeatTimer != nil, picture == .card { startCard() } } }
+    @MainActor var changed: (() -> Void)?
 
-    init(url: String, quality: Quality, picture: Picture, hub: CastHub) {
+    @MainActor init(url: String, quality: Quality, picture: Picture, hub: CastHub) {
         self.url = url; q = quality; self.picture = picture; self.hub = hub
     }
 
     /// kbps sent over the last ~5 s (worked out on wq; read from anywhere).
-    private(set) var kbps = 0
     private func updateRate() {
         let now = Date()
         rate.removeAll { now.timeIntervalSince($0.0) > 5 }
-        guard let first = rate.first else { kbps = 0; return }
-        kbps = Int(Double(rate.reduce(0) { $0 + $1.1 }) * 8 / 1000 / max(1, now.timeIntervalSince(first.0)))
+        let kbps = rate.first.map { first in
+            Int(Double(rate.reduce(0) { $0 + $1.1 }) * 8 / 1000 / max(1, now.timeIntervalSince(first.0)))
+        } ?? 0
+        counters.withLock { $0.kbps = kbps }
     }
 
     // MARK: start / stop
 
-    func start(window: NSWindow?) {
+    @MainActor func start(windowID: CGWindowID?) {
         hub.add(self)
-        hub.queue.sync {}   // (the hub's clock has started)
-        startHub = hub.now
-        setUpEncoder()
-        launch()
+        // Wait for the hub clock in queue order, without blocking the UI on it or the TLS relay.
+        hub.queue.async {
+            let start = self.hub.now
+            self.wq.async {
+                guard !self.stopping else { return }
+                self.startHub = start
+                self.launch()
+                DispatchQueue.main.async { self.startPicture(windowID) }
+            }
+        }
+    }
+
+    @MainActor private func startPicture(_ windowID: CGWindowID?) {
+        guard !stopping else { return }
+        capQ.async { self.setUpEncoder() }
         if picture == .card { startCard() }
-        else if let window { Task { await self.startCapture(window) } }
+        else if let windowID { Task { await self.startCapture(windowID) } }
         else { warning = "That window isn't open: showing the card instead"; picture = .card; startCard() }
         let t = DispatchSource.makeTimerSource(queue: capQ)    // a still picture still needs frames: repeat the last
         t.schedule(deadline: .now() + 0.1, repeating: 1.0 / 15)
@@ -76,20 +96,20 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
         t.resume(); repeatTimer = t
     }
 
-    func stop() {
-        stopping = true
+    @MainActor func stop() {
+        stopped.withLock { $0 = true }
         hub.remove(self)
         repeatTimer?.cancel(); repeatTimer = nil
-        let r = relay
-        DispatchQueue.global().asyncAfter(deadline: .now() + 4) { r?.stop() }   // (after ffmpeg has closed)
         if let s = stream { stream = nil; Task { try? await s.stopCapture() } }
         capQ.async { if let vt = self.vt { VTCompressionSessionCompleteFrames(vt, untilPresentationTimeStamp: .invalid); VTCompressionSessionInvalidate(vt) }; self.vt = nil }
         wq.async {
             try? self.pipe?.fileHandleForWriting.close()
-            let p = self.proc
+            let p = self.proc, r = self.relay
             DispatchQueue.global().asyncAfter(deadline: .now() + 3) { if p?.isRunning == true { p?.terminate() } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 4) { r?.stop() }   // after ffmpeg has closed
+            let stats = self.stats
+            djLog("twitch: stopped (%d s, %d KB, %d reconnects, %d dropped)", Int(-self.startedAt.timeIntervalSinceNow), self.bytesOut / 1024, stats.reconnects, stats.dropped)
         }
-        djLog("twitch: stopped (%d s, %d KB, %d reconnects, %d dropped)", Int(-startedAt.timeIntervalSinceNow), bytesOut / 1024, reconnects, dropped)
     }
 
     // MARK: ffmpeg (the RTMP connection)
@@ -108,6 +128,7 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
                 } catch { fail("the secure connection couldn't start (\(error.localizedDescription))"); return }
             }
         }
+        guard !stopping else { return }
         let p = Process(), inp = Pipe(), err = Pipe()
         p.executableURL = URL(fileURLWithPath: ffmpeg)
         p.arguments = ["-hide_banner", "-loglevel", "info", "-fflags", "nobuffer", "-probesize", "65536", "-analyzeduration", "1500000",
@@ -117,22 +138,24 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
         err.fileHandleForReading.readabilityHandler = { [weak self] h in
             let d = h.availableData
             guard !d.isEmpty, let s = String(data: d, encoding: .utf8) else { return }
-            self?.wq.async { self?.errText = String(((self?.errText ?? "") + s).suffix(4000)) }
+            self?.wq.async { [weak self] in
+                guard let self else { return }
+                self.errText = String((self.errText + s).suffix(4000))
+            }
         }
         p.terminationHandler = { [weak self] pr in
             err.fileHandleForReading.readabilityHandler = nil
-            self?.wq.async { self?.ended(pr.terminationStatus) }
+            self?.wq.async { [weak self] in self?.ended(pr.terminationStatus) }
         }
         do { try p.run() } catch { fail("couldn't start ffmpeg: \(error.localizedDescription)"); return }
-        wq.sync {
-            proc = p; pipe = inp
-            // a new FLV stream: header, then the decoder setups again, then video from a keyframe
-            sentAVC = false; needKey = true; wantKey = true; lastVTS = -1; lastATS = -1
-            write(Data([0x46, 0x4C, 0x56, 0x01, 0x05, 0, 0, 0, 9, 0, 0, 0, 0]), force: true)
-            write(tag(8, 0, Data([0xAF, 0x00, 0x12, 0x10])), force: true)   // AAC-LC, 44.1 kHz, stereo
-            connectedAt = nil
-        }
-        set(reconnects > 0 ? "Reconnecting…" : "Connecting…", nil)
+        proc = p; pipe = inp
+        // a new FLV stream: header, then the decoder setups again, then video from a keyframe
+        sentAVC = false; needKey = true; lastVTS = -1; lastATS = -1
+        capQ.async { self.wantKey = true }
+        write(Data([0x46, 0x4C, 0x56, 0x01, 0x05, 0, 0, 0, 9, 0, 0, 0, 0]), force: true)
+        write(tag(8, 0, Data([0xAF, 0x00, 0x12, 0x10])), force: true)   // AAC-LC, 44.1 kHz, stereo
+        connectedAt = nil
+        set(stats.reconnects > 0 ? "Reconnecting…" : "Connecting…", nil)
         djLog("twitch: ffmpeg started (%@)", redacted)
         wq.asyncAfter(deadline: .now() + 4) { [weak self] in
             guard let self, self.proc === p, p.isRunning, !self.stopping else { return }
@@ -163,11 +186,11 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
         } else if errText.contains("End of file") && lines.contains(where: { $0.contains("Lsize=") && $0.contains(" 0KiB") }) {
             msg = "Twitch took the connection but nothing went through"
         } else { msg = "Connection lost (\(why))" }
-        reconnects += 1
+        counters.withLock { $0.reconnects += 1 }
         set("Reconnecting in 5 s…", msg)
         wq.asyncAfter(deadline: .now() + 5) { [weak self] in
             guard let self, !self.stopping else { return }
-            DispatchQueue.main.async { self.launch() }
+            self.launch()
         }
     }
 
@@ -193,19 +216,19 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
     /// queued without end (video then waits for its next keyframe).
     private func write(_ d: Data, force: Bool = false) {
         guard let fh = pipe?.fileHandleForWriting else { return }
-        if !force && pending > 4_000_000 { dropped += 1; needKey = true; return }
+        if !force && pending > 4_000_000 { counters.withLock { $0.dropped += 1 }; needKey = true; return }
         pending += d.count
         let cnt = d.count
         writer.async { [weak self] in   // (blocking writes, in order, off wq)
             do { try fh.write(contentsOf: d) } catch {}
-            self?.wq.async {
+            self?.wq.async { [weak self] in
                 guard let self else { return }
                 self.pending -= cnt; self.bytesOut += cnt; self.rate.append((Date(), cnt))
                 if self.rate.count % 50 == 0 || self.rate.count > 2000 { self.updateRate() }
             }
         }
     }
-    private let writer = DispatchQueue(label: "djdeck.twitch.write")
+    private let writer = DispatchQueue(label: "phrasedj.twitch.write")
 
     // MARK: audio (hub queue)
 
@@ -248,8 +271,12 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
         VTCompressionSessionEncodeFrame(vt, imageBuffer: pb, presentationTimeStamp: CMTime(seconds: at, preferredTimescale: 1000), duration: .invalid,
                                         frameProperties: props, infoFlagsOut: nil) { [weak self] st, _, sb in
             guard let self else { return }
-            guard st == noErr, let sb else { self.vErr += 1; if self.vErr < 4 { djLog("twitch: video encode error %d", Int(st)) }; return }
-            self.vEnc += 1
+            guard st == noErr, let sb else {
+                let errors = self.counters.withLock { $0.errors += 1; return $0.errors }
+                if errors < 4 { djLog("twitch: video encode error %d", Int(st)) }
+                return
+            }
+            self.counters.withLock { $0.encoded += 1 }
             self.encoded(sb)
         }
     }
@@ -267,7 +294,7 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
         var nal = Data(count: len)
         nal.withUnsafeMutableBytes { _ = CMBlockBufferCopyDataBytes(bb, atOffset: 0, dataLength: len, destination: $0.baseAddress!) }
         let pts = CMSampleBufferGetPresentationTimeStamp(sb).seconds
-        wq.async {
+        wq.async { [conf, nal] in
             guard self.pipe != nil else { return }
             if let conf, conf != self.avcC || !self.sentAVC {
                 self.avcC = conf; self.sentAVC = true
@@ -281,7 +308,8 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
             self.vOut += 1
             if -self.lastVLog.timeIntervalSinceNow > 10 {
                 self.lastVLog = Date()
-                djLog("twitch: video %d captured, %d encoded, %d errors, %d sent, %d skipped; last at %.2f s (audio %.2f s)", self.vIn, self.vEnc, self.vErr, self.vOut, self.vSkip, Double(ts) / 1000, Double(self.lastATS) / 1000)
+                let stats = self.stats
+                djLog("twitch: video %d captured, %d encoded, %d errors, %d sent, %d skipped; last at %.2f s (audio %.2f s)", stats.captured, stats.encoded, stats.errors, self.vOut, self.vSkip, Double(ts) / 1000, Double(self.lastATS) / 1000)
             }
             var b = Data([isKey ? 0x17 : 0x27, 1, 0, 0, 0]); b.append(nal)
             self.write(self.tag(9, ts, b))
@@ -290,7 +318,7 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
 
     // MARK: the picture: a window (ScreenCaptureKit)
 
-    private func startCapture(_ window: NSWindow) async {
+    @MainActor private func startCapture(_ windowID: CGWindowID) async {
         do {
             // (asking for the windows is the real test: the permission check alone can be out of date)
             let content: SCShareableContent
@@ -298,10 +326,11 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
             catch {
                 djLog("twitch: no screen capture (%@; permission check says %@)", "\(error)", "\(CGPreflightScreenCaptureAccess())")
                 _ = CGRequestScreenCaptureAccess()
-                warning = "Phrase DJ can't capture its window: macOS hasn't given it the Screen Recording permission. In System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording, if DJDeck or Phrase DJ is listed, select it and remove it (−), then quit and reopen Phrase DJ and allow it when asked. Showing the card for now."
+                warning = "Phrase DJ can't capture its window: macOS hasn't given it the Screen Recording permission. In System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording, if PhraseDJ or Phrase DJ is listed, select it and remove it (−), then quit and reopen Phrase DJ and allow it when asked. Showing the card for now."
                 picture = .card; startCard(); set(status, self.error); return
             }
-            guard let w = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) else { throw NSError(domain: "cast", code: 1, userInfo: [NSLocalizedDescriptionKey: "window not found"]) }
+            guard !stopping else { return }
+            guard let w = content.windows.first(where: { $0.windowID == windowID }) else { throw NSError(domain: "cast", code: 1, userInfo: [NSLocalizedDescriptionKey: "window not found"]) }
             let cfg = SCStreamConfiguration()
             cfg.width = q.w; cfg.height = q.h
             cfg.minimumFrameInterval = CMTime(value: 1, timescale: 30)
@@ -312,6 +341,7 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
             let s = SCStream(filter: SCContentFilter(desktopIndependentWindow: w), configuration: cfg, delegate: self)
             try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: capQ)
             try await s.startCapture()
+            guard !stopping else { try? await s.stopCapture(); return }
             stream = s
             djLog("twitch: capturing window %d (%@)", Int(w.windowID), picture.rawValue)
         } catch {
@@ -327,33 +357,30 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
               let raw = att.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete, let pb = sb.imageBuffer else { return }
         // timed by when it arrives, on the hub's clock (the capture's own timestamps aren't on the same clock)
         let at = hub.now
-        vIn += 1
-        if vIn == 1 { djLog("twitch: first window frame %dx%d (capture time %.3f s, hub %.3f s)", CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb), CMSampleBufferGetPresentationTimeStamp(sb).seconds - hub.t0, at) }
+        let first = counters.withLock { $0.captured += 1; return $0.captured == 1 }
+        if first { djLog("twitch: first window frame %dx%d (capture time %.3f s, hub %.3f s)", CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb), CMSampleBufferGetPresentationTimeStamp(sb).seconds - hub.t0, at) }
         lastFrame = pb
         if at > lastEncodeAt { encode(pb, at: at) }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         djLog("twitch: capture stopped %@", "\(error)")
-        guard !stopping else { return }
-        warning = "The window capture stopped (\(error.localizedDescription)): showing the card instead"
-        picture = .card; startCard(); set(status, self.error)
+        DispatchQueue.main.async {
+            guard !self.stopping else { return }
+            self.warning = "The window capture stopped (\(error.localizedDescription)): showing the card instead"
+            self.picture = .card; self.startCard(); self.changed?()
+        }
     }
 
     // MARK: the picture: a card (the show's name, what's playing)
 
-    private var cardBuf: CVPixelBuffer?
+    @MainActor private func startCard() { capQ.async { [info] in self.drawCard(info) } }
 
-    private func startCard() { wq.async { self.drawCard() } }
-
-    /// (wq) Draw the card; the repeat timer sends it.
-    private func drawCard() {
-        guard picture == .card else { return }
-        do {   // (a new picture each time: the encoder may still have the last)
-            let attrs = [kCVPixelBufferIOSurfacePropertiesKey: [:], kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary
-            cardBuf = nil
-            CVPixelBufferCreate(nil, q.w, q.h, kCVPixelFormatType_32BGRA, attrs, &cardBuf)
-        }
+    /// (capQ) Draw and publish the card on the repeat timer's queue. The encoder may still have the last one.
+    private func drawCard(_ info: ShowInfo) {
+        var cardBuf: CVPixelBuffer?
+        let attrs = [kCVPixelBufferIOSurfacePropertiesKey: [:], kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary
+        CVPixelBufferCreate(nil, q.w, q.h, kCVPixelFormatType_32BGRA, attrs, &cardBuf)
         guard let pb = cardBuf else { return }
         CVPixelBufferLockBaseAddress(pb, [])
         defer { CVPixelBufferUnlockBaseAddress(pb, []) }
@@ -380,6 +407,6 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
         }
         if !info.website.isEmpty { text(info.website, 22, .regular, dim, 80) }
         NSGraphicsContext.restoreGraphicsState()
-        capQ.async { self.lastFrame = pb }
+        lastFrame = pb
     }
 }

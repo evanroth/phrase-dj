@@ -14,7 +14,7 @@ phrasing/.venv/bin/python phrasing/analyze.py "Watermelon Man"     # table in th
 phrasing/.venv/bin/python phrasing/analyze.py --all                # whole library -> phrasing/out/
 phrasing/.venv/bin/python phrasing/evaluate.py                     # benchmark against your hot cues
 ```
-The track viewer (`djay_server.py`) shows the result in a Phrasing panel and as a section band on the waveform.
+The track viewer (`phrasedj_server.py`) shows the result in a Phrasing panel and as a section band on the waveform.
 
 ## How it works
 1. **Features per bar** (`features.py`). The audio file is decoded with ffmpeg. Per bar we measure loudness, timbre (MFCC), harmony (chroma), and drum/bass/mid-range energy, using a harmonic/percussive split. If the audio file can't be found, djay's own waveform and onset data are used instead, which is coarser.

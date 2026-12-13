@@ -115,9 +115,9 @@ else:
     STEM_MODELS = os.path.join(PROJECT, "stems", "models")
     HELPER_PY = os.path.join(PROJECT, "phrasing", ".venv", "bin", "python")   # numpy, scipy: the Auto-DJ, phrasing, peaks
     STEMS_PY = os.path.join(PROJECT, "stems", ".venv", "bin", "python")       # audio-separator, torch
-    STEMS_RUN = ["arch", "-arm64", STEMS_PY]                 # (this server runs under Rosetta; the stems venv is native)
-    HELPER_RUN = ["arch", "-arm64", HELPER_PY]               # (the phrasing venv is native too since 2026-11-14: started from
-    #                                                          the server under Rosetta, it ran x86_64 and numpy wouldn't load)
+    # Keep helpers native even when started manually from a Rosetta shell.
+    STEMS_RUN = ["arch", "-arm64", STEMS_PY]
+    HELPER_RUN = ["arch", "-arm64", HELPER_PY]
     # (a server run by a macOS framework Python, as Homebrew's python3 is, has __PYVENV_LAUNCHER__ set: a venv's Python
     # started from it took that Python's place and had none of its own packages, so every helper failed at once)
     os.environ.pop("__PYVENV_LAUNCHER__", None)
@@ -147,7 +147,7 @@ def with_drive(text):
     """A page or script with __DRIVE__ (inside its JS strings) replaced by drive_label(), escaped for any JS string."""
     j = json.dumps(drive_label())[1:-1]
     for c in "'`$<>&":
-        j = j.replace(c, "\\u%04x" % ord(c))
+        j = j.replace(c, f"\\u{ord(c):04x}")
     return text.replace("__DRIVE__", j)
 
 

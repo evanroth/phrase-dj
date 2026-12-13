@@ -1,7 +1,6 @@
 """Check Spotify playlist sync states without accounts, network access, or a music library.
 Run: python3 tools/check_spotify_sync.py
 """
-import importlib.util
 import sys
 import tempfile
 import types
@@ -19,19 +18,22 @@ class SyncStatus(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         folder = self.tmp.name
         config = types.SimpleNamespace(SUPPORT_DIR=folder, STEMS_ROOT=folder, STATE_DIR=folder, drive_ready=lambda: True)
-        spec = importlib.util.spec_from_file_location("isolated_spotify_sync", ROOT / "spotify_sync.py")
-        self.sp = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, config=config):
-            spec.loader.exec_module(self.sp)
+            sys.modules.pop("spotify_sync", None)  # Fresh state even if another test imported it.
+            import spotify_sync
+            self.sp = spotify_sync
         self.sp.FOLDER = folder
         self.sp.MANIFEST = str(Path(folder) / "manifest.json")
-        self.sp.current = lambda: "account"
-        self.sp._read_playlists = lambda uid: self.playlists
-        self.sp.tracks = lambda pid, uid=None, fresh=False: self.tracks[pid]
         self.playlists = []
         self.tracks = {}
         self.man = {"tracks": {}, "playlists": {}, "playlistTracks": {}}
-        self.sp.manifest = lambda: self.man
+        self.account = "account"
+        overrides = patch.multiple(self.sp, current=lambda: self.account,
+                                   _read_playlists=lambda uid: self.playlists,
+                                   tracks=lambda pid, uid=None, fresh=False: self.tracks[pid],
+                                   manifest=lambda: self.man)
+        overrides.start()
+        self.addCleanup(overrides.stop)
 
     def playlist(self, pid, ids, count=None, legacy=False):
         self.playlists.append(dict(id=pid, name=pid, count=len(ids) if count is None else count))
@@ -68,10 +70,10 @@ class SyncStatus(unittest.TestCase):
     def test_account_and_disconnected_drive(self):
         self.download("a")
         self.playlist("liked", ["a"])
-        self.sp.current = lambda: "other"
+        self.account = "other"
         self.assertEqual(self.states()["liked"], ("none", False))
-        self.sp.config.drive_ready = lambda: False
-        self.assertEqual(self.states()["liked"], ("unknown", False))
+        with patch.object(self.sp.config, "drive_ready", lambda: False):
+            self.assertEqual(self.states()["liked"], ("unknown", False))
 
     def test_legacy_playlist_without_track_list_is_unknown(self):
         self.playlist("legacy", ["a"], legacy=True)
@@ -84,8 +86,8 @@ class SyncStatus(unittest.TestCase):
         self.sp.CACHE.clear()
         def no_network(*args, **kwargs):
             raise AssertionError("Listing must not fetch tracks")
-        self.sp.tracks = no_network
-        self.assertEqual(self.states()["saved"], ("full", True))
+        with patch.object(self.sp, "tracks", no_network):
+            self.assertEqual(self.states()["saved"], ("full", True))
 
     def test_removed_library_song_is_not_full(self):
         self.download("a")
@@ -102,8 +104,8 @@ class SyncStatus(unittest.TestCase):
                 raise self.sp.NeedsYouTube("Sign in")
             Path(self.tmp.name, "a").touch()
             return "a", "video"
-        self.sp.download = download
-        result = self.sp._run(dict(pid="paused", uid="account", ids=None, name="Paused"))
+        with patch.object(self.sp, "download", download):
+            result = self.sp._run(dict(pid="paused", uid="account", ids=None, name="Paused"))
         self.assertIn("needsYouTube", result)
         self.assertEqual(self.states()["paused"], ("partial", False))
 

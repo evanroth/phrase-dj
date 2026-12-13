@@ -37,27 +37,28 @@ extension AppDelegate {
     /// The chosen engine's model loaded now, once the server answers (Settings ▸ Stems ▸ Load at launch, on unless turned
     /// off): the first song's stems then come ~3 s sooner, and the model doesn't load while songs play. On its own thread.
     private func preloadLiveEngine() {
-        DispatchQueue.global(qos: .utility).async {
+        struct Settings: Decodable { let preload: Bool?; let engine: String }
+        let request = URLRequest(url: URL(string: "\(server)/api/stems/live")!, timeoutInterval: 2)
+        Task.detached(priority: .utility) {
             let deadline = Date().addingTimeInterval(90)
             while Date() < deadline {
-                var req = URLRequest(url: URL(string: "\(server)/api/stems/live")!); req.timeoutInterval = 2
-                let sem = DispatchSemaphore(value: 0); var got: Data?
-                URLSession.shared.dataTask(with: req) { d, r, _ in if (r as? HTTPURLResponse)?.statusCode == 200 { got = d }; sem.signal() }.resume()
-                sem.wait()
-                if let got, let j = try? JSONSerialization.jsonObject(with: got) as? [String: Any] {
-                    if (j["preload"] as? Bool) != false, let e = j["engine"] as? String, e != "off" {
-                        djLog("live stems: loading %@ at launch", e); LiveSeparator.shared.prepare(e)
+                if let (data, response) = try? await URLSession.shared.data(for: request),
+                   (response as? HTTPURLResponse)?.statusCode == 200,
+                   let settings = try? JSONDecoder().decode(Settings.self, from: data) {
+                    if settings.preload != false, settings.engine != "off" {
+                        djLog("live stems: loading %@ at launch", settings.engine)
+                        LiveSeparator.shared.prepare(settings.engine)
                     }
                     return
                 }
-                Thread.sleep(forTimeInterval: 1)
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
         }
     }
 
     /// A song without a STEM file, decoded progressively into live stems that `engine` separates as it plays; or, with
     /// no engine ("off"), or no room for them, decoded as it is.
-    func decodeLive(_ src: String, engine: String?, cancel: DecodeCancel) async throws -> ProgressiveDecode {
+    nonisolated func decodeLive(_ src: String, engine: String?, cancel: DecodeCancel) async throws -> ProgressiveDecode {
         let url = URL(fileURLWithPath: src)
         guard let engine, engine != "off" else { return try await decodeTracksProgressive(url, only: [0], cancel: cancel) }
         LiveSeparator.shared.prepare(engine)   // (its model loads while the song decodes)

@@ -22,6 +22,7 @@ import os
 import subprocess
 import sys
 import time
+from multiprocessing.shared_memory import SharedMemory
 
 import numpy as np
 
@@ -57,13 +58,16 @@ class Worker:
         py = os.path.join(ROOT, "stems", ".venv", "bin", "python")
         self.p = subprocess.Popen([py if os.path.exists(py) else sys.executable, os.path.join(ROOT, "stems", "live.py")],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        assert self.p.stdin is not None and self.p.stdout is not None
+        self.stdin, self.stdout = self.p.stdin, self.p.stdout
         assert self.read()["op"] == "hello"
 
     def send(self, **m):
-        self.p.stdin.write(json.dumps(m) + "\n"); self.p.stdin.flush()
+        self.stdin.write(json.dumps(m) + "\n")
+        self.stdin.flush()
 
     def read(self):
-        line = self.p.stdout.readline()
+        line = self.stdout.readline()
         if not line:
             raise RuntimeError("the worker ended")
         return json.loads(line)
@@ -78,7 +82,9 @@ class Worker:
                 return r
 
     def close(self):
-        self.p.stdin.close(); self.p.wait(10)
+        self.stdin.close()
+        self.p.wait(10)
+        self.stdout.close()
 
 
 class Song:
@@ -86,25 +92,19 @@ class Song:
     n = 0
 
     def __init__(self, mix):
-        import _posixshmem
-        import mmap
         Song.n += 1
         self.name = f"/pdj-check-{os.getpid()}-{Song.n}"
         self.frames = len(mix)
         size = 5 * self.frames * 2 * 4
-        fd = _posixshmem.shm_open(self.name, os.O_RDWR | os.O_CREAT | os.O_EXCL, mode=0o600)
-        try:
-            os.ftruncate(fd, size)
-            self.map = mmap.mmap(fd, size)
-        finally:
-            os.close(fd)
-        self.t = np.ndarray((5, self.frames, 2), np.float32, buffer=self.map)
+        self.map = SharedMemory(name=self.name.removeprefix("/"), create=True, size=size, track=False)
+        self.t = np.ndarray((5, self.frames, 2), np.float32, buffer=self.map.buf)
         self.t[0] = mix
         self.ready = np.zeros(-(-self.frames // BLOCK), bool)
 
     def unlink(self):
-        import _posixshmem
-        _posixshmem.shm_unlink(self.name)
+        self.map.unlink()
+        del self.t
+        self.map.close()
 
 
 def job(w, song, sid, engine, b0, b1):

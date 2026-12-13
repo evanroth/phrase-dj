@@ -47,8 +47,8 @@ struct SettingsIndex {
 /// The Help menu's search over Settings' rows. macOS asks on a background thread: the index is fixed once made.
 final class SettingsSearch: NSObject, NSUserInterfaceItemSearching {
     let index: SettingsIndex
-    let open: @MainActor (String) -> Void
-    init(index: SettingsIndex, open: @escaping @MainActor (String) -> Void) { self.index = index; self.open = open }
+    let open: @MainActor @Sendable (String) -> Void
+    init(index: SettingsIndex, open: @escaping @MainActor @Sendable (String) -> Void) { self.index = index; self.open = open }
 
     func searchForItems(withSearch search: String, resultLimit: Int, matchedItemHandler handle: @escaping ([Any]) -> Void) {
         let words = search.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
@@ -73,7 +73,7 @@ final class SettingsSearch: NSObject, NSUserInterfaceItemSearching {
     func performAction(forItem item: Any) {
         guard let r = item as? SettingsIndex.Row else { return }
         let hash = "#row=" + (r.label.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.open(hash) } }
+        DispatchQueue.main.async { [open] in open(hash) }
     }
 }
 

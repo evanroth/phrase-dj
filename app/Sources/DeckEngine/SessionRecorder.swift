@@ -1,4 +1,4 @@
-// RECORD: the recording itself (the app's side, the button: DJDeck/SessionRecorder.swift). Checked by reccheck.
+// RECORD: the recording itself (the app's side, the button: PhraseDJ/SessionRecorder.swift). Checked by reccheck.
 import AVFoundation
 
 // Built not to put the app at risk however long the set or whatever goes wrong:
@@ -112,7 +112,7 @@ public final class SessionRecorder: @unchecked Sendable {
             ring.reset(); mixer.recSend.store(true, ordering: .releasing)
         }
         let t = Thread { [self] in writer() }
-        t.name = "djdeck.record"; t.qualityOfService = .userInitiated
+        t.name = "phrasedj.record"; t.qualityOfService = .userInitiated
         t.start()
     }
     private static func err(_ s: String) -> NSError { NSError(domain: "record", code: 1, userInfo: [NSLocalizedDescriptionKey: s]) }

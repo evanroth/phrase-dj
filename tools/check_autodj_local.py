@@ -25,7 +25,7 @@ import config
 config.WORK_DIR = str(HOME / "work")
 config.FEATURE_CACHE = str(HOME / "features")
 config.PHRASING_OUT = str(HOME / "phrasing")
-import djay_server as server
+import phrasedj_server as server
 import own_songs
 import phrase_grids
 import sidebar

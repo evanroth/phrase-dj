@@ -76,10 +76,22 @@ public enum DecodeError: Error, CustomStringConvertible {
 /// twenty-odd decodes at once, and with every thread blocked in a reader, CoreMedia's own file reads (which the readers
 /// wait on) never got a thread: every load hung for good. A load that's been replaced is cancelled (`DecodeCancel`):
 /// it doesn't start, or stops at its next buffer.
-private let decodeQueue = DispatchQueue(label: "deckengine.decode", qos: .userInitiated, attributes: .concurrent)
-private func onDecodeQueue<T>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-    try await withCheckedThrowingContinuation { c in decodeQueue.async { c.resume(with: Result { try work() }) } }
+private actor DecodeQueue {
+    private nonisolated let queue = DispatchSerialQueue(label: "deckengine.decode", qos: .userInitiated)
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
+    // Only IDs travel with the task group. Hand each loaded track to one queue for the duration of its read.
+    nonisolated func read<T: Sendable>(_ asset: AVURLAsset, id: CMPersistentTrackID,
+                                       _ work: @Sendable (AVAssetTrack) throws -> T) async throws -> T {
+        guard let track = try await asset.loadTrack(withTrackID: id) else { throw DecodeError.noAudio(asset.url) }
+        return try await run(track, work)
+    }
+
+    private func run<T: Sendable>(_ track: sending AVAssetTrack, _ work: @Sendable (AVAssetTrack) throws -> T) rethrows -> T {
+        try work(track)
+    }
 }
+private let decodeQueues = [DecodeQueue(), DecodeQueue()]
 
 /// One song decoding at a time, first come first served.
 actor DecodeGate {
@@ -110,19 +122,22 @@ public func decodeTracks(_ url: URL, only: [Int]? = nil, cancel: DecodeCancel? =
 private func decodeNow(_ url: URL, only: [Int]?, cancel: DecodeCancel?) async throws -> [Int: PCM] {
     if cancel?.isCancelled == true { throw CancellationError() }
     let asset = AVURLAsset(url: url)
-    let tracks = try await asset.loadTracks(withMediaType: .audio)
-    if tracks.isEmpty { throw DecodeError.noAudio(url) }
-    let want = only ?? Array(tracks.indices)
+    let ids = try await asset.loadTracks(withMediaType: .audio).map(\.trackID)
+    if ids.isEmpty { throw DecodeError.noAudio(url) }
+    let want = only ?? Array(ids.indices)
     let duration = try await asset.load(.duration).seconds
     // two tracks at a time, not all four: with four readers at once, Apple's offline audio mixer (AVAssetReader's
     // converter) has crashed the app now and then (AQServer / audioqueue.source threads), always while songs loaded fast
     var out: [Int: PCM] = [:]
-    let todo = want.filter { $0 < tracks.count }
-    for pair in stride(from: 0, to: todo.count, by: 2).map({ Array(todo[$0..<min(todo.count, $0 + 2)]) }) {
+    let todo = want.filter { ids.indices.contains($0) }
+    for start in stride(from: 0, to: todo.count, by: decodeQueues.count) {
         try await withThrowingTaskGroup(of: (Int, PCM).self) { group in
-            for i in pair {
-                let track = tracks[i]
-                group.addTask { (i, try await onDecodeQueue { try decodeTrack(asset: asset, track: track, url: url, duration: duration, cancel: cancel) }) }
+            for (queue, i) in zip(decodeQueues, todo[start...]) {
+                group.addTask {
+                    (i, try await queue.read(asset, id: ids[i]) { track in
+                        try decodeTrack(asset: asset, track: track, url: url, duration: duration, cancel: cancel)
+                    })
+                }
             }
             for try await (i, pcm) in group { out[i] = pcm }
         }
@@ -148,22 +163,27 @@ public func decodeTracksProgressive(_ url: URL, only: [Int], head: Double = 12, 
     do {
         if cancel?.isCancelled == true { throw CancellationError() }
         let asset = AVURLAsset(url: url)
-        let tracks = try await asset.loadTracks(withMediaType: .audio)
-        if tracks.isEmpty { throw DecodeError.noAudio(url) }
+        let ids = try await asset.loadTracks(withMediaType: .audio).map(\.trackID)
+        if ids.isEmpty { throw DecodeError.noAudio(url) }
         let duration = try await asset.load(.duration).seconds
-        let todo = only.filter { $0 < tracks.count }
+        let todo = only.filter { ids.indices.contains($0) }
         guard duration.isFinite, duration > 0, !todo.isEmpty else { throw DecodeError.noAudio(url) }
         let cap = Int((duration * sampleRate).rounded(.up)) + 4096
         var pcms: [Int: PCM] = [:]
         for i in todo { pcms[i] = try make?(cap) ?? PCM(capacity: cap) }
-        let pairs = stride(from: 0, to: todo.count, by: 2).map { Array(todo[$0..<min(todo.count, $0 + 2)]) }
+        let pairs = stride(from: 0, to: todo.count, by: decodeQueues.count)
         let headEnd = CMTime(value: CMTimeValue((head * sampleRate).rounded()), timescale: CMTimeScale(sampleRate))
         var headFrames: [Int: Int] = [:]
-        for pair in pairs {
+        for start in pairs {
             try await withThrowingTaskGroup(of: (Int, Int).self) { group in
-                for i in pair {
-                    let track = tracks[i], pcm = pcms[i]!
-                    group.addTask { (i, try await onDecodeQueue { try decodeInto(asset: asset, track: track, url: url, pcm: pcm, at: 0, range: CMTimeRange(start: .zero, end: headEnd), cancel: cancel) }) }
+                for (queue, i) in zip(decodeQueues, todo[start...]) {
+                    let pcm = pcms[i]!
+                    group.addTask {
+                        (i, try await queue.read(asset, id: ids[i]) { track in
+                            try decodeInto(asset: asset, track: track, url: url, pcm: pcm, at: 0,
+                                           range: CMTimeRange(start: .zero, end: headEnd), cancel: cancel)
+                        })
+                    }
                 }
                 for try await (i, n) in group { headFrames[i] = n }
             }
@@ -171,14 +191,17 @@ public func decodeTracksProgressive(_ url: URL, only: [Int], head: Double = 12, 
         let made = pcms, firsts = headFrames
         let rest = Task.detached(priority: .userInitiated) {
             defer { Task { await decodeGate.release() } }
-            for pair in pairs {
+            for start in pairs {
                 try await withThrowingTaskGroup(of: Void.self) { group in
-                    for i in pair {
-                        let track = tracks[i], pcm = made[i]!, from = firsts[i] ?? 0
+                    for (queue, i) in zip(decodeQueues, todo[start...]) {
+                        let pcm = made[i]!, from = firsts[i] ?? 0
                         guard Double(from) < duration * sampleRate - 1 else { continue }   // (a short file: all in the first go)
                         group.addTask {
-                            _ = try await onDecodeQueue { try decodeInto(asset: asset, track: track, url: url, pcm: pcm, at: from,
-                                                                          range: CMTimeRange(start: CMTime(value: CMTimeValue(from), timescale: CMTimeScale(sampleRate)), duration: .positiveInfinity), cancel: cancel) }
+                            _ = try await queue.read(asset, id: ids[i]) { track in
+                                let time = CMTime(value: CMTimeValue(from), timescale: CMTimeScale(sampleRate))
+                                return try decodeInto(asset: asset, track: track, url: url, pcm: pcm, at: from,
+                                                      range: CMTimeRange(start: time, duration: .positiveInfinity), cancel: cancel)
+                            }
                         }
                     }
                     try await group.waitForAll()

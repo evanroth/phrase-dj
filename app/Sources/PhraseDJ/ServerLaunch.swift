@@ -1,6 +1,4 @@
-// The Python server (djay_server.py) gives the app its pages. After a restart of the Mac nothing has started it, and the
-// window stayed white: so at launch, if it isn't answering, the app starts it (as Terminal would: under Rosetta, with the
-// login shell's PATH for ffmpeg) and opens the page once it answers. A server the app started stops when the app quits
+// The app starts its Python server if needed and waits for it before opening the page. It stops its server on quit
 // (a separation cut short starts again next time) and is started again once if it dies; one started elsewhere, as by
 // tools/dev.sh or Terminal, is left alone. Its output goes to ~/Library/Logs/PhraseDJ-server.log.
 //
@@ -12,20 +10,22 @@
 import AppKit
 import WebKit
 
+private let serverScript = "phrasedj_server.py"
+
 @MainActor private var ownServer: Process?   // (the server this app started: it stops when the app quits)
 @MainActor private var ownRestarts = 0
 @MainActor private var quittingServer = false
 @MainActor private var pendingServerURL: URL?   // (the page to open once a development server in the way is stopped)
 
 extension AppDelegate {
-    static var serverHome: URL {
-        ProcessInfo.processInfo.environment["DJAY_HOME"].map { URL(fileURLWithPath: $0) }
+    nonisolated static var serverHome: URL {
+        ProcessInfo.processInfo.environment["PHRASEDJ_HOME"].map { URL(fileURLWithPath: $0) }
             ?? Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
     /// The packaged app's Resources, if this is one (its server is inside it).
-    static var bundleResources: URL? {
-        guard let r = Bundle.main.resourceURL, FileManager.default.fileExists(atPath: r.appendingPathComponent("server/djay_server.py").path) else { return nil }
+    nonisolated static var bundleResources: URL? {
+        guard let r = Bundle.main.resourceURL, FileManager.default.fileExists(atPath: r.appendingPathComponent("server/\(serverScript)").path) else { return nil }
         return r
     }
 
@@ -77,7 +77,7 @@ extension AppDelegate {
 
     /// Whether the server answers, and whose it is (`bundle`: the packaged app's Resources it runs from; nil: a
     /// development server), and which account runs it (`uid`: nil from a server too old to say).
-    private func serverAnswers(_ done: @escaping @MainActor (Bool, String?, Int?) -> Void) {
+    private func serverAnswers(_ done: @escaping @MainActor @Sendable (Bool, String?, Int?) -> Void) {
         var req = URLRequest(url: URL(string: "\(server)/api/status")!); req.timeoutInterval = 1.5
         URLSession.shared.dataTask(with: req) { data, resp, _ in
             let ok = (resp as? HTTPURLResponse)?.statusCode == 200
@@ -87,21 +87,19 @@ extension AppDelegate {
         }.resume()
     }
 
-    private func waitForServer(until deadline: Date, _ done: @escaping @MainActor (Bool) -> Void) {
+    private func waitForServer(until deadline: Date, _ done: @escaping @MainActor @Sendable (Bool) -> Void) {
         serverAnswers { [weak self] up, _, _ in
             if up || Date() > deadline { done(up); return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { self?.waitForServer(until: deadline, done) } }
         }
     }
 
-    /// The server, started by the app: the packaged app's Python, natively, from Resources/server; a development build's
-    /// this folder's, as Terminal would.
+    /// Use the bundled Python or the same native Python as tools/dev.sh.
     private func startServer() -> Bool {
         let p = Process()
         var env = ProcessInfo.processInfo.environment
         if let r = AppDelegate.bundleResources {
             p.executableURL = r.appendingPathComponent("python/bin/python3")
-            p.arguments = [r.appendingPathComponent("server/djay_server.py").path, "--no-open", "--port", String(serverPort)]   // (this account's port, or PHRASEDJ_SERVER's: a test copy beside a development server)
             p.currentDirectoryURL = r.appendingPathComponent("server")
             env["PHRASEDJ_BUNDLE"] = r.path
             env["PATH"] = r.appendingPathComponent("bin").path + ":/usr/bin:/bin:/usr/sbin:/sbin"
@@ -109,22 +107,23 @@ extension AppDelegate {
             env.removeValue(forKey: "PYTHONPATH"); env.removeValue(forKey: "PYTHONHOME")
         } else {
             let home = AppDelegate.serverHome
-            guard FileManager.default.fileExists(atPath: home.appendingPathComponent("djay_server.py").path) else {
-                showServerMessage("Can't find djay_server.py beside the app (\(home.path)).")
+            let python = home.appendingPathComponent("phrasing/.venv/bin/python")
+            guard FileManager.default.isExecutableFile(atPath: python.path),
+                  FileManager.default.fileExists(atPath: home.appendingPathComponent(serverScript).path) else {
+                djLog("server: missing %@ or %@", serverScript, python.path)
+                showServerMessage("The development files are missing. Run make build in \(home.path), then reopen Phrase DJ.")
                 return false
             }
-            // (x86_64, as from Terminal: the server expects to run under Rosetta and starts the stem separator as arm64
-            // itself. arch and zsh exec it, so the process is the server and SIGTERM on quit reaches it)
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/arch")
-            p.arguments = ["-x86_64", "/bin/zsh", "-lc", "exec python3 djay_server.py --no-open --port \(serverPort)"]
+            p.executableURL = python
             p.currentDirectoryURL = home
-            env["PATH"] = "/usr/local/bin:/opt/homebrew/bin:" + (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
+            env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
         }
+        p.arguments = [serverScript, "--no-open", "--port", String(serverPort)]
         p.environment = env
         if let log = try? FileHandle(forWritingTo: AppDelegate.freshServerLog()) { log.seekToEndOfFile(); p.standardOutput = log; p.standardError = log }
         p.standardInput = FileHandle.nullDevice
         p.terminationHandler = { [weak self] proc in
-            DispatchQueue.main.async { MainActor.assumeIsolated {
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated {
                 guard let self, !quittingServer, ownServer === proc else { return }
                 djLog("server: stopped (status %d)", proc.terminationStatus)
                 ownServer = nil
@@ -154,7 +153,7 @@ extension AppDelegate {
 
     /// The development server on this app's port, asked to stop (SIGTERM: as Ctrl+C, its helpers stop too, and a
     /// separation cut short starts again next time), then this app's own started and the page opened. Only a process of
-    /// this account's that is djay_server.py is stopped: whatever else holds the port is said, not touched.
+    /// this account's that is phrasedj_server.py is stopped: whatever else holds the port is said, not touched.
     func stopOtherServer() {
         guard let url = pendingServerURL else { return }
         showServerMessage("Stopping the development server…")
@@ -179,8 +178,8 @@ extension AppDelegate {
         }
     }
 
-    /// The folder the server on this app's port runs from (its working directory, which djay_server.py's own is): nil
-    /// when it can't be told (not this account's, or not djay_server.py).
+    /// The folder the server on this app's port runs from (its working directory, which phrasedj_server.py's own is): nil
+    /// when it can't be told (not this account's, or not phrasedj_server.py).
     nonisolated static func serverFolder() -> String? {
         guard let pid = listeningPIDs().first, isServer(pid) else { return nil }
         return run("/usr/sbin/lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"])
@@ -193,9 +192,9 @@ extension AppDelegate {
             .split(whereSeparator: \.isNewline).compactMap { pid_t($0) }
     }
 
-    /// Whether process `pid` is a djay_server.py.
+    /// Whether process `pid` is a phrasedj_server.py.
     nonisolated static func isServer(_ pid: pid_t) -> Bool {
-        run("/bin/ps", ["-o", "command=", "-p", String(pid)]).contains("djay_server.py")
+        run("/bin/ps", ["-o", "command=", "-p", String(pid)]).contains(serverScript)
     }
 
     nonisolated static func samePath(_ a: String, _ b: String) -> Bool {

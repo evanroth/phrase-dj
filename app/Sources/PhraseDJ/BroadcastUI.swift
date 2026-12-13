@@ -68,7 +68,7 @@ extension AppDelegate {
             pushCastInfo()
         case "cast.friends":
             if let p = (m["port"] as? NSNumber)?.intValue, (1024...65535).contains(p), cast.friends == nil { ud.set(p, forKey: "castPort") }
-            if let mx = (m["max"] as? NSNumber)?.intValue { ud.set(mx, forKey: "castMax"); if let f = cast.friends { cast.hub?.queue.async { f.maxListeners = mx } } }
+            if let mx = (m["max"] as? NSNumber)?.intValue { ud.set(mx, forKey: "castMax"); cast.friends?.setMaxListeners(mx) }
             if let on = m["on"] as? Bool { on ? startFriends() : stopFriends() }
         case "cast.newLink":
             guard cast.friends == nil else { return }
@@ -76,7 +76,7 @@ extension AppDelegate {
         case "cast.twitch":
             if let on = m["on"] as? Bool {
                 if on { startTwitch(picture: TwitchCast.Picture(rawValue: m["picture"] as? String ?? "") ?? .app, quality: m["quality"] as? String ?? "720p", test: m["test"] as? Bool ?? false,
-                                    url: (m["testURL"] as? String).flatMap { $0.hasPrefix("rtmp://127.0.0.1") || ProcessInfo.processInfo.environment["DJDECK_TESTURLS"] == "1" ? $0 : nil }) }
+                                    url: (m["testURL"] as? String).flatMap { $0.hasPrefix("rtmp://127.0.0.1") || ProcessInfo.processInfo.environment["PHRASEDJ_TESTURLS"] == "1" ? $0 : nil }) }
                 else { stopTwitch() }
             }
         case "cast.twitchKey":
@@ -98,7 +98,7 @@ extension AppDelegate {
                 if on {
                     // (selftests: a local server and password, nothing saved)
                     let test = (m["test"] as? [String: Any]).flatMap { t -> (RadioCast.Server, String)? in
-                        guard let h = t["host"] as? String, h == "127.0.0.1" || ProcessInfo.processInfo.environment["DJDECK_TESTURLS"] == "1" else { return nil }
+                        guard let h = t["host"] as? String, h == "127.0.0.1" || ProcessInfo.processInfo.environment["PHRASEDJ_TESTURLS"] == "1" else { return nil }
                         return (RadioCast.Server(host: h, port: (t["port"] as? NSNumber)?.intValue ?? 8000, mount: t["mount"] as? String ?? "/live",
                                                  user: t["user"] as? String ?? "source", tls: t["tls"] as? Bool ?? false), t["password"] as? String ?? "")
                     }
@@ -173,7 +173,8 @@ extension AppDelegate {
         let c = cast, port = c.friends?.port ?? castPort, key = c.friends?.key ?? castKey
         var fr: [String: Any] = ["on": c.friends != nil, "port": Int(port), "max": ud.object(forKey: "castMax") as? Int ?? 20, "busy": c.mapBusy]
         if let f = c.friends {
-            fr["listeners"] = f.listeners; fr["peak"] = f.peak
+            let counts = f.counts
+            fr["listeners"] = counts.listeners; fr["peak"] = counts.peak
             fr["seconds"] = c.friendsSince.map { Int(-$0.timeIntervalSinceNow) } ?? 0
         }
         if let lan = c.lan { fr["lanLink"] = "http://\(lan):\(port)/listen/\(key)" }
@@ -188,16 +189,18 @@ extension AppDelegate {
         let twitchKey = keychain(account: "streamKey")
         var tw: [String: Any] = ["on": c.twitch != nil, "keySaved": twitchKey != nil, "keyHint": twitchKey.map { $0.hasPrefix("rtmp") ? "custom server" : "••••" + String($0.suffix(4)) } ?? ""]
         if let t = c.twitch {
-            tw["status"] = t.status; tw["error"] = t.error ?? ""; tw["warning"] = t.warning ?? ""; tw["kbps"] = t.kbps
-            tw["seconds"] = Int(-t.startedAt.timeIntervalSinceNow); tw["picture"] = t.picture.rawValue; tw["reconnects"] = t.reconnects; tw["dropped"] = t.dropped
+            let stats = t.stats
+            tw["status"] = t.status; tw["error"] = t.error ?? ""; tw["warning"] = t.warning ?? ""; tw["kbps"] = stats.kbps
+            tw["seconds"] = Int(-t.startedAt.timeIntervalSinceNow); tw["picture"] = t.picture.rawValue; tw["reconnects"] = stats.reconnects; tw["dropped"] = stats.dropped
         }
         var rec: [String: Any] = ["on": c.recorder != nil]
         if let r = c.recorder { rec["path"] = r.url.path; rec["bytes"] = r.bytes }
         let rs = c.radio?.server ?? radioServer
         var ra: [String: Any] = ["on": c.radio != nil, "passwordSaved": keychain(account: "radioPassword") != nil,
                                  "server": ["host": rs.host, "port": rs.port, "mount": rs.mount, "user": rs.user, "tls": rs.tls]]
-        if let r = c.radio { ra["status"] = r.status; ra["seconds"] = Int(-r.startedAt.timeIntervalSinceNow); ra["kbps"] = r.kbps; ra["reconnects"] = r.reconnects }
-        if let e = c.radio?.error ?? c.radioError { ra["error"] = e }
+        let radio = c.radio?.snapshot
+        if let r = radio { ra["status"] = r.status; ra["seconds"] = Int(-r.startedAt.timeIntervalSinceNow); ra["kbps"] = r.kbps; ra["reconnects"] = r.reconnects }
+        if let e = radio?.error ?? c.radioError { ra["error"] = e }
         let i = c.info
         emitCast("state", ["friends": fr, "twitch": tw, "record": rec, "radio": ra, "nowPlaying": currentTrackName() ?? "",
                            "info": ["name": i.name, "location": i.location, "genre": i.genre, "website": i.website, "notes": i.notes, "showPlaying": c.showPlaying],
@@ -231,7 +234,7 @@ extension AppDelegate {
     func pushCastInfo() {
         var i = cast.info
         i.nowPlaying = cast.showPlaying ? (currentTrackName() ?? "") : ""
-        if let f = cast.friends { cast.hub?.queue.async { f.info = i } }
+        cast.friends?.setInfo(i)
         if let t = cast.twitch, t.info.nowPlaying != i.nowPlaying || t.info.name != i.name || t.info.genre != i.genre || t.info.location != i.location || t.info.website != i.website { t.info = i }
         cast.radio?.setInfo(i)
     }
@@ -240,9 +243,12 @@ extension AppDelegate {
 
     func startFriends() {
         guard cast.friends == nil else { return }
-        let f = FriendsServer(port: castPort, key: castKey, queue: castHub.queue)
-        f.maxListeners = ud.object(forKey: "castMax") as? Int ?? 20
-        f.failed = { [weak self] e in self?.cast.friendsError = "The stream couldn't start on port \(self?.castPort ?? 0) (\(e)): try another port"; self?.stopFriends(keepError: true) }
+        let f = FriendsServer(port: castPort, key: castKey, queue: castHub.queue, maxListeners: ud.object(forKey: "castMax") as? Int ?? 20)
+        f.failed = { [weak self, weak f] e in
+            guard let self, let f, self.cast.friends === f else { return }
+            self.cast.friendsError = "The stream couldn't start on port \(f.port) (\(e)): try another port"
+            self.stopFriends(keepError: true)
+        }
         do { try f.start() } catch { cast.friendsError = "The stream couldn't start (\(error.localizedDescription))"; emitCastState(); return }
         cast.friendsError = nil
         cast.friends = f; cast.friendsSince = Date()
@@ -263,14 +269,8 @@ extension AppDelegate {
             let m = PortMapper.open(port: port)
             // no router help: this Mac's internet address from a lookup service (for a port forwarded by hand). Only
             // then; broadcast.html says so under the link. ipify sees the address and nothing else (a plain GET).
-            var pub: String?
-            if m.error != nil || m.externalIP == nil || PortMapper.isPrivate(m.externalIP ?? "") {
-                let sem = DispatchSemaphore(value: 0)
-                nonisolated(unsafe) var got: String?
-                URLSession.shared.dataTask(with: URL(string: "https://api.ipify.org")!) { d, _, _ in got = d.flatMap { String(data: $0, encoding: .utf8) }; sem.signal() }.resume()
-                _ = sem.wait(timeout: .now() + 5)
-                pub = got?.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
+            let needsLookup = m.error != nil || m.externalIP == nil || PortMapper.isPrivate(m.externalIP ?? "")
+            let pub = needsLookup ? PortMapper.publicAddress() : nil
             DispatchQueue.main.async {
                 self.cast.lan = lan; self.cast.mapBusy = false
                 guard self.cast.friends != nil else { if m.error == nil { DispatchQueue.global().async { PortMapper.remove(m, port: port) } }; return }
@@ -289,7 +289,8 @@ extension AppDelegate {
         if let m = cast.mapping, m.error == nil { let p = castPort; DispatchQueue.global().async { PortMapper.remove(m, port: p) } }
         cast.mapping = nil; cast.publicIP = nil
         if !keepError { cast.friendsError = nil }
-        djLog("broadcast friends: off (%d listeners at most, %d in all)", f.peak, f.served)
+        let counts = f.counts
+        djLog("broadcast friends: off (%d listeners at most, %d in all)", counts.peak, counts.served)
         emitCastState()
     }
 
@@ -305,7 +306,7 @@ extension AppDelegate {
         var i = cast.info; i.nowPlaying = cast.showPlaying ? (currentTrackName() ?? "") : ""; t.info = i
         cast.twitch = t
         let win: NSWindow? = picture == .app ? window : picture == .video ? video.outputWindow : nil
-        t.start(window: win)
+        t.start(windowID: win.flatMap { CGWindowID(exactly: $0.windowNumber) })
         djLog("twitch: on (%@, %@%@)", picture.rawValue, quality, test ? ", bandwidth test" : "")
     }
 
@@ -345,7 +346,8 @@ extension AppDelegate {
         let r = RadioCast(server: s, password: pw, queue: castHub.queue)
         r.changed = { [weak self, weak r] in
             guard let self, let r, r === self.cast.radio else { return }
-            if r.ended { self.cast.radioError = r.error; self.stopRadio(keepError: true) } else { self.emitCastState() }
+            let state = r.snapshot
+            if state.ended { self.cast.radioError = state.error; self.stopRadio(keepError: true) } else { self.emitCastState() }
         }
         cast.radio = r; cast.radioError = nil
         castHub.add(r)

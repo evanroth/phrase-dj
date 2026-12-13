@@ -104,11 +104,13 @@ def main():
     ap.add_argument("export")
     ap.add_argument("-o", "--out", default=None)
     args = ap.parse_args()
-    d = json.load(open(args.export))
+    with open(args.export) as f:
+        d = json.load(f)
     html = render(d)
     out = args.out or os.path.join(HERE, "viz", os.path.splitext(os.path.basename(args.export))[0] + ".html")
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    open(out, "w").write(html)
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "w") as f:
+        f.write(html)
     print(f"{out} ({len(html) // 1024} KB)")
 
 

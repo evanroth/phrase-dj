@@ -35,7 +35,8 @@ EVENTS = ("drums", "bass", "vocals", "melody")
 
 def phrase_version():
     try:
-        return open(os.path.join(ROOT, "VERSION")).read().strip()
+        with open(os.path.join(ROOT, "VERSION")) as f:
+            return f.read().strip()
     except OSError:
         return None
 
@@ -184,7 +185,7 @@ def write_song(doc, path, uuid, only_existing=False):
         fresh = old and path and (old.get("audio") or {}).get("hashes") and os.path.getmtime(f) >= os.path.getmtime(path)
     except OSError:
         fresh = False
-    if fresh:
+    if old and fresh:
         a = old["audio"]
         doc["audio"] = {"hashes": a["hashes"], **({"codec": a["codec"]} if a.get("codec") else {}), **doc["audio"]}
         sr = (old.get("timeline") or {}).get("sampleRate")
@@ -728,7 +729,7 @@ def import_preview(db, uuid, doc, hash_audio=True):
                 bits.append(f"{bpm:.2f} BPM instead of {g['bpm']:.2f}")
             text = "Different: " + ", ".join(bits or ["the beats differ"])
         note = None
-        if fit is not None and fit_ms > SAME_MS:
+        if fit_ms is not None and fit_ms > SAME_MS:
             note = f"Accepting gets within {fit_ms:.0f} ms of it (a grid edit can't follow every beat)"
         if fit is not None and edit and (grid_edits.clean(edit) != grid_edits.clean(fit)):
             note = ((note + ". ") if note else "") + "It replaces your own grid edit"

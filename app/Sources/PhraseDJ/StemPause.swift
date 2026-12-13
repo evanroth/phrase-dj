@@ -2,7 +2,7 @@
 // compete with. When a deck starts, the server's queue is paused (the song separating now finishes; no new one starts);
 // once nothing has played for 3 minutes it resumes. A queue you paused yourself stays paused, and one you resume
 // while playing isn't paused again until the music stops. Test copies (--page) leave the queue alone (unless
-// DJDECK_STEMPAUSE=1).
+// PHRASEDJ_STEMPAUSE=1).
 // Real-time stems: while a deck plays a song whose live stems aren't all separated yet, the server freezes the
 // separation that's running (it would otherwise share the GPU: live stems fell behind, 1.2x real time beside it, 2.1x
 // without, M2 Pro), whoever paused what. Asked again every 10 s; the server lets go 45 s after the last (a crash).
@@ -13,8 +13,8 @@ final class StemPause {
     private var pausedByUs = false     // (also in UserDefaults: an app that quit or crashed meanwhile resumes it)
     private var heldThisSet = false    // this stretch of playing has been handled (paused, or found paused already)
     private var lastPlaying = Date.distantPast, asking = false
-    private let enabled = !CommandLine.arguments.contains("--page") || ProcessInfo.processInfo.environment["DJDECK_STEMPAUSE"] == "1"   // (testing)
-    private static let key = "stemQueuePausedByApp"
+    private let enabled = !CommandLine.arguments.contains("--page") || ProcessInfo.processInfo.environment["PHRASEDJ_STEMPAUSE"] == "1"   // (testing)
+    private nonisolated static let key = "stemQueuePausedByApp"
     private var yieldAsked = Date.distantPast, yielding = false, lastLive = Date.distantPast
 
     init() {
@@ -87,7 +87,7 @@ final class StemPause {
         _ = done.wait(timeout: .now() + 2)
     }
 
-    private func status(_ then: @escaping @MainActor (Bool?) -> Void) {
+    private func status(_ then: @escaping @MainActor @Sendable (Bool?) -> Void) {
         var req = URLRequest(url: URL(string: "\(server)/api/stems/queue")!); req.timeoutInterval = 5
         URLSession.shared.dataTask(with: req) { d, _, _ in
             let j = d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
@@ -96,7 +96,7 @@ final class StemPause {
         }.resume()
     }
 
-    private func post(pause: Bool, _ then: @escaping @MainActor (Bool) -> Void) {
+    private func post(pause: Bool, _ then: @escaping @MainActor @Sendable (Bool) -> Void) {
         // (why=music: the server holds its quick analysis queue for this pause only, not for one you made)
         var req = URLRequest(url: URL(string: "\(server)/api/stems/queue/\(pause ? "pause?why=music" : "resume")")!); req.httpMethod = "POST"; req.timeoutInterval = 5
         URLSession.shared.dataTask(with: req) { _, r, _ in

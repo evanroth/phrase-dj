@@ -73,11 +73,11 @@ sets, which you can export and share. The layouts are plain `"key": "action"` li
 ## How it's built
 
 - `app/`: the Swift app (macOS, Apple Silicon). It shows the pages and plays the audio.
-- `djay_server.py`: a local Python server (port 8777) that serves the pages and reads the library.
+- `phrasedj_server.py`: a local Python server (port 8777) that serves the pages and reads the library.
 - `phrasing/`: finds a song's sections (see `phrasing/README.md`).
 - `stems/`: stem separation. A song with no STEM file is separated while it plays (real-time stems:
   `stems/LIVE.md`). Best stems are separated offline and saved, for good (`stems/separate.py`).
-- `controllers/`: MIDI mappings. The Traktor Kontrol S3 is read over HID (`app/Sources/DJDeck/KontrolS3.swift`). The
+- `controllers/`: MIDI mappings. The Traktor Kontrol S3 is read over HID (`app/Sources/PhraseDJ/KontrolS3.swift`). The
   controllers that work as soon as they're plugged in (DDJ-FLX4, DDJ-400, Mixtrack Platinum FX, Inpulse 500, Mixtour
   Pro …) are made by `tools/make_controllers.py` from djay Pro's and Mixxx's mappings, checked against each other
   (`tools/controller_specs.py` says what neither does); the DDJ-REV1's by `tools/make_ddj_rev1.py`.
@@ -89,14 +89,11 @@ sets, which you can export and share. The layouts are plain `"key": "action"` li
 
 ## Running it from the source
 
-You need macOS on Apple Silicon, Xcode's command line tools, Python 3, ffmpeg and djay Pro (for its library).
+You need macOS on Apple Silicon, Xcode's command line tools, uv or native Python 3.14, ffmpeg and djay Pro (for its library).
 
-```
-python3 -m venv phrasing/.venv && phrasing/.venv/bin/pip install -r phrasing/requirements.txt
-python3 -m venv stems/.venv && stems/.venv/bin/pip install -r stems/requirements.txt
-app/build.sh                      # builds app/build/PhraseDJ.app
-open app/build/PhraseDJ.app       # starts the server too
-```
+Run `make dev` to build and open Phrase DJ. On main it pulls updates first. `make build` builds without opening
+the app. Both prepare the Python environments and link available stem models automatically. For live reload, use
+`tools/dev.sh` instead.
 
 The first run asks where djay Pro's library is and where Phrase DJ should keep its files.
 

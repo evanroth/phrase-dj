@@ -10,7 +10,9 @@ extern "C" {
 
 CStretch *cstretch_create(int channels, float sampleRate) {
     auto *p = new CStretch;
-    p->s.presetDefault(channels, sampleRate);
+    // Spread each transform across callbacks. Otherwise 16 synced stem lanes can miss a buffer together.
+    // This adds one hop (30 ms) to the output latency reported to the mixer.
+    p->s.presetDefault(channels, sampleRate, true);
     return p;
 }
 void cstretch_destroy(CStretch *s) { delete s; }

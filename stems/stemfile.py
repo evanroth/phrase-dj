@@ -52,7 +52,9 @@ def write_stem(mix_src, stem_files, out_path, tag_src=None, work_dir=None):
         for i in range(len(parts)):
             args += ["-map", f"{i}:a"]
         args += ["-c", "copy", "-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact",
-                 "-disposition:a:0", "default"] + sum((["-disposition:a:%d" % i, "0"] for i in range(1, len(parts))), [])
+                 "-disposition:a:0", "default"]
+        for i in range(1, len(parts)):
+            args += [f"-disposition:a:{i}", "0"]
         subprocess.run(args + ["-f", "mp4", built], check=True, capture_output=True)
         _add_stem_box(built, json.dumps(METADATA).encode())
         copy_tags(tag_src or mix_src, built)
