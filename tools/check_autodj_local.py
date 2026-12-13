@@ -137,6 +137,19 @@ class LocalAuto(unittest.TestCase):
             edited = service.analyze._structure_cues([pickup], [0, 8, 16, 32], starts, series, groove["end"], True)
             self.assertEqual(edited, [{"hotcue": 1, "time": 60 / bpm, "name": "Pickup"}])
 
+    def test_phrase_cues_need_an_entrance_on_the_downbeat(self):
+        starts = list(range(0, 64, 2))
+        groove = dict(start=0, end=64, type="Instrumental", note="", drums=.7, energy=.8, bars=32)
+        vocals = np.repeat([0., .9, 0., 0.], 8)
+        # Bass arrives one bar late. Midrange alone can't identify a singer.
+        series = {"bass": np.r_[np.zeros(9), np.ones(23)], "vocals": vocals}
+        args = ([groove], [0, 8, 16, 24, 32], starts, series, 64, False)
+        self.assertEqual([c["name"] for c in service.analyze._structure_cues(*args)], ["Instrumental"])
+        cues = service.analyze._structure_cues(*args, vocal_stem=vocals)
+        self.assertEqual(cues[1], dict(hotcue=2, time=16, name="Vocals"))
+        vocals[9:] = 0
+        self.assertEqual(len(service.analyze._structure_cues(*args, vocal_stem=vocals)), 1)
+
     def test_no_vocals_are_not_no_track(self):
         raw = {"uuid": "1" * 32, "title": "Instrumental", "artist": "One", "bpm": 120, "bars": 32,
                "sections": [{"startBar": 1, "bars": 32, "type": "Break", "vocals": None}],
