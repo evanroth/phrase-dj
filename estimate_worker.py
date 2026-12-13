@@ -73,8 +73,9 @@ def fold_tempo(g):
     put halfway between each two while too slow. The downbeat stays where it was."""
     b, fd = list(g["beats"]), g["firstDownBeatIndex"]
     for _ in range(3):
-        bpm = 60 / steady_step(b)
-        if bpm >= TEMPO_HI and len(b) >= 36:
+        # Rounded beat times can push a track just outside the range at either end.
+        bpm = round(60 / steady_step(b), 1)
+        if bpm > TEMPO_HI and len(b) >= 36:
             b, fd = _halve(b, fd)
         elif bpm < TEMPO_LO:
             b, fd = _double(b, fd)
@@ -109,12 +110,13 @@ def fluid(g):
         steady = np.concatenate([np.repeat(steady[:1], 4), steady, np.repeat(steady[-1:], 4)])
         b = np.where(steady, savgol_filter(b, 9, 2), b)
     fd, n = g["firstDownBeatIndex"], g["beatsPerBar"]
-    out = list(b[:fd])
-    for i in range(fd, len(b) - n, n):
-        out += list(np.linspace(b[i], b[i + n], n, endpoint=False))
-    out += list(b[len(out):])
-    drop = int(sum(x < 0 for x in out))   # (the shift can move the first beat before the start)
-    return {**g, "beats": [round(float(x), 4) for x in out[drop:]], "firstDownBeatIndex": (fd - drop) % n}
+    # Fit complete bars together. Keep the pickup and unfinished last bar as played.
+    downbeats = b[fd::n]
+    if len(downbeats) > 1:
+        end = fd + (len(downbeats) - 1) * n
+        b[fd:end] = np.linspace(downbeats[:-1], downbeats[1:], n, endpoint=False, axis=1).ravel()
+    drop = int(np.searchsorted(b, 0))   # the shift can move the first beat before the start
+    return {**g, "beats": [round(float(x), 4) for x in b[drop:]], "firstDownBeatIndex": (fd - drop) % n}
 
 
 def beatgrid_grid(path):

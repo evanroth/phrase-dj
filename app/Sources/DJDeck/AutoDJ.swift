@@ -326,9 +326,13 @@ extension AppDelegate {
         guard mixerOn, exporter == nil else { return }
         // nothing playing, scratched or moved since the last tick: 10 reports a second, not 60 (each is a JSON event
         // the page parses and draws from, on any page, for as long as the app is open)
-        let at = mixer.decks.map(\.reportFrame)
-        let busy = at != adjTickAt || mixer.decks.contains { $0.isPlayingOrCoasting || $0.direct != nil }
-        adjTickAt = at; adjIdleTicks = busy ? 0 : adjIdleTicks + 1
+        var busy = false
+        for (i, deck) in mixer.decks.enumerated() {
+            let frame = deck.reportFrame
+            if frame != adjTickAt[i] || deck.isPlayingOrCoasting || deck.direct != nil { busy = true }
+            adjTickAt[i] = frame
+        }
+        adjIdleTicks = busy ? 0 : adjIdleTicks + 1
         if adjIdleTicks <= 30 || adjIdleTicks % 6 == 0 { adjTick(mixer) }   // (half a second on at full rate: the meters fall)
         controllers?.showPlayState()   // (the Rane's PLAY buttons, and its motors, follow the decks)
         // (the log: a deck let go after PLAY / SYNC under the hand, lined up with the other's beat then: Mixer.alignOnLetGo)
@@ -377,8 +381,9 @@ extension AppDelegate {
 
     func emitADJ(_ name: String, _ d: [String: Any]) {
         guard let js = hookScript("__adjEvent", name, d) else { if name != "tick" { djLog("emit %@: not JSON", name) }; return }
+        if name == "tick" { web.evaluateJavaScript(js); return }
         web.evaluateJavaScript(js) { _, err in
-            if let err, name != "tick" { djLog("emit %@ failed: %@", name, "\(err)") }
+            if let err { djLog("emit %@ failed: %@", name, "\(err)") }
         }
     }
 }

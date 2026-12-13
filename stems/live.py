@@ -111,18 +111,26 @@ class Song:
         n = self.frames
         lo, hi = (a - FADE if fade_in else a), (b + FADE if fade_out else b)
         lo, hi = max(0, lo), min(n, hi)
-        w = np.ones(hi - lo, np.float32)    # the new stems' share, frame by frame
-        if fade_in and lo < a:
-            w[:a - lo] = np.linspace(0, 1, a - lo + 2, dtype=np.float32)[1:-1]
-        if fade_out and hi > b:
-            w[hi - lo - (hi - b):] = np.linspace(1, 0, hi - b + 2, dtype=np.float32)[1:-1]
-        off = lo - (a - FADE)
-        for k, name in ((1, "drums"), (2, "bass"), (4, "vocals")):
-            new = est[name][:, off:off + hi - lo].T
-            old = self.tracks[k, lo:hi]
-            self.tracks[k, lo:hi] = old + (new - old) * w[:, None]
+        # Only the seams overlap previously separated audio. Don't read or blend the whole job.
+        if lo < a:
+            left = np.linspace(0, 1, a - lo + 2, dtype=np.float32)[1:-1, None]
+        if hi > b:
+            right = np.linspace(1, 0, hi - b + 2, dtype=np.float32)[1:-1, None]
         t = self.tracks
-        t[3, lo:hi] = t[0, lo:hi] - t[1, lo:hi] - t[2, lo:hi] - t[4, lo:hi]
+        end = FADE + b - a
+        for k, name in ((1, "drums"), (2, "bass"), (4, "vocals")):
+            new = est[name].T
+            t[k, a:b] = new[FADE:end]
+            if lo < a:
+                old = t[k, lo:a]
+                old += (new[FADE - (a - lo):FADE] - old) * left
+            if hi > b:
+                old = t[k, b:hi]
+                old += (new[end:end + hi - b] - old) * right
+        other = t[0, lo:hi] - t[1, lo:hi]
+        other -= t[2, lo:hi]
+        other -= t[4, lo:hi]
+        t[3, lo:hi] = other
 
     def close(self):
         self.tracks = None
@@ -207,7 +215,8 @@ class StemgenRT:
             p, q = max(lo, base), min(hi, base + o.shape[1])
             y[:, p - lo:q - lo] = o[:, p - base:q - base]
             res[k] = y
-            tails[k] = o[:, -TAIL:]
+            # A view would keep the entire job alive between requests for every deck.
+            tails[k] = o[:, -TAIL:].copy()
         n = min(TAIL, end - HOP - base)
         st.update(fed=end, tail0=end - HOP - n, tail={k: t[:, -n:] for k, t in tails.items()})
         return res
@@ -261,8 +270,11 @@ class RoFormer:
         torch = self.torch
         lo, hi = a - FADE, b + FADE
         s, e = max(0, lo - self.CTX), min(song.frames, hi + self.CTX)
-        x = song.mix(s, e)
-        x = np.pad(x, ((0, 0), (0, (-x.shape[1]) % self.hop + self.hop)))   # (whole STFT hops, and one spare)
+        # Pad to whole STFT hops plus one spare, without copying the context twice.
+        size = e - s
+        x = np.empty((2, size + (-size) % self.hop + self.hop), np.float32)
+        x[:, :size] = song.tracks[0, s:e].T
+        x[:, size:] = 0
         try:
             with torch.inference_mode():
                 y = self.model(torch.from_numpy(x[None]).to(self.device))[0].float().cpu().numpy()

@@ -38,7 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var controllers: Controllers?   // DJ controllers over MIDI (Controllers.swift)
     var recorder: SessionRecorder?   // TWO / FOUR DECK's record button (SessionRecorder.swift)
     var adjUUID: [String?] = [nil, nil, nil, nil]
-    var adjTickAt: [Int] = [], adjIdleTicks = 0   // the decks' places at the last tick, and the ticks since anything moved (adjTick)
+    lazy var adjTickAt = Array(repeating: Int.min, count: mixer.decks.count)
+    var adjIdleTicks = 0
     var autoGain = true, adjLevel: [(lufs: Double, peak: Double)?] = [nil, nil, nil, nil]   // auto gain: each deck's song loudness
     // measured songs, by uuid (kept between launches: a song's level is measured once, from all of it, which a load
     // no longer waits for; see AutoDJ.swift adj.load)
