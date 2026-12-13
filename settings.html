@@ -361,6 +361,14 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="help">On: a song can't be loaded onto a playing deck (pause it first), so a stray drop or LOAD can't cut what's playing. Off: loading onto a playing deck stops it and loads the new song.</div>
       </div>
       <div class="row">
+        <span class="lab" id="l-structure">Auto cues from song structure</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-structure">
+          <input type="radio" name="structure" id="sc1" value="1"><label for="sc1">On</label>
+          <input type="radio" name="structure" id="sc0" value="0"><label for="sc0">Off</label>
+        </div>
+        <div class="help">Use up to eight section starts on the hot cue pads instead of saved cues and loops. Turn this off to see or edit your own cues again. Songs without sections keep their usual pads.</div>
+      </div>
+      <div class="row">
         <span class="lab" id="l-bars">Bar sync</span>
         <div class="seg" role="radiogroup" aria-labelledby="l-bars">
           <input type="radio" name="bars" id="bs1" value="1"><label for="bs1">On</label>
@@ -1376,14 +1384,14 @@ $("up-go").onclick = () => {
       $("up-note").textContent = j.error ? j.error : `${j.queued} song${j.queued === 1 ? "" : "s"} queued to be separated at Best` + (j.already ? ` · ${j.already} already have Best stems` : "") + ". The stem queue (top left of the other pages) shows their progress.";
     }).catch(e => { $("up-note").textContent = `Couldn't queue them: ${e.message}`; }).finally(() => { $("up-go").disabled = false; });
 };
-// auto gain and bar sync (every mode reads them when it opens; on unless turned off here)
-const toggle = (name, key, then) => {
-  let on = true; try { on = localStorage.getItem(key) !== "0"; } catch (_) {}
-  $(`${name === "gain" ? "ag" : "bs"}${on ? 1 : 0}`).checked = true;
+const toggle = (name, key, then, defaultOn = true) => {
+  let on = defaultOn; try { on = (localStorage.getItem(key) ?? String(+defaultOn)) === "1"; } catch (_) {}
+  document.querySelector(`input[name="${name}"][value="${+on}"]`).checked = true;
   document.querySelectorAll(`input[name="${name}"]`).forEach(r => r.onchange = () => { try { localStorage.setItem(key, r.value); } catch (_) {} if (then) then(r.value === "1"); });
 };
 toggle("gain", "djay.autoGainOn", on => post({ cmd: "autogain", on }));
 toggle("bars", "djay.barSyncOn");
+toggle("structure", "djay.structureCues", null, false);
 addEventListener("storage", e => { if (e.key === "djay.barSyncOn") $(`bs${e.newValue === "0" ? 0 : 1}`).checked = true; });   // (the BAR / BEAT button in TWO / FOUR DECK)
 // the scratch: its feel (s: tight 0.005 … loose 0.06; 0.03) and speed (25 … 100%; 50%), read by two- / four-deck mode as it opens
 { const SOFT = [0.005, 0.008, 0.012, 0.016, 0.02, 0.025, 0.03, 0.036, 0.043, 0.05, 0.06];

@@ -130,6 +130,66 @@ def mmss(t):
     return f"{int(t // 60)}:{t % 60:04.1f}"
 
 
+def _structure_cues(sections, pieces, starts, series, duration, edited):
+    """Pick up to eight jumps. A repeated groove can hide a drop inside a merged section."""
+    picks = {}
+    seen = set()
+    protected = set()
+    builds = set()
+    prev = None
+    for z in sections:
+        t = z["start"]
+        if not 0 <= t < min(z["end"], duration):
+            continue
+        # A trailing bar of silence isn't a useful mix-out point.
+        if not edited and not z.get("cue") and z["type"] == "Outro" and z["energy"] < .1 and z["drums"] < .1:
+            continue
+        name = z["note"] or z["type"]
+        if name == "Build" and not edited:
+            name = "Buildup"
+            builds.add(z["end"])
+        change = abs(z["energy"] - prev["energy"]) + abs(z["drums"] - prev["drums"]) if prev else 0
+        score = change + (name not in seen) + (z["bars"] >= 8) * .5
+        if name in ("Chorus", "Drop", "Buildup", "Break"):
+            score += .5
+        if prev and z["type"] == prev["type"] == "Break" and not (edited or z.get("cue") or z["note"]):
+            prev = z
+            continue
+        if z.get("cue"):
+            protected.add(t)
+        picks[t] = (score, name)
+        seen.add(name)
+        prev = z
+
+    bass = series.get("bass")
+    if not edited and bass is not None:
+        # Compare four bars on either side, not seconds: a jungle break runs much faster than a house break.
+        for b in pieces:
+            if b < 4 or b + 4 > len(bass):
+                continue
+            before, after = bass[b - 4:b].mean(), bass[b:b + 4].mean()
+            t = round(starts[b], 3)
+            if not 0 <= t < duration or t in protected:
+                continue
+            if after >= .6 and after - before >= .45:
+                # Don't call every bass entrance under a verse a drop.
+                name = picks[t][1] if t in picks else "Drop"
+                if t in builds or (before < .3 and name not in ("Verse", "Intro")):
+                    name = "Drop"
+                picks[t] = (3 + float(after - before), name)
+            elif before - after >= .35 and after <= .3 and b + 8 < len(starts):
+                if t not in picks and any(z["type"] == "Break" and z["start"] <= t < z["end"] for z in sections):
+                    continue
+                name = picks[t][1] if t in picks else "Breakdown"
+                picks[t] = (2 + float(before - after), name)
+
+    if not picks:
+        return []
+    first = min(picks)
+    best = sorted(picks, key=lambda t: (t == first, t in protected, picks[t][0]), reverse=True)[:8]
+    return [{"hotcue": i, "time": t, "name": picks[t][1]} for i, t in enumerate(sorted(best), 1)]
+
+
 def analyze(uuid, use_audio=True, use_edits=True, use_cue_labels=True, **seg_kw):
     t = tr.load(uuid)
     if not t:
@@ -233,6 +293,7 @@ def analyze(uuid, use_audio=True, use_edits=True, use_cue_labels=True, **seg_kw)
         "model": {"tracks": model.get("tracks"), "updated": model.get("updated")} if model else None,
         "phaseOffset": o, "phaseConfidence": round(conf, 2),
         "sections": sections,
+        "structureCues": _structure_cues(sections, pieces, starts, series, t["duration"], bool(edits)),
         "phrases": [b + 1 for b in pieces[:-1]],  # every boundary found, incl. inside merged sections
         "events": evs,
         "novelty": [round(float(x), 3) for x in nov],

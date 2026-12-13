@@ -1116,7 +1116,7 @@ function keyAction(act, k) {
     case "nudgeDown": A("bend", -1); return () => A("bend", 0);
     case "nudgeUp": A("bend", 1); return () => A("bend", 0);
     case "hotCue": A("hotCue", n); return () => A("hotCue", -n);
-    case "setCue": if (dk.info) { clearCue(k, n); A("hotCue", n); } return null;   // (an empty hot cue is set where the deck is)
+    case "setCue": if (dk.info && !dk.structureCues) { clearCue(k, n); A("hotCue", n); } return null;
     case "clearCue": A("hotCueClear", n); return null;
     case "stem": A("stemButton", n); return null;
     case "solo": {   // that stem alone; pressed again while it is: every stem back
@@ -1971,10 +1971,24 @@ function moveBox(k, a, done) {
   dk.boxIn = true;
 }
 
+// Automatic jumps are a separate pad bank. Never include them in saved cues or loops.
+let structureOn = false;
+try { structureOn = localStorage.getItem("djay.structureCues") === "1"; } catch (_) {}
+addEventListener("storage", e => {
+  if (e.key !== "djay.structureCues") return;
+  structureOn = e.newValue === "1";
+  for (const k of DECKS) {
+    PADEDIT[k]?.finish(true);
+    renderPads(k);
+  }
+});
+
 // hot cues: the song's (yours, kept in Phrase DJ, or djay's when you've none: the server sends whichever it uses), plus
 // any carried over from the other deck mode before they were saved
 function cuesOf(k) {
-  const dk = D[k], m = new Map();
+  const dk = D[k];
+  if (dk.structureCues) return dk.structureCues;
+  const m = new Map();
   for (const c of (dk.info && dk.info.cues) || []) if (c.hotcue >= 1 && c.hotcue <= 8) m.set(c.hotcue, { ...c, session: false });
   for (const [n, c] of dk.hot) m.set(n, c);
   return m;
@@ -1996,7 +2010,7 @@ function notYet(k, t) {
 // A hot cue set or cleared: kept in Phrase DJ at once (phrase_cues: from then on the song's cues are yours, here and in
 // every mode; djay's library is never written). Every deck with the song shows the change.
 function keepCues(k, edit) {
-  const dk = D[k], u = dk.uuid; if (!dk.info || !u) return;
+  const dk = D[k], u = dk.uuid; if (!dk.info || !u || dk.structureCues) return;
   const m = cuesOf(k); edit(m);
   const list = [...m.values()].map(({ session, ...c }) => c).sort((a, b) => a.hotcue - b.hotcue);
   for (const j of DECKS) if (D[j].uuid === u && D[j].info) { D[j].info.cues = list.map(c => ({ ...c })); D[j].hot = new Map(); renderPads(j); }
@@ -2018,6 +2032,7 @@ function hotCue(k, n) {
   const dk = D[k]; if (!dk.info || busy(k)) return;
   const c = cuesOf(k).get(n);
   if (!c) {   // an empty pad: a hot cue here, or, looping, the loop saved on it
+    if (dk.structureCues) return;
     const q = dk.loop ? { hotcue: n, time: +Math.max(0, timeAtBeat(dk.info, dk.loop.a)).toFixed(4), endTime: +timeAtBeat(dk.info, dk.loop.b).toFixed(4), name: "" }
                       : { hotcue: n, time: +Math.max(0, snap(k, tNow(k))).toFixed(4), name: "" };
     keepCues(k, m => m.set(n, q));
@@ -2573,10 +2588,14 @@ function renderTransport(k) {
   if (dk.klock === false && Math.round(keyDrift(k) * 10) !== dk.kd) renderKey(k);   // (key lock off: the key reading follows the speed)
 }
 function renderPads(k) {
+  const auto = structureOn && D[k].info?.structureCues;
+  D[k].structureCues = auto?.length ? new Map(auto.map(c => [c.hotcue, c])) : null;
   const el = $(`deck${k}`), pads = el.querySelector(".pads"), cs = cuesOf(k), has = !!D[k].info, mine = !!(D[k].info && D[k].info.cuesMine);
   pads.innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(n => {
     const c = cs.get(n), lp = c && c.endTime != null && c.endTime > c.time;
-    return c ? `<button type="button" class="pad${lp ? " loop" : ""}${c.name ? " named" : ""}" data-n="${n}" style="background:${cueColor(n)}" title="${esc(c.name || (lp ? `Loop ${n}` : `Hot cue ${n}`))} · ${mmss(c.time)}${lp ? `–${mmss(c.endTime)}` : ""}${mine ? "" : " (from djay)"} · right-click to rename or clear it">${c.name ? `<span class="pl">${esc(c.name)}</span>${n}` : n}</button>`
+    if (auto?.length && !c) return `<button type="button" class="pad empty" data-n="${n}" disabled title="No section cue">${n}</button>`;
+    const hint = auto?.length ? " · Auto cue from song structure" : `${mine ? "" : " (from djay)"} · right-click to rename or clear it`;
+    return c ? `<button type="button" class="pad${lp ? " loop" : ""}${c.name ? " named" : ""}" data-n="${n}" style="background:${cueColor(n)}" title="${esc(c.name || (lp ? `Loop ${n}` : `Hot cue ${n}`))} · ${mmss(c.time)}${lp ? `–${mmss(c.endTime)}` : ""}${hint}">${c.name ? `<span class="pl">${esc(c.name)}</span>${n}` : n}</button>`
       : `<button type="button" class="pad empty" data-n="${n}"${has ? "" : " disabled"} title="Set hot cue ${n} here (looping: saves the loop on it). Kept in Phrase DJ; djay's library isn't changed">${n}</button>`;
   }).join("");
   pads.querySelectorAll(".pad").forEach(b => {
@@ -2592,6 +2611,7 @@ function renderPads(k) {
 }
 // right-click a set pad: rename it or clear it (no menu on this page: cleared, as before)
 function padMenu(k, n, e) {
+  if (D[k].structureCues) { toast("Turn off Auto cues in Settings › Two & four deck to edit your saved cues"); return; }
   if (!window.LibMarks) { clearCue(k, n); return; }
   const c = cuesOf(k).get(n); if (!c) return;
   LibMarks.menu([[c.name ? `Rename “${c.name}”…` : `Name hot cue ${n}…`, () => renameCue(k, n)], [`Clear hot cue ${n}`, () => clearCue(k, n)]], e.clientX, e.clientY);

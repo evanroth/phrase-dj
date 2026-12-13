@@ -123,6 +123,20 @@ class LocalAuto(unittest.TestCase):
             self.assertEqual(helper.call_args.args[0]["insts"], [SAVED])
             self.assertEqual(helper.call_args.args[0]["vocs"], [SAVED])
 
+    def test_structure_cues_follow_the_grid_and_respect_edits(self):
+        # A repeated groove hides a bass break and return inside one section.
+        for bpm in (90, 125, 175):
+            starts = [i * 240 / bpm for i in range(32)]
+            series = {"bass": np.repeat([.9, .1, .9, .9], 8)}
+            groove = {"start": 0, "end": 32 * 240 / bpm, "type": "Instrumental", "note": "",
+                      "drums": .8, "energy": .8, "bars": 32}
+            cues = service.analyze._structure_cues([groove], [0, 8, 16, 32], starts, series, groove["end"], False)
+            self.assertEqual([(c["time"], c["name"]) for c in cues],
+                             [(0, "Instrumental"), (round(starts[8], 3), "Breakdown"), (round(starts[16], 3), "Drop")])
+            pickup = dict(groove, start=60 / bpm, note="Pickup")
+            edited = service.analyze._structure_cues([pickup], [0, 8, 16, 32], starts, series, groove["end"], True)
+            self.assertEqual(edited, [{"hotcue": 1, "time": 60 / bpm, "name": "Pickup"}])
+
     def test_no_vocals_are_not_no_track(self):
         raw = {"uuid": "1" * 32, "title": "Instrumental", "artist": "One", "bpm": 120, "bars": 32,
                "sections": [{"startBar": 1, "bars": 32, "type": "Break", "vocals": None}],

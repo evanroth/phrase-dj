@@ -45,6 +45,12 @@ analysis (dev.sh warns).
 
 ## Check your change
 
+For beat grids, sections and automatic cues, prioritize accuracy on house, techno, disco, hip-hop and fast drum and
+bass / jungle. Check each style separately. Listen for the first beat of builds, drops and vocal changes, and check
+for half-time grids on fast tracks. Rock and older live recordings are secondary, not the tuning target.
+Keep a fast path for laptops with weaker GPUs. Make heavier analysis optional on faster Macs and compare its
+accuracy and processing time against the fast path.
+
 There's no single test suite. CI (`.github/workflows/ci.yml`) lints, checks every page's scripts, runs the
 self-contained Python checks, and builds the app and runs `mixcheck` and `mapcheck` when it changes. The rest need
 djay's library, venvs or audio, so run the checks for what you touched:

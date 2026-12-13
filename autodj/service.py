@@ -178,6 +178,7 @@ def get(uuid):
     info = {"uuid": uuid, "title": t["title"], "artist": t["artist"], "bpm": t["bpm"], "beats": t["beats"],
             "firstDownBeatIndex": t["firstDownBeatIndex"], "beatsPerBar": t["beatsPerBar"], "bars": len(t["barStarts"]),
             "duration": t["duration"], "sections": r["sections"], "lines": trk.lines, "vocalPhrases": trk.phrases,
+            "structureCues": r["structureCues"],
             "barVocals": r.get("barVocals"), "barDrums": r.get("barDrums"), "colors": r.get("colors") or {},
             "phrases": [b - 1 for b in r.get("phrases") or []], **_djay_extras(uuid)}
     CACHE[uuid] = (st, trk, info)
