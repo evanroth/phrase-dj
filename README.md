@@ -97,6 +97,9 @@ the app. Both prepare the Python environments and link available stem models aut
 
 The first run asks where djay Pro's library is and where Phrase DJ should keep its files.
 
+Stem separation disables [ONNX Runtime telemetry](https://github.com/microsoft/onnxruntime/blob/v1.32.0/docs/Privacy.md)
+by default. To opt in to Microsoft diagnostics, launch with `ORT_DISABLE_TELEMETRY=0`.
+
 `tools/package.sh` makes the standalone app and DMG (its own Python, ffmpeg and stem models inside).
 
 `AGENTS.md` has the rest of the developer notes: the stem models, checks, logs and debugging.
