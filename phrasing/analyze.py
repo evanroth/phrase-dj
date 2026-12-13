@@ -130,7 +130,7 @@ def mmss(t):
     return f"{int(t // 60)}:{t % 60:04.1f}"
 
 
-def _structure_cues(sections, pieces, starts, series, duration, edited):
+def _structure_cues(sections, pieces, starts, series, duration, edited, vocal_stem=None):
     """Pick up to eight jumps. A repeated groove can hide a drop inside a merged section."""
     picks = {}
     seen = set()
@@ -167,17 +167,28 @@ def _structure_cues(sections, pieces, starts, series, duration, edited):
         for b in pieces:
             if b < 4 or b + 4 > len(bass):
                 continue
-            before, after = bass[b - 4:b].mean(), bass[b:b + 4].mean()
             t = round(starts[b], 3)
             if not 0 <= t < duration or t in protected:
                 continue
-            if after >= .6 and after - before >= .45:
+            # The mix's midrange also contains synths. Only trust isolated vocals for a new cue.
+            if vocal_stem is not None and vocal_stem[b] >= .5 and vocal_stem[b - 1] < .3:
+                if vocal_stem[b - 4:b].mean() < .2 and vocal_stem[b:b + 4].mean() >= .5:
+                    name = picks[t][1] if t in picks else "Vocals"
+                    if name == "Instrumental":
+                        name = "Vocals"
+                    picks[t] = (3, name)
+                    continue
+            before, after = bass[b - 4:b].mean(), bass[b:b + 4].mean()
+            # A fill or a delayed return can lift the average without a drop on this downbeat.
+            if after >= .6 and after - before >= .45 and bass[b] >= .5 and bass[b - 1] < .5:
                 # Don't call every bass entrance under a verse a drop.
                 name = picks[t][1] if t in picks else "Drop"
                 if t in builds or (before < .3 and name not in ("Verse", "Intro")):
                     name = "Drop"
                 picks[t] = (3 + float(after - before), name)
             elif before - after >= .35 and after <= .3 and b + 8 < len(starts):
+                if t not in picks and bass[b] > .35:
+                    continue
                 if t not in picks and any(z["type"] == "Break" and z["start"] <= t < z["end"] for z in sections):
                     continue
                 name = picks[t][1] if t in picks else "Breakdown"
@@ -293,7 +304,8 @@ def analyze(uuid, use_audio=True, use_edits=True, use_cue_labels=True, **seg_kw)
         "model": {"tracks": model.get("tracks"), "updated": model.get("updated")} if model else None,
         "phaseOffset": o, "phaseConfidence": round(conf, 2),
         "sections": sections,
-        "structureCues": _structure_cues(sections, pieces, starts, series, t["duration"], bool(edits)),
+        "structureCues": _structure_cues(sections, pieces, starts, series, t["duration"], bool(edits),
+                                         series.get("vocals") if "stem_vocals" in feats else None),
         "phrases": [b + 1 for b in pieces[:-1]],  # every boundary found, incl. inside merged sections
         "events": evs,
         "novelty": [round(float(x), 3) for x in nov],
