@@ -58,9 +58,9 @@ final class TwitchCast: NSObject, CastSink, SCStreamOutput, SCStreamDelegate, @u
     private func updateRate() {
         let now = Date()
         rate.removeAll { now.timeIntervalSince($0.0) > 5 }
-        let kbps = rate.first.map { first in
-            Int(Double(rate.reduce(0) { $0 + $1.1 }) * 8 / 1000 / max(1, now.timeIntervalSince(first.0)))
-        } ?? 0
+        let bytes = rate.reduce(0) { $0 + $1.1 }
+        let seconds = max(1, now.timeIntervalSince(rate.first?.0 ?? now))
+        let kbps = Int(Double(bytes) * 8 / 1000 / seconds)
         counters.withLock { $0.kbps = kbps }
     }
 

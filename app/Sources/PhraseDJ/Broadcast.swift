@@ -27,6 +27,8 @@ final class CastHub: @unchecked Sendable {
     private var lastW = [0, 0], lastMove = [0.0, 0.0]  // each ring: last count seen, when it last moved
     private var live = [false, false]
     private var conv: AVAudioConverter?
+    // The synchronous converter can ask for input repeatedly while draining one batch.
+    private var pendingPCM: AVAudioPCMBuffer?
     private let pcmFmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 2, interleaved: true)!
     private var aacFmt: AVAudioFormat
     private var scratch = UnsafeMutablePointer<Float>.allocate(capacity: 2 * 32768)
@@ -98,13 +100,16 @@ final class CastHub: @unchecked Sendable {
         guard let conv, let pcm = AVAudioPCMBuffer(pcmFormat: pcmFmt, frameCapacity: AVAudioFrameCount(frames)) else { return }
         pcm.frameLength = AVAudioFrameCount(frames)
         pcm.floatChannelData![0].update(from: scratch, count: 2 * frames)   // (interleaved: one buffer)
-        var given = false
+        pendingPCM = pcm
+        defer { pendingPCM = nil }
         while true {
             let out = AVAudioCompressedBuffer(format: aacFmt, packetCapacity: 32, maximumPacketSize: max(1, conv.maximumOutputPacketSize))
             var err: NSError?
             let st = conv.convert(to: out, error: &err) { _, status in
-                if given { status.pointee = .noDataNow; return nil }
-                given = true; status.pointee = .haveData; return pcm
+                guard let input = self.pendingPCM else { status.pointee = .noDataNow; return nil }
+                self.pendingPCM = nil
+                status.pointee = .haveData
+                return input
             }
             if st == .error { djLog("broadcast: encoder error %@", "\(err.map { "\($0)" } ?? "?")"); return }
             guard out.packetCount > 0, let pd = out.packetDescriptions else { return }
