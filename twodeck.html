@@ -539,8 +539,10 @@ body.vert.four .ch .knobs { gap: 2px; }
         <select id="lock-n" aria-label="Beat lock grid, in beats" title="Grid size in beats"><option value="1">1</option><option value="4">4</option><option value="8">8</option><option value="16">16</option><option value="32">32</option></select>
         <button type="button" id="barsync" aria-pressed="true" aria-label="Bar sync"><span class="fw"><span id="barsync-t">BAR</span><span class="ghost" aria-hidden="true">BEAT</span></span></button>
       </div>
-      <button type="button" id="auto-cues" aria-pressed="false" title="Switch all decks between automatic section cues and your saved cues and loops">Auto cues</button>
-      <button type="button" id="vstems" aria-pressed="false" title="Stems: a lane per stem group; off, one waveform per deck (V)">Stems</button>
+      <span class="sysgrp" role="group" aria-label="Deck display">
+        <button type="button" id="auto-cues" aria-pressed="true" title="Switch all decks between automatic section cues and your saved cues and loops">Auto cues</button>
+        <button type="button" id="vstems" aria-pressed="true" title="Stems: a lane per stem group; off, one waveform per deck (V)">Stems</button>
+      </span>
       <select id="zoom" aria-label="Waveform view"></select>
       <span class="sysgrp orient" role="group" aria-label="Waveform direction"><button type="button" class="dice" id="o-h" aria-pressed="true" aria-label="Horizontal waveforms" title="Horizontal waveforms: across the top, one above the other"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5v2M7 4.5v6M10 5.5v4M13 4v7M16 6v3M19 5v5M4 15.5v2M7 13.5v6M10 14.5v4M13 13v7M16 15v3M19 14v5"/></svg></button><button type="button" class="dice" id="o-v" aria-pressed="false" aria-label="Vertical waveforms" title="Vertical waveforms: side by side between the decks, as tall as they are; each channel's EQ, filter, meter and fader move into its deck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6.5 4h2M4.5 7h6M5.5 10h4M4 13h7M6 16h3M5 19h5M15.5 4h2M13.5 7h6M14.5 10h4M13 13h7M15 16h3M14 19h5"/></svg></button></span>
       <span class="sysgrp"><button type="button" class="dice" id="dice" title="Randomize section colors of the songs on the decks (HTML color names; saved with each song, so PHRASE EDITOR shows them too)" aria-label="Randomize section colors">
@@ -850,9 +852,9 @@ const api = (u, body, ms) => fetch(u, { ...(body ? { method: "POST", headers: { 
 
 // ---- settings
 // waveforms: scrolling (seconds across) or static (as in SINGLE: the whole song, or a page of bars that turns)
-const UI = { view: "single", zoom: 12, wave: "scroll", szoom: 0, countUp: false };
+const UI = { view: "stems", zoom: 12, wave: "scroll", szoom: 0, countUp: false };
 try {
-  UI.view = localStorage.getItem("djay.ddView") === "stems" ? "stems" : "single";
+  if (localStorage.getItem("djay.ddView") === "single") UI.view = "single";
   UI.zoom = [3, 6, 12, 24].includes(+localStorage.getItem("djay.ddZoom")) ? +localStorage.getItem("djay.ddZoom") : 12;
   UI.wave = localStorage.getItem("djay.ddWave") === "static" ? "static" : "scroll";
   UI.szoom = 0;   // (static is the whole song now: its 16 / 32 / 64-bar choices left the menu)
@@ -1414,7 +1416,7 @@ function liveText(dk) {
   if (dk.liveBad) return "stems can't keep up";
   if (l.done >= 1) return "";   // (all of it separated: nothing to say)
   if (l.state === "loading") return "stems: starting…";
-  return l.ahead >= 1 ? `stems ${l.ahead >= 30 ? "30+" : Math.floor(l.ahead)} s ahead` : l.ahead > 0 ? "stems here" : "stems coming…";
+  return l.ahead > 0 ? "stems ready" : "stems coming…";
 }
 function liveTitle(dk) {
   const l = dk.liveInfo; if (!dk.live) return "";
@@ -1975,8 +1977,8 @@ function moveBox(k, a, done) {
 }
 
 // Automatic jumps are a separate pad bank. Never include them in saved cues or loops.
-let structureOn = false;
-try { structureOn = localStorage.getItem("djay.structureCues") === "1"; } catch (_) {}
+let structureOn = true;
+try { structureOn = localStorage.getItem("djay.structureCues") !== "0"; } catch (_) {}
 const cueSwitch = $("auto-cues");
 cueSwitch.setAttribute("aria-pressed", String(structureOn));
 function showAutoCues(on) {
@@ -1996,7 +1998,7 @@ cueSwitch.onclick = () => {
   try { localStorage.setItem("djay.structureCues", structureOn ? "1" : "0"); } catch (_) {}
 };
 addEventListener("storage", e => {
-  if (e.key === "djay.structureCues") showAutoCues(e.newValue === "1");
+  if (e.key === "djay.structureCues") showAutoCues(e.newValue !== "0");
 });
 
 // hot cues: the song's (yours, kept in Phrase DJ, or djay's when you've none: the server sends whichever it uses), plus
@@ -2280,6 +2282,9 @@ function buildDeck(k) {
       <button type="button" class="mini pr" title="Back to the song's tempo">0</button>
     </div></div>`;
   const dk = D[k];
+  // Sample the buffer on hover so normal fluctuations don't redraw the deck header.
+  const artist = el.querySelector(".tt .a");
+  artist.onmouseenter = () => { artist.title = [dk.note, liveTitle(dk)].filter(Boolean).join(" · "); };
   el.querySelector(".play").onclick = () => {
     post({ cmd: "log", msg: `twodeck: deck ${k + 1} PLAY button (shows ${dk.playing ? "playing → pause" : "paused → play"}; loading ${dk.loading}, sync ${dk.sync})` });
     if (dk.preview) play(k); else if (dk.playing) pause(k); else play(k);   // (Play while a hot cue is held: it plays on)
@@ -2533,7 +2538,7 @@ function renderHead(k) {
   el.querySelector(".tt .an").textContent = I ? I.artist || "" : !an && dk.loading && dk.coming ? dk.coming.artist || "" : "";
   const note = [dk.note, liveText(dk)].filter(Boolean).join(" · ");
   el.querySelector(".tt .note").textContent = note;   // on the artist's line, so the deck never grows
-  el.querySelector(".tt .a").title = [dk.note, liveTitle(dk)].filter(Boolean).join(" · ");   // (the whole of it)
+  el.querySelector(".tt .a").title = dk.note || "";
   const az = el.querySelector(".tt .anz"); el.querySelector(".tt .a").hidden = !!an; az.hidden = !an; el.querySelector(".dhead").classList.toggle("analysing", !!an);
   if (an) {
     az.querySelector(".anl").textContent = an.wait ? "Waiting to analyse" : "Analysing";
@@ -4082,7 +4087,7 @@ if (q.get("selftest") === "autocues") setTimeout(() => {
   setTimeout(() => {
     cueSwitch.click();
     const restored = original === pads() && saved === JSON.stringify(info?.cues);
-    if (before === "1") cueSwitch.click();
+    if (before !== "0") cueSwitch.click();
     if (before == null) localStorage.removeItem("djay.structureCues");
     post({ cmd: "log", msg: `selftest autocues: ${ok && restored ? "OK" : "FAIL"} · ${info?.structureCues?.length} auto cues, saved pads restored: ${restored}` });
   }, 5000);

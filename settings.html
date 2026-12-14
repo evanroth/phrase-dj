@@ -1401,7 +1401,7 @@ const toggle = (name, key, then, defaultOn = true) => {
 };
 toggle("gain", "djay.autoGainOn", on => post({ cmd: "autogain", on }));
 toggle("bars", "djay.barSyncOn");
-toggle("structure", "djay.structureCues", null, false);
+toggle("structure", "djay.structureCues");
 addEventListener("storage", e => { if (e.key === "djay.barSyncOn") $(`bs${e.newValue === "0" ? 0 : 1}`).checked = true; });   // (the BAR / BEAT button in two- and four-deck modes)
 // the scratch: its feel (s: tight 0.005 … loose 0.06; 0.03) and speed (25 … 100%; 50%), read by two- / four-deck mode as it opens
 { const SOFT = [0.005, 0.008, 0.012, 0.016, 0.02, 0.025, 0.03, 0.036, 0.043, 0.05, 0.06];

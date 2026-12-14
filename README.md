@@ -16,8 +16,8 @@ Website: <https://phrasedj.evan-roth.com>
 ## Modes
 
 - **TWO DECK / FOUR DECK** (`twodeck.html`): decks with stem lanes and waveforms coloured by section.
-  Click **Auto cues** beside **Stems** to jump to song sections with the pads. The current section appears under the title.
-  Turn it off to get your saved cues and loops back.
+  **Auto cues** and **Stems** start on by default. Jump to song sections with the pads. The current section appears under the title.
+  Turn off **Auto cues** to use your saved cues and loops. Turn off **Stems** for a single waveform.
 - **AUTO-MODE** (`autodj.html`, `autodj/`): mixes a playlist by itself, phrase to phrase, and can export the mix. Downloaded songs work without saved stems; beat-grid analysis must be ready.
 - **MASHUP** (`mashup.html`): an acapella over an instrumental, matched in key and tempo.
 - **PHRASE EDITOR** (`viz_template.html`): edit a song's sections, beat grid and cues.
