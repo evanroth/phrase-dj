@@ -100,7 +100,7 @@ class LocalAuto(unittest.TestCase):
             self.assertEqual(first["pending"], 1)
             self.assertEqual(set(first["unready"]), {NO_GRID, SAVED})
             self.assertEqual(first["missing"], [MISSING])
-            self.assertEqual(first["playable"], 4)  # Exclusions still apply.
+            self.assertEqual(first["candidates"], 5)  # Exclusions still apply. Files are checked on demand.
             second = server.autodj_next({"playlist": playlist, "current": A,
                                          "params": {"session": "local-check", "minAfter": 0}})
             self.assertEqual(second["next"], B)
@@ -114,7 +114,7 @@ class LocalAuto(unittest.TestCase):
         track, info = service.get(A)
         self.assertEqual(info["beats"], [i / 4 for i in range(96)])
         self.assertIsNone(track.lev)  # Original-audio features must not masquerade as measured stem levels.
-        bad = service.handle({"cmd": "next", "tracks": [NO_GRID], "params": {"session": "unready"}})
+        bad = service.handle({"cmd": "next", "tracks": {NO_GRID: {"paths": [paths[NO_GRID]], "bpm": None}}, "params": {"session": "unready"}})
         self.assertEqual(bad["ready"], 0)
         self.assertEqual(bad["unready"], [NO_GRID])
         self.assertIn("beat grid", bad["error"])
@@ -163,8 +163,8 @@ class LocalAuto(unittest.TestCase):
             self.assertEqual(plan["style"], "C")
             self.assertIn(plan["startOBar"], o.lines)
             self.assertIn(plan["inEntryBar"], i.lines)
-        with patch.object(service, "get", return_value=(incoming, {})), patch.object(service.tr, "load", return_value=raw):
-            got = service.handle({"cmd": "next", "tracks": [incoming.uuid], "params": {"session": "instrumental"}})
+        with patch.object(service, "get", return_value=(incoming, {})):
+            got = service.handle({"cmd": "next", "tracks": {incoming.uuid: {**raw, "paths": None}}, "params": {"session": "instrumental"}})
             self.assertEqual(got["next"], incoming.uuid)
             self.assertEqual(got["ready"], 1)
 
@@ -187,16 +187,33 @@ class LocalAuto(unittest.TestCase):
         self.assertGreaterEqual(int(got[0].uuid, 16), 106)
         self.assertEqual(len(tried), 11)  # Six failures, then five viable plans, not all twelve decodes.
 
+    def test_opener_skips_unavailable_fresh_song_before_repeating(self):
+        tracks = {u: {"title": u, "artist": "", "bpm": 240, "key": None, "paths": [paths[u]]} for u in (A, MISSING)}
+        result = service.handle({"cmd": "next", "tracks": tracks, "params": {
+            "session": "offline", "setNow": 30, "plays": [{"uuid": A, "at": 0}]}})
+        self.assertEqual(result["missing"], [MISSING])
+        self.assertEqual(result["next"], A)
+
+    def test_opener_leaves_other_files_unchecked(self):
+        tracks = {u: {"title": u, "artist": "", "bpm": 240, "key": None, "paths": [paths[u]]} for u in (A, MISSING)}
+        result = service.handle({"cmd": "next", "tracks": tracks, "params": {"session": "shortlist", "open": A}})
+        self.assertEqual(result["next"], A)
+        self.assertEqual(result["pending"], 1)
+        self.assertEqual(result["missing"], [])
+
     def test_disappearing_audio_is_not_selectable(self):
         original = paths[A]
         moved = original + ".away"
         os.rename(original, moved)
         try:
             self.assertFalse(next(i for i in server.playlist_detail(playlist)["items"] if i["uuid"] == A)["playable"])
-            with patch.object(server, "autodj", return_value={}) as helper:
-                result = server.autodj_next({"playlist": playlist})
-                self.assertNotIn(A, helper.call_args.args[0]["tracks"])
+            with patch.object(server, "autodj", side_effect=service.handle):
+                result = server.autodj_next({"playlist": playlist, "params": {"open": A, "session": "missing"}})
+                self.assertNotIn("next", result)
                 self.assertIn(A, result["missing"])
+                self.assertIn("no available local audio", result["error"])
+                result = server.autodj_next({"playlist": playlist, "params": {"session": "missing"}})
+                self.assertEqual(result["next"], B)
         finally:
             os.rename(moved, original)
 

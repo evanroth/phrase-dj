@@ -76,6 +76,15 @@ class Library:
         stamp = self._source_stamp()
         if stamp == self.stamp:
             return
+
+        # The launch screen reads only these lines, never paths, song titles or other log output.
+        starting = self.stamp is None and __name__ == "__main__"
+        def progress(message: str):
+            if starting:
+                print(f"boot[{os.getpid()}] {message}", file=sys.stderr, flush=True)
+
+        progress(f"Python {sys.version.split()[0]} ready")
+        progress("Opening music library")
         if self.db:
             self.db.close()
             if self.tmp:
@@ -83,6 +92,7 @@ class Library:
         self.db, self.tmp = dx.open_db()
         self.stamp = stamp
         locs = {}
+        progress("Reading song locations, tempos and keys")
         for key, data in self.db.execute("select key, data from database2 where collection='localMediaItemLocations'"):
             try:
                 locs[key] = [url_path(u) for u in decode(data).get("sourceURIs", [])]
@@ -109,11 +119,19 @@ class Library:
         djay6 = {key for (key,) in self.db.execute("select key from database2 where collection='mediaItemLocalAnalyzedData'")}
         self.djay6_seen = bool(djay6)
         self.tracks = []
+        progress("Loading saved beat grids and edits")
         grids = grid_edits.all_edits()   # (a tempo you changed in the grid editor shows in the lists)
         ests = phrase_grids.summaries()  # (Phrase's estimate, for a song with no analysis file from djay)
         s = config.load_settings()
         # (djay's analysis files only while djay's library is in use: off, a song djay once analysed has no djay grid here)
-        has_grid, allowed = _analysed(s["djay"].get("metadata") or config.DJAY_METADATA) if (ests or djay6) and dx.available() else (set(), False)
+        has_grid: set[str] = set()
+        allowed = False
+        if (ests or djay6) and dx.available():
+            progress("Checking access to djay analysis")
+            has_grid, allowed = _analysed(s["djay"].get("metadata") or config.DJAY_METADATA)
+            if not allowed:
+                progress("Warning: macOS blocked djay analysis. Using local grids.")
+        progress(f"Matching {len(ests):,} saved grids to songs")
         unreadable = djay6 - has_grid if allowed else set()   # (djay 6 analysed it, and no earlier djay left a file we can read)
         mine = song_edits.all_edits()    # (your own title / artist / rating, kept in Phrase DJ: song_edits.py)
         def add_row(key, item, paths, own=False):
@@ -147,11 +165,14 @@ class Library:
             except Exception:
                 continue
             add_row(key, item, [p for p in locs.get(key, []) if not p.startswith("/.file/")])
+        progress("Checking imported songs for duplicates")
         self.add_own_songs(add_row)
         self.by_id = {t["uuid"]: t for t in reversed(self.tracks)}   # (reversed: a repeated id finds its first row, as a scan did)
 
+        progress(f"Reading playlists and history for {len(self.tracks):,} songs")
         self.load_playlists()
         self.load_history()
+        progress(f"Opening library with {len(self.playlists):,} playlists")
 
     def add_own_songs(self, add_row):
         """The songs dropped into Phrase DJ. One djay now has too (same id, or the same file under another id) goes to djay:
@@ -2237,7 +2258,9 @@ def playlists_summary():
     with LOCK:
         LIB.refresh()
         pls = [all_music_playlist(), all_stems_playlist(st)] + [p for p in sidebar.flat(LIB) if not p.get("folder") or p.get("playlists")]
-        available = {u for u in LIB.by_id if playable_track(u, LIB.by_id, st)}
+        by_id = LIB.by_id
+    # A slow external drive mustn't hold up the opener or other library requests.
+    available = {u for u in by_id if playable_track(u, by_id, st)}
     return {"driveReady": config.drive_ready(), "playlists": [
         {"id": p["id"], "name": p["name"], "path": p["path"], "count": len(p["tracks"]), "virtual": p.get("virtual", False),
          "stems": sum(st.get(u) == "done" for u in p["tracks"]), "playable": sum(u in available for u in p["tracks"]),
@@ -2943,28 +2966,39 @@ def no_est_shift(plan, est):
 
 
 def autodj_next(body):
-    """Next song with a saved STEM or local original, and a usable grid and phrase analysis."""
+    """Rank library metadata first. Only the shortlisted songs need file and grid checks."""
+    started = time.monotonic()
     with LOCK:
         pl = find_playlist(str(body.get("playlist") or ""))
         keys, est = song_keys()
         by_id = LIB.by_id
     if not pl:
         raise ValueError("choose a playlist")
+    listed = time.monotonic()
     st = stem_states() if config.drive_ready() else {}
     ex = excluded()
-    available = {u for u in pl["tracks"] if playable_track(u, by_id, st)}
-    ready = [u for u in pl["tracks"] if u in available and u not in ex]
-    missing = [u for u in pl["tracks"] if u not in available]
+    tracks = {}
+    for u in pl["tracks"]:
+        if u in ex or u not in by_id:
+            continue
+        t = by_id[u]
+        tracks[u] = {"bpm": t.get("bpm"), "artist": t.get("artist"), "title": t.get("title"),
+                     "key": keys.get(u), "paths": None if st.get(u) == "done" else t.get("paths") or []}
     params = dict(body.get("params") or {})
     if params.get("force") and not playable_track(params["force"], by_id, st):
         raise ValueError("that song has no available local audio or saved STEM file")
     if body.get("current") in est:   # (playing a song on an estimated key: choose by key, shift nothing)
         params["keyRange"] = 0
-    out = autodj({"cmd": "next", "tracks": ready, "keys": {u: keys.get(u) for u in ready},
-                  "current": body.get("current"), "params": params})
+    sent = time.monotonic()
+    out = autodj({"cmd": "next", "tracks": tracks, "current": body.get("current"), "params": params})
+    finished = time.monotonic()
     no_est_shift(out.get("plan"), est)
     out.setdefault("ready", 0)
-    out.update(playable=len(ready), missing=missing, playlist=pl["name"])
+    out.update(playlist=pl["name"], candidates=len(tracks))
+    mode = "transition" if body.get("current") else "opener"
+    print(f"Auto-DJ {mode}: {len(tracks)} candidates, {out['ready']} verified, {len(out.get('missing', []))} missing, "
+          f"library {(listed-started)*1000:.0f} ms, metadata {(sent-listed)*1000:.0f} ms, helper {(finished-sent)*1000:.0f} ms "
+          f"({out.get('selectionMs', '?')} ms selecting, {out.get('analysisMs', '?')} ms checking audio and grids)", file=sys.stderr)
     return out
 
 

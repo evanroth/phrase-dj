@@ -65,8 +65,8 @@ extension AppDelegate {
                 return
             }
             if up { self.web.load(URLRequest(url: url)); return }
-            self.showServerMessage("Starting the library server…")
             guard self.startServer() else { return }
+            self.showStartup()
             self.waitForServer(until: Date().addingTimeInterval(90)) { [weak self] up in
                 guard let self else { return }
                 if up { self.web.load(URLRequest(url: url)) }
@@ -90,7 +90,78 @@ extension AppDelegate {
     private func waitForServer(until deadline: Date, _ done: @escaping @MainActor @Sendable (Bool) -> Void) {
         serverAnswers { [weak self] up, _, _ in
             if up || Date() > deadline { done(up); return }
+            if let pid = ownServer?.processIdentifier { self?.updateStartup(pid) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { self?.waitForServer(until: deadline, done) } }
+        }
+    }
+
+    // Only a cold launch waits here. A running server goes straight to the decks.
+    private func showStartup() {
+        web.loadHTMLString("""
+        <!doctype html><meta charset="utf-8"><title>Starting Phrase DJ</title>
+        <style>
+          body { margin:0; min-height:100vh; display:grid; place-items:center; background:#101615; color:#e3eee9;
+                 font:14px/1.85 ui-monospace,Menlo,monospace }
+          main { width:min(66ch,90vw) }
+          .boot-title { display:flex; align-items:baseline; gap:1em; padding-bottom:12px; margin-bottom:16px;
+                   border-bottom:1px solid #34443e; color:#9aafa7; font-size:12px }
+          strong { font-size:18px; color:#e3eee9; margin-right:auto }
+          b { color:#77e8aa; font-weight:500; white-space:pre }
+          .warn { color:#ffd180 }
+          time { color:#9ed3ff; font-variant-numeric:tabular-nums }
+          footer { margin-top:12px; color:#9aafa7 }
+          @media (prefers-reduced-motion:no-preference) { i { animation:pulse 1s steps(2) infinite } }
+          @keyframes pulse { 50% { opacity:0 } }
+        </style>
+        <main>
+          <div class="boot-title"><strong>Phrase DJ</strong><span id="version"></span><time></time></div>
+          <div><b>[  OK  ]</b> Started library process <span id="pid"></span></div>
+          <div id="steps" role="log"></div>
+          <footer>Waiting for localhost:\(serverPort) <b><i>▌</i></b></footer>
+        </main>
+        <script>
+          document.getElementById("version").textContent = \(jsonText(Diag.version) ?? "''");
+          document.getElementById("pid").textContent = \(ownServer?.processIdentifier ?? 0);
+          const clock = document.querySelector("time"), steps = document.getElementById("steps");
+          setInterval(() => clock.textContent = (performance.now() / 1000).toFixed(1) + " s", 100);
+          function boot(pid, lines) {
+            const id = document.getElementById("pid");
+            if (id.textContent !== String(pid)) { id.textContent = pid; delete steps.dataset.count; }
+            if (steps.dataset.count === String(lines.length)) return;
+            steps.replaceChildren();
+            steps.dataset.count = lines.length;
+            for (let n = 0; n < lines.length; n++) {
+              const row = document.createElement("div"), status = document.createElement("b");
+              const prev = steps.lastElementChild?.firstChild;
+              const warning = lines[n].startsWith("Warning: ");
+              if (warning) steps.lastElementChild?.remove();
+              else if (prev && !prev.className) prev.textContent = "[  OK  ]";
+              if (warning) {
+                status.className = "warn"; status.textContent = "[ WARN ]";
+              } else status.textContent = "[ .... ]";
+              row.append(status, " " + lines[n].replace(/^Warning: /, "")); steps.append(row);
+            }
+          }
+        </script>
+        """, baseURL: nil)
+    }
+
+    // Read a bounded prefix off the main thread, alongside the existing readiness checks.
+    private func updateStartup(_ pid: pid_t) {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let file = try? FileHandle(forReadingFrom: LogFile.dir.appendingPathComponent("PhraseDJ-server.log")) else { return }
+            defer { try? file.close() }
+            guard let data = try? file.read(upToCount: 8192) else { return }
+            let prefix = "boot[\(pid)] "
+            let lines = String(decoding: data, as: UTF8.self).components(separatedBy: "\n").dropLast().compactMap { line -> String? in
+                let message = line.dropFirst(24)   // server_log.stamp()
+                return message.hasPrefix(prefix) ? String(message.dropFirst(prefix.count)) : nil
+            }
+            guard !lines.isEmpty else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard ownServer?.processIdentifier == pid, let web = self?.web, web.url?.scheme == "about" else { return }
+                web.callAsyncJavaScript("window.boot?.(pid, lines)", arguments: ["pid": pid, "lines": lines], in: nil, in: .page, completionHandler: nil)
+            }
         }
     }
 

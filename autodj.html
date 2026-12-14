@@ -61,6 +61,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(
   padding: 22px 26px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.16); display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 .stage .t { font: 700 19px/1.25 var(--display); }
 .stage .d { color: var(--ink-2); font-size: 13.5px; line-height: 1.45; }
+.stage .elapsed { color: var(--muted); font: 12px var(--mono); }
 .stage .spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--grid); border-top-color: var(--g-B); animation: stage-spin 0.9s linear infinite; }
 @keyframes stage-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .stage .spin { animation-duration: 3s; } }
@@ -503,13 +504,21 @@ const nextParams = extra => ({ ...PARAMS, launch: window.__LAUNCH || null, loade
 // nothing was playing when AUTO-MODE opened: the first song is chosen and loaded, and waits for you to press play
 // (Start on the Settings page, ?autostart=1, starts at once; an export always does)
 // the stage over the decks until the first song shows: what's happening (busy), or what went wrong
+let stageClock;
 function stage(kind, title, detail = "") {
+  clearInterval(stageClock);
   const el = $("stage"), box = el.querySelector(".box");
   if (!kind || X.on && kind !== "error" && kind !== "busy") { el.hidden = true; return; }   // (an export: what it's doing until the first song is loaded)
   el.hidden = false;
   box.innerHTML = (kind === "busy" ? '<div class="spin" aria-hidden="true"></div>' : "") + `<div class="t">${title}</div>` + (detail ? `<div class="d">${detail}</div>` : "") +
     (kind === "need" ? '<button type="button" class="go" id="stage-edit">Go to PHRASE EDITOR</button>' : "") +
     (kind === "error" ? '<button type="button" class="go" id="stage-retry">Try again</button>' : "");
+  if (kind === "busy") {
+    const clock = document.createElement("div"), since = performance.now();
+    clock.className = "elapsed"; clock.setAttribute("aria-hidden", "true"); box.append(clock);
+    const update = () => { clock.textContent = `${((performance.now() - since) / 1000).toFixed(1)} s`; };
+    update(); stageClock = setInterval(update, 200);
+  }
   const re = $("stage-retry"); if (re) re.onclick = () => location.reload();
   const ed = $("stage-edit"); if (ed) ed.onclick = () => { location.href = "/single"; };
 }
@@ -548,9 +557,13 @@ async function start() {
     return;
   }
   say("Choosing the first song…"); busy(0, "Choosing the first song…");
-  stage("busy", "Choosing the first song…", "Reading your playlist: the songs' tempos, keys and phrases. Usually a second or two; longer the first time after a restart.");
+  const started = performance.now();
+  log("opener: requesting playlist matches");
+  stage("busy", "Choosing the first song…", "Matching tempos and checking the opening song’s audio and beat grid.");
   const open = X.on && /^[0-9a-f]{32}$/.test(q.get("start") || "") ? { open: q.get("start") } : {};   // (an export's chosen first song)
   const r = await apiRetry("/api/autodj/next", { playlist: LIB.pl[0] || PLAYLIST, current: null, params: nextParams(open) }, "Choosing the first song…");
+  const chosen = performance.now();
+  log(`opener: ${r.candidates ?? 0} candidates · ${r.ready ?? 0} verified · ${r.missing?.length ?? 0} missing · ${Math.round(chosen - started)} ms to choose${r.error ? ` · ${r.error}` : ""}`);
   $("pl").textContent = r.playlist ? `· ${r.playlist}` : "";
   if (!r.next && r.ready === 0 && !X.on) {   // nothing to play yet: what it needs, and picking another playlist tries again
     S.waitingSongs = true; busy(0, null); say("No songs ready here yet");
@@ -560,9 +573,10 @@ async function start() {
   S.waitingSongs = false;
   if (!r.next) throw new Error(r.error || "nothing to play");
   if (X.on) await beginExport(r.playlist || "mix");
-  if (r.missing?.length || r.unready?.length) { fail(`${r.ready} songs ready${r.missing?.length ? ` · ${r.missing.length} audio files unavailable` : ""}${r.unready?.length ? ` · ${r.unready.length} need analysis` : ""}`); $("msg").classList.add("info"); }
-  say("Loading…"); stage("busy", "Loading the first song…", "Preparing its audio");
+  say("Loading…"); stage("busy", "Loading the first song…", `${esc(r.playlist)} · ${r.candidates} candidates · picked in ${((chosen - started) / 1000).toFixed(1)} s`);
+  const loading = performance.now();
   try { await prepareDeck(0, r.next); } finally { busy(0, null); }
+  log(`opener: audio ready in ${Math.round(performance.now() - loading)} ms · ${Math.round(performance.now() - started)} ms total`);
   stage(null);   // (loaded: the waveform shows, and play starts it)
   S.master = 0;
   const entry = r.entryBar || 0;   // the set opens at the song's first Verse / Chorus, not its Intro
@@ -570,7 +584,7 @@ async function start() {
   post({ cmd: "adj.start", deck: 0, frame: frameOfBar(D[0].info, entry) });
   recordPlay(r.next, entry, 0);
   logTrack(0, D[0].info, 0);
-  log(`set starts: ${songLog(D[0].info)} from bar ${entry + 1} · ${r.playlist || "playlist"}, ${r.ready} songs ready`);
+  log(`set starts: ${songLog(D[0].info)} from bar ${entry + 1} · ${r.playlist || "playlist"}, ${r.candidates} candidates`);
   // the next song is chosen from tick(), once the engine reports this one playing
 }
 
@@ -1579,9 +1593,12 @@ function loadPlaylists() {
     }
   }).catch(() => {});
 }
+// Both decks usually show Music. Share the pending scan, never cache a completed one.
+const pendingLists = new Map();
 function loadDeckList(k) {
   const id = LIB.pl[k]; if (!id) return;
-  api(`/api/playlists/${encodeURIComponent(id)}`).then(j => {
+  if (!pendingLists.has(id)) pendingLists.set(id, api(`/api/playlists/${encodeURIComponent(id)}`).finally(() => pendingLists.delete(id)));
+  pendingLists.get(id).then(j => {
     if (LIB.pl[k] !== id) return;
     // (the same as before, as the half-minute check mostly finds: the list kept as it is. Rebuilt every 30 s, both
     // lists stalled the waveforms ~100-180 ms each time)

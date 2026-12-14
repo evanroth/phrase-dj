@@ -3,7 +3,7 @@
 
 Reads one JSON request per line on stdin, answers one JSON line on stdout. Keeps analysed tracks in memory
 (re-analysed when their sections, grid or stems change).
-  {"cmd": "next", "tracks": [uuid...], "keys": {uuid: key}, "current": uuid|null, "params": {...}}
+  {"cmd": "next", "tracks": {uuid: {title, artist, bpm, key, paths}}, "current": uuid|null, "params": {...}}
       params.force: a uuid: plan the transition into that song (picked by hand) instead of choosing one
       params.hurry: true (NEXT pressed): the transition starts as soon as a phrase allows after minBar, and is short
       params.session: an export's id: its own in-memory history (params.plays: [{uuid, entry, exit}] since last time)
@@ -24,6 +24,7 @@ import os
 import pickle
 import random
 import sys
+import time
 import traceback
 from types import SimpleNamespace
 
@@ -305,33 +306,52 @@ def handle(q):
         choose.save_history(h)
         return {"ok": True}
     if q["cmd"] == "next":
-        keys = q.get("keys") or {}
-        params = q.get("params") or {}
+        started = time.monotonic()
+        tracks, params = q["tracks"], q.get("params") or {}
+        cands, resolved, unready, missing = {}, {}, set(), set()
+        analysis = 0.0
 
-        def key_of(t):   # the playlist's keys; a song from elsewhere (the other deck's playlist) from djay's library
-            k = keys.get(t.uuid)
-            return k if t.uuid in keys else _djay_extras(t.uuid).get("keyIndex")
-        cands, resolved, unready = {}, {}, set()
-        for u in q["tracks"]:
-            t = tr.load(u)
-            if t and t.get("bpm") and t["bpm"] > 0:
-                cands[u] = SimpleNamespace(uuid=u, title=t["title"], artist=t["artist"], bpm=t["bpm"])
+        def key_of(t):
+            return tracks[t.uuid]["key"] if t.uuid in tracks else _djay_extras(t.uuid).get("keyIndex")
+
+        def available(u):
+            paths = tracks[u]["paths"]   # None: a verified STEM file
+            if paths is None or any(os.path.isfile(p) for p in paths):
+                return True
+            missing.add(u)
+            return False
+
+        for u, row in tracks.items():
+            bpm = row["bpm"]
+            if not bpm:   # A library entry without a tempo can still have an edited grid.
+                before = time.monotonic()
+                bpm = (tr.load(u) or {}).get("bpm") if available(u) else None
+                analysis += time.monotonic() - before
+                if u in missing:
+                    continue
+            if bpm and bpm > 0:
+                cands[u] = SimpleNamespace(uuid=u, title=row["title"], artist=row["artist"], bpm=bpm)
             else:
                 unready.add(u)
 
         def resolve(t):
-            if t.uuid not in resolved:
-                actual, _ = get(t.uuid)
-                resolved[t.uuid] = actual if actual and actual.bars and actual.lines else None
-                if resolved[t.uuid] is None:
-                    unready.add(t.uuid)
-            return resolved[t.uuid]
+            nonlocal analysis
+            u = t.uuid
+            if u not in resolved:
+                before = time.monotonic()
+                actual = get(u)[0] if u not in tracks or available(u) else None
+                resolved[u] = actual if actual and actual.bars and actual.lines else None
+                if resolved[u] is None and u not in missing:
+                    unready.add(u)
+                analysis += time.monotonic() - before
+            return resolved[u]
 
         def result(**out):
-            ids = set(q["tracks"])
-            ready = sum(t is not None for u, t in resolved.items() if u in ids)
-            return {"ready": ready, "unready": [u for u in q["tracks"] if u in unready],
-                    "pending": len(ids - unready - resolved.keys()), **out}
+            ready = sum(t is not None for u, t in resolved.items() if u in tracks)
+            return {"ready": ready, "unready": [u for u in tracks if u in unready],
+                    "missing": [u for u in tracks if u in missing],
+                    "pending": len(tracks) - ready - len(unready) - len(missing),
+                    "analysisMs": round(analysis * 1000), "selectionMs": round((time.monotonic() - started - analysis) * 1000), **out}
         if not cands and not params.get("force"):
             return result(error="no track in this playlist has a usable beat grid and phrase analysis; check the grids in PHRASE EDITOR")
         if params.get("open") and params["open"] not in cands:
@@ -363,7 +383,8 @@ def handle(q):
             # (params.open: the song the set starts with, chosen for an export; else one of the five that most others
             # fit after, least played, at random: sets don't all open the same)
             # Count nearby tempos without a quadratic scan of the Music library.
-            bpms = sorted(t.bpm for t in fresh)
+            opening = params.get("open")
+            bpms = [] if opening else sorted(t.bpm for t in fresh)
             def neighbours(t):
                 intervals = sorted((t.bpm * m * (1 - rng), t.bpm * m * (1 + rng)) for m in (.5, 1, 2))
                 total, end = 0, float("-inf")
@@ -372,10 +393,13 @@ def handle(q):
                     total += max(0, bisect.bisect_right(bpms, hi) - left)
                     end = max(end, hi)
                 return total - 1
-            ranked = sorted(fresh, key=lambda t: (-neighbours(t), (h["played"].get(t.uuid) or {}).get("plays", 0)))
-            opening = params.get("open")
-            if opening in cands:
-                ranked = [cands[opening]] + [t for t in ranked if t.uuid != opening]
+            if opening:
+                if opening not in cands:
+                    return result(error="the opening song is already on a deck")
+                ranked = [cands[opening]]
+            else:
+                ranked = sorted(fresh, key=lambda t: (-neighbours(t), (h["played"].get(t.uuid) or {}).get("plays", 0)))
+            remaining = len(cands) > len(fresh) and not opening
             while ranked:
                 pick = ranked[0] if opening else random.choices(ranked[:5], weights=[8, 4, 3, 2, 1][:len(ranked[:5])])[0]
                 ranked.remove(pick)
@@ -383,7 +407,14 @@ def handle(q):
                 if best:
                     return result(next=best.uuid, plan=None, entryBar=best.entry_bar(params.get("skipIntroOutro", True)))
                 if opening == pick.uuid:
+                    if opening in missing:
+                        return result(error="the opening song has no available local audio or saved STEM file")
                     return result(error="the opening song needs a usable beat grid and phrase analysis")
+                if not ranked and remaining:
+                    # All fresh picks are offline or lack grids. Only now consider repeats.
+                    tried = {x.uuid for x in fresh}
+                    ranked = [t for u, t in cands.items() if u not in tried]
+                    remaining = False
             return result(error="no track in this playlist has usable phrase analysis")
         if params.get("force"):   # the song picked for this deck: plan the way into it (any BPM, any playlist)
             if params["force"] == cur.uuid:

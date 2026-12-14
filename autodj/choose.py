@@ -294,9 +294,14 @@ def _rank(current, pool, h, p, key_of, plans, resolve=None, age_order=lambda t: 
         mul = planner.tempo_mul(t.bpm, current.bpm, p["bpmRange"])   # half / double tempo too
         if mul is None:
             continue
-        t = resolve(t) if resolve else t
-        if t is None:
-            continue
+        if resolve:
+            t = resolve(t)
+            if t is None:
+                continue
+            # The library tempo is a hint. Match the actual grid before scheduling a transition.
+            mul = planner.tempo_mul(t.bpm, current.bpm, p["bpmRange"])
+            if mul is None:
+                continue
         ratio = t.bpm / (mul * current.bpm)
         # keys: the planner may shift the incoming song (or the outgoing one's music) within the key range
         if u not in plans:
