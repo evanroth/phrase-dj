@@ -1555,7 +1555,7 @@ async function loadDeck(k, uuid, opts = {}) {
   // a playing deck: refused with "Deck must be stopped to load a song" on (Settings), else stopped at once and loaded
   if (dk.playing) {
     let must = false; try { must = localStorage.getItem("djay.stopToLoad") === "1"; } catch (_) {}
-    if (must) { toast(`Deck ${k + 1} is playing: pause it first (Settings ▸ Two & four deck)`); return; }
+    if (must) { toast(`Deck ${k + 1} is playing: pause it first (Settings ▸ Two & four decks)`); return; }
     if (CUEHOLD[k]) { CUEHOLD[k] = null; held(k, false); }
     if (ROLL[k]) ROLL[k] = null;
     pause(k, { instant: true });
@@ -1732,7 +1732,7 @@ function restoreSync() {
 }
 
 // ---- transport
-// a vinyl start and stop (Settings ▸ Play / pause, seconds): read on each play / pause, so a change there applies at once
+// a vinyl start and stop (Settings ▸ Play & pause, seconds): read on each play / pause, so a change there applies at once
 const vinyl = () => { const v = { start: 0, stop: 0.5 };
   try { const a = localStorage.getItem("djay.vinylStart"), b = localStorage.getItem("djay.vinylStop"); if (a != null && +a >= 0) v.start = +a; if (b != null && +b >= 0) v.stop = +b; } catch (_) {}
   return v; };
@@ -2611,7 +2611,7 @@ function renderPads(k) {
 }
 // right-click a set pad: rename it or clear it (no menu on this page: cleared, as before)
 function padMenu(k, n, e) {
-  if (D[k].structureCues) { toast("Turn off Auto cues in Settings › Two & four deck to edit your saved cues"); return; }
+  if (D[k].structureCues) { toast("Turn off Settings ▸ Auto cues to edit your saved cues"); return; }
   if (!window.LibMarks) { clearCue(k, n); return; }
   const c = cuesOf(k).get(n); if (!c) return;
   LibMarks.menu([[c.name ? `Rename “${c.name}”…` : `Name hot cue ${n}…`, () => renameCue(k, n)], [`Clear hot cue ${n}`, () => clearCue(k, n)]], e.clientX, e.clientY);

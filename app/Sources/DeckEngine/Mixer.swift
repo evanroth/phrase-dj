@@ -1776,7 +1776,9 @@ public final class Mixer: @unchecked Sendable {
         let t0 = DispatchTime.now()
         engine.prepare(); try engine.start(); rememberOutput(engine)
         engineLog("mixer output started on \(currentDevice(engine)?.name ?? "unknown device") in \(msSince(t0)) ms")
-        deviceWatch = restartOnDeviceChange(engine, label: "mixer", bufferFrames: want, device: { [weak self] in self?.outputUID })
+        deviceWatch = restartOnDeviceChange(engine, label: "mixer", bufferFrames: want, output: { [weak self] in
+            self.map { ($0.engine, $0.outputUID) }
+        })
     }
 
     // ---- an external mixer (a controller with a mixer of its own, as the Rane ONE): each deck unmixed on its own pair

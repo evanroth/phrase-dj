@@ -464,7 +464,7 @@ async function start() {
     }
   }
   if (!LIB.pl[0] || !LIB.pl[1]) { S.waiting = true; say(`Choose a playlist of <b>instrumentals</b> and one of <b>acapellas</b> (right): MASHUP ${S.carriedIn ? "takes over" : "starts"} when both are set`);
-    stage(S.carriedIn ? null : "choose", "Choose your playlists", `MASHUP needs a playlist of <b>instrumentals</b> (their beats) and one of <b>acapellas</b> (their vocals). Pick them on the right, or in Settings ▸ AUTO-MODE &amp; MASHUP: it starts as soon as both are set.`); return; }
+    stage(S.carriedIn ? null : "choose", "Choose your playlists", `MASHUP needs a playlist of <b>instrumentals</b> (their beats) and one of <b>acapellas</b> (their vocals). Pick them on the right, or in Settings ▸ Auto mode &amp; Mashup: it starts as soon as both are set.`); return; }
   S.waiting = false; saveLibPrefs();
   if (S.carriedIn) { say("Choosing an acapella…"); return; }   // tick plans the first acapella over it
   await openPair(false);

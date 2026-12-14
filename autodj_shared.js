@@ -236,7 +236,7 @@ const currentTheme = () => document.documentElement.dataset.theme || (matchMedia
 
 const excludedNow = u => !!(u && window.LibMarks && LibMarks.isExcluded(u));
 
-// a track list beside the MP3: on unless you turned it off (here or in Settings ▸ AUTO-MODE's Export)
+// a track list beside the MP3: on unless you turned it off (here or in Settings ▸ Auto mode & Mashup ▸ Export)
 function exportTracklist() { try { return localStorage.getItem("djay.exportTracklist") !== "0"; } catch (_) { return true; } }
 function exportFailed(message) {
   X.cancelled = true;

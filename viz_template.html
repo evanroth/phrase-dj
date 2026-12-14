@@ -489,7 +489,7 @@ button.join { font-size: 12px; padding: 3px 8px; }
     <div class="ov-tools" id="ov-tools" hidden>
       <span class="trust" id="ph-trust" hidden></span>
       <button type="button" id="ge-open" title="Fix this song's beat grid (G)" aria-keyshortcuts="G">Grid <span class="ge-src" id="ge-src"></span></button>
-      <button type="button" id="dj-open" aria-haspopup="menu" title="DJSON: save this song's beat grid, key and sections as a file, or load one (Settings ▸ Meta-data)">DJSON</button>
+      <button type="button" id="dj-open" aria-haspopup="menu" title="DJSON: save this song's beat grid, key and sections as a file, or load one (Settings ▸ Metadata)">DJSON</button>
       <button type="button" id="tp-split" hidden title="Cut the section at the playhead, on the nearest beat (S)" aria-keyshortcuts="S">✂ Split <kbd aria-hidden="true">S</kbd></button>
       <button type="button" id="ov-undo" disabled aria-label="Undo the last section edit" title="Undo (⌘Z)" aria-keyshortcuts="Meta+Z"><span aria-hidden="true">↶</span> Undo <kbd aria-hidden="true">⌘Z</kbd></button>
       <button type="button" id="ov-redo" disabled aria-label="Redo" title="Redo (⇧⌘Z)" aria-keyshortcuts="Shift+Meta+Z"><span aria-hidden="true">↷</span> Redo <kbd aria-hidden="true">⇧⌘Z</kbd></button>
@@ -3035,7 +3035,7 @@ function startStems(extra) {
     .catch(err => { $("stem-msg").textContent = `Couldn't start: ${err.message}`; })
     .finally(() => { $("stem-go").disabled = false; });
 }
-// ---- DJSON (Settings ▸ Meta-data; djson/SPEC.md): export this song's data as a file, or load one as proposals you
+// ---- DJSON (Settings ▸ Metadata; djson/SPEC.md): export this song's data as a file, or load one as proposals you
 // accept claim by claim (a grid becomes your grid edit, sections your section edit). Nothing changes unless you accept
 const DJ = { src: null, found: null };   // src: what's loaded, {path} (the app's file chooser) or {doc} (a browser's file input);
 // found: the song's own DJSON file (beside it, as <song file>.djson), when it differs from what the song has here

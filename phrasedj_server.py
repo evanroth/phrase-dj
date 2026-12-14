@@ -2530,7 +2530,7 @@ def djson_found(uuid):
 # ---- DJSON for many songs: a playlist, a selection or the whole library, in the background (one song at a time: each is
 # hashed once, ffmpeg reading the whole file; again only when the audio changed). Files Phrase DJ didn't write are left
 # alone and listed. And kept up to date: a song whose file Phrase DJ wrote is exported again after its grid or sections
-# change (Settings ▸ Meta-data ▸ Keep DJSON files up to date, on unless turned off).
+# change (Settings ▸ Metadata ▸ Keep DJSON files up to date, on unless turned off).
 class _BulkExport(TypedDict, total=False):
     state: str
     name: str
@@ -3107,7 +3107,7 @@ def _beatgrid_installed():
 
 
 def _djson_info(root):
-    """Settings ▸ Meta-data: the fallback folder for DJSON files (META-DATA/djson in the data folder: songs whose own folder
+    """Settings ▸ Metadata: the fallback folder for DJSON files (META-DATA/djson in the data folder: songs whose own folder
     can't take one) and how many are there. The rest are beside their songs."""
     meta = os.path.join(root, "META-DATA")
     d = os.path.join(meta, "djson")

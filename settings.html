@@ -46,7 +46,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
    as the page scrolls (--bar: its height, set by the script, for what sticks under it) */
 .sysbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 10px 0 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; background: var(--bg); }
 .sysbar h1 { margin: 0; font: 700 17px var(--display); }
-/* the mode menu (SINGLE / TWO DECK / AUTO-MODE) and the settings gear, right; the same on every page */
+/* the mode menu (SINGLE / Two decks / Auto mode) and the settings gear, right; the same on every page */
 .overlay .modes { display: none; }   /* (over another page: that page has the mode menu) */
 .modes { justify-self: end; display: inline-flex; align-items: center; gap: 6px; grid-column: 3; }
 .modes .modesel { width: 11.4em; height: 32px; font: 600 13px var(--body); letter-spacing: 0.02em; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; cursor: pointer; }
@@ -58,14 +58,14 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .layout { width: min(940px, 100%); margin: 0 auto; display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px; align-items: start; }
 .layout > * { min-width: 0; }
 .toc { position: sticky; top: calc(var(--bar, 52px) + 14px); display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
-.toc .grp { font: 600 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 10px 0 2px 8px; }
+.toc .grp { font: 600 12px var(--body); color: var(--muted); margin: 10px 0 2px 10px; }
 .toc .grp:first-child { margin-top: 0; }
 .toc a { color: var(--ink-2); text-decoration: none; padding: 5px 8px; border-radius: 6px; font-size: 13.5px; border-left: 2px solid transparent; }
 .toc a:hover { background: var(--panel); color: var(--ink); }
 .toc a[aria-current="true"] { color: var(--ink); background: var(--panel); border-left-color: var(--seq); font-weight: 600; }
 .toc a:focus-visible { outline: 2px solid var(--seq); outline-offset: 1px; }
 .body { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
-section { scroll-margin-top: calc(var(--bar, 52px) + 14px); }
+section { scroll-margin-top: calc(var(--bar, 52px) + var(--tabs, 0px) + 14px); }
 @media (max-width: 760px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .toc { flex-direction: row; overflow-x: auto; gap: 4px; background: var(--bg); z-index: 2; padding: 4px 0; top: var(--bar, 52px); }
@@ -91,7 +91,7 @@ section h2 small { font: 500 11px var(--mono); letter-spacing: 0.06em; color: va
 .looks .sw i { width: 14px; height: 22px; display: block; }
 .looks .nm { flex: 1; min-width: 0; font: 500 13px var(--body); color: var(--ink); background: transparent; border: 1px solid transparent; padding: 4px 6px; }
 .looks .nm:hover, .looks .nm:focus { border-color: var(--line); background: var(--bg); }
-.looks .def { font: 600 10.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--seq); padding: 0 6px; }
+.looks .def { font: 600 10.5px var(--mono); color: var(--seq); padding: 0 6px; }
 .looks .none { color: var(--muted); font-size: 13px; }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
 .seg label { font: 500 13px var(--mono); background: var(--panel); border: 1px solid var(--line); padding: 6px 12px; cursor: pointer; margin-left: -1px; }
@@ -99,9 +99,9 @@ section h2 small { font: 500 11px var(--mono); letter-spacing: 0.06em; color: va
 .seg label:last-of-type { border-radius: 0 6px 6px 0; }
 .seg input:checked + label { background: var(--ink); color: var(--panel); border-color: var(--ink); position: relative; }
 @media (max-width: 560px) { .row { grid-template-columns: minmax(0, 1fr); } .row .help { grid-column: 1; } .sysbar h1 { display: none; } }
-/* AUTO-MODE & MASHUP: the mix settings (shared), with what each means in MASHUP */
+/* Auto mode & Mashup: the mix settings (shared), with what each means in Mashup */
 section.mix .intro { margin: -4px 0 0; color: var(--ink-2); font-size: 13px; }
-section.mix .sub { margin: 6px 0 -2px; font: 600 11px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+section.mix .sub { margin: 6px 0 -2px; font: 600 13px var(--body); color: var(--muted); }
 .row .ctl { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .lib-paths { flex-direction: column; align-items: flex-start !important; gap: 6px !important; }
 #ol-pick { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 8px; max-width: 100%; }
@@ -114,7 +114,7 @@ section.mix .sub { margin: 6px 0 -2px; font: 600 11px var(--mono); letter-spacin
 #sp-acct select { width: auto; }
 .row.future > .lab, .row.future .ctl > :not(.tag) { opacity: 0.5; }
 .row.future input { cursor: not-allowed; }
-.tag { font: 600 10.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; }
+.tag { font: 600 10.5px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; }
 .help ul { margin: 4px 0 6px; padding-left: 18px; }
 .help li { margin: 1px 0; }
 .lib-paths .path, .lib-status .path { font: 12px var(--mono); color: var(--muted); word-break: break-all; }
@@ -181,7 +181,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
 .krow.page { grid-template-columns: min(260px, 40%) minmax(0, 2fr); }
 .krow:hover { background: var(--select); }
 .krow .kn { font-size: 13px; min-width: 0; }
-.krow.head { font: 600 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.krow.head { font: 600 10.5px var(--mono); color: var(--muted); }
 .krow.head:hover { background: none; }
 .kk { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 26px; }
 .kc { font: 600 12.5px var(--mono); min-width: 30px; padding: 3px 8px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
@@ -193,7 +193,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
 .map-known summary { cursor: pointer; padding: 8px 12px; font: 600 13px var(--body); color: var(--ink); }
 .map-known summary small { font-weight: 400; color: var(--muted); }
 .map-known-list { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: 6px 14px; padding: 2px 12px 4px; }
-.map-known-list .mk { font: 600 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-top: 4px; }
+.map-known-list .mk { font: 600 10.5px var(--mono); color: var(--muted); padding-top: 4px; }
 .map-known-list .ms { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .map-known-list .mc { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 .map-known-list .mc small { color: var(--muted); }
@@ -228,7 +228,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
 .map-mon button { font-size: 12px; padding: 3px 9px; margin-left: 8px; }
 .map-mon.learn { color: var(--seq); }
 .map-list { display: flex; flex-direction: column; }
-.map-list .msec { font: 600 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 4px; }
+.map-list .msec { font: 600 10.5px var(--mono); color: var(--muted); margin: 12px 0 4px; }
 .map-list .msec:first-child { margin-top: 0; }
 .mrow { display: grid; grid-template-columns: minmax(0, 18em) minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 4px 8px; border-radius: 6px; cursor: pointer; transition: background 0.4s; }
 .mrow:hover { background: var(--select); }
@@ -238,7 +238,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
 .mrow .mn small { font: 11px var(--mono); color: var(--muted); font-weight: 400; margin-left: 6px; }
 .mrow .md { font-size: 13px; color: var(--ink-2); min-width: 0; }
 .mrow .md .sh { color: var(--muted); }
-.mrow .mt { font: 600 10px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--seq); }
+.mrow .mt { font: 600 10px var(--mono); color: var(--seq); }
 .mrow.fixed { cursor: default; }
 .mrow.fixed .md { color: var(--muted); font-style: italic; }
 .mrow.fixed .mt { color: var(--muted); }
@@ -269,18 +269,17 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
     <button type="button" class="back" id="back">← Back</button>
     <h1>Settings</h1>
     <div class="modes">
-      <select id="mode-pick" class="modesel" aria-label="Mode" title="Mode"><option value="single">PHRASE EDITOR</option><option value="two">TWO DECK</option><option value="four">FOUR DECK</option><option value="auto">AUTO-MODE</option><option value="mashup">MASHUP</option><option value="video">VIDEO</option><option value="" selected hidden>Mode…</option></select>
+      <select id="mode-pick" class="modesel" aria-label="Mode" title="Mode"><option value="single">Phrase editor</option><option value="two">Two decks</option><option value="four">Four decks</option><option value="auto">Auto mode</option><option value="mashup">Mashup</option><option value="video">Video</option><option value="" selected hidden>Mode…</option></select>
       <button type="button" class="gear" aria-current="page" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3L5.5 5.5"/><circle cx="12" cy="12" r="6.6"/></svg></button>
     </div>
   </nav>
   <div class="layout">
   <nav class="toc" aria-label="Settings sections">
     <div class="grp">Audio</div><a href="#sound">Sound</a><a href="#stems">Stems</a>
-    <div class="grp">Decks</div><a href="#decks">Two &amp; four deck</a><a href="#play">Play / pause</a><a href="#keyboard">Keyboard</a><a href="#controllers">Controllers</a><a href="#mapping">Controller mapping</a>
-    <div class="grp">Mixing</div><a href="#auto">AUTO-MODE &amp; MASHUP</a>
-    <div class="grp">Look</div><a href="#display">Display &amp; themes</a>
-    <div class="grp">Library</div><a href="#library">Library</a>
-    <div class="grp">Data</div><a href="#metadata">Meta-data</a>
+    <div class="grp">Decks</div><a href="#decks">Two &amp; four decks</a><a href="#auto-cues">Auto cues</a><a href="#play">Play &amp; pause</a><a href="#keyboard">Keyboard</a><a href="#controllers">Controllers</a><a href="#mapping">Controller mapping</a>
+    <div class="grp">Mixing</div><a href="#auto">Auto mode &amp; Mashup</a>
+    <div class="grp">Appearance</div><a href="#display">Display &amp; themes</a>
+    <div class="grp">Data</div><a href="#library">Library</a><a href="#metadata">Metadata</a>
   </nav>
   <div class="body">
     <section id="sound" aria-labelledby="h-out">
@@ -312,7 +311,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
           <input type="radio" name="groups" id="sg3" value="3"><label for="sg3">3 stems</label>
           <input type="radio" name="groups" id="sg4" value="4"><label for="sg4">4 stems</label>
         </div>
-        <div class="help">3 stems: Vocals, Drums, Instrumental (bass and other together). 4 stems: Vocals, Drums, Bass, Other. In every mode: the stem waveforms, the stem buttons and the stem sliders. (AUTO-MODE and MASHUP fade bass and other together either way; in 4 stems you can still turn either one off by hand.) A mode that's open takes it the next time it opens.</div>
+        <div class="help">Choose three stems to combine bass and other into one instrumental, or four to control them separately. Auto mode and Mashup fade bass and other together either way. Reopen the current mode to update its waveforms, buttons and sliders.</div>
       </div>
       <div class="row">
         <span class="lab" id="l-live">Real-time stems</span>
@@ -323,22 +322,22 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
           <input type="radio" name="live" id="lv-stemgen" value="stemgen" hidden><label for="lv-stemgen" id="lv-stemgen-l" hidden>StemgenRT</label>
           <input type="radio" name="live" id="lv-off" value="off"><label for="lv-off">Off</label>
         </div>
-        <div class="help" id="lv-help">A song without stems is separated as it plays, a little ahead of the playhead. Until the stems reach a part of the song, it plays as it is there (the stem buttons work once they do).</div>
+        <div class="help" id="lv-help">Phrase DJ separates songs without saved stems as they play. You hear the original mix until the stems are ready, then you can use the stem controls.</div>
         <div class="help" id="lv-mac" hidden></div>
       </div>
       <div class="row">
         <label class="lab" for="lv-preload">Load at launch</label>
         <div class="ctl"><input type="checkbox" id="lv-preload" checked></div>
-        <div class="help">Loads the real-time stems' model when Phrase DJ opens, so the first song's stems come about 3 seconds sooner. Off: it loads with the first song without stems, and its memory is free until then. Either way, after 5 minutes with nothing to separate it's let go again, and the next song without stems loads it (a few seconds). From the next launch.</div>
+        <div class="help">Load the model when Phrase DJ opens so stems are ready about three seconds sooner. Turn this off to save memory until a song needs it. The model unloads after five minutes of inactivity. Changes apply at the next launch.</div>
       </div>
       <div class="row">
         <label class="lab" for="up-pl">Separate and save</label>
         <div class="go"><select id="up-pl" aria-label="Playlist to separate and save"></select><button type="button" id="up-go">Separate at Best</button></div>
-        <div class="help" id="up-note">Saves Best stems (two vocal passes, then BS-RoFormer and SCNet for drums and bass: about 0.9× the song's length on an M3 Max, longer on older Macs) for the songs in that playlist (or folder) that have none, or older ones made at Fast or High. They play from the saved stems from then on, and AUTO-MODE plans its fades from them. The stem queue (top left of the other pages) shows their progress.</div>
+        <div class="help" id="up-note">Saves Best stems (two vocal passes, then BS-RoFormer and SCNet for drums and bass: about 0.9× the song's length on an M3 Max, longer on older Macs) for the songs in that playlist (or folder) that have none, or older ones made at Fast or High. They play from the saved stems from then on, and Auto mode plans its fades from them. The stem queue (top left of the other pages) shows their progress.</div>
       </div>
     </section>
     <section id="decks" aria-labelledby="h-two">
-      <h2 id="h-two">Two &amp; four deck</h2>
+      <h2 id="h-two">Two &amp; four decks</h2>
       <div class="row">
         <span class="lab" id="l-range">Tempo slider range</span>
         <div class="seg" role="radiogroup" aria-labelledby="l-range">
@@ -350,23 +349,15 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
           <input type="radio" name="range" id="r25" value="25"><label for="r25">±25%</label>
           <input type="radio" name="range" id="r50" value="50"><label for="r50">±50%</label>
         </div>
-        <div class="help">How far each deck's tempo slider goes. A narrower range gives finer control. You can also right-click a tempo slider in TWO / FOUR DECK.</div>
+        <div class="help">How far each deck's tempo slider goes. A narrower range gives finer control. You can also right-click a tempo slider in two- and four-deck modes.</div>
       </div>
       <div class="row">
-        <span class="lab" id="l-stopload">Deck must be stopped to load a song</span>
+        <span class="lab" id="l-stopload">Require pause before loading</span>
         <div class="seg" role="radiogroup" aria-labelledby="l-stopload">
           <input type="radio" name="stopload" id="sl1" value="1"><label for="sl1">On</label>
           <input type="radio" name="stopload" id="sl0" value="0"><label for="sl0">Off</label>
         </div>
-        <div class="help">On: a song can't be loaded onto a playing deck (pause it first), so a stray drop or LOAD can't cut what's playing. Off: loading onto a playing deck stops it and loads the new song.</div>
-      </div>
-      <div class="row">
-        <span class="lab" id="l-structure">Auto cues from song structure</span>
-        <div class="seg" role="radiogroup" aria-labelledby="l-structure">
-          <input type="radio" name="structure" id="sc1" value="1"><label for="sc1">On</label>
-          <input type="radio" name="structure" id="sc0" value="0"><label for="sc0">Off</label>
-        </div>
-        <div class="help">Use up to eight section starts on the hot cue pads instead of saved cues and loops. Turn this off to see or edit your own cues again. Songs without sections keep their usual pads.</div>
+        <div class="help">Pause a deck before loading another song to avoid cutting off playback by mistake. When off, loading a song replaces the one playing.</div>
       </div>
       <div class="row">
         <span class="lab" id="l-bars">Bar sync</span>
@@ -374,7 +365,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
           <input type="radio" name="bars" id="bs1" value="1"><label for="bs1">On</label>
           <input type="radio" name="bars" id="bs0" value="0"><label for="bs0">Off</label>
         </div>
-        <div class="help">When a deck starts or turns SYNC on, it lands on the same beat of the bar as the deck it follows (its 1 on the other's 1), moving at most 2 beats. Off: the nearest beat, whichever beat of the bar that is. Also the <b>BAR</b> / <b>BEAT</b> button next to beat lock in TWO and FOUR DECK.</div>
+        <div class="help">When a deck starts or turns SYNC on, it lands on the same beat of the bar as the deck it follows (its 1 on the other's 1), moving at most 2 beats. Off: the nearest beat, whichever beat of the bar that is. Also the <b>BAR</b> / <b>BEAT</b> button next to beat lock in two- and four-deck modes.</div>
       </div>
       <div class="row">
         <label class="lab" for="scr-soft">Scratch feel</label>
@@ -389,35 +380,46 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       <div class="row">
         <label class="lab" for="xf-curve">Crossfader curve</label>
         <div class="ctl"><input type="range" id="xf-curve" min="0" max="10" step="1"><output id="xf-curve-v"></output></div>
-        <div class="help">TWO DECK and FOUR DECK's crossfader. Both sides are full with the fader in the middle. Smooth: each side fades gradually from the middle to the far end. Sharper: each side stays full for longer and cuts closer to the far end; at the sharpest it's full until the very end and then cuts, for scratching. (With a controller that has its own mixer, as the Rane ONE, its crossfader and curve knob do this instead.)</div>
+        <div class="help">In two- and four-deck modes, the crossfader controls the mix. Both sides are full with the fader in the middle. Smooth: each side fades gradually from the middle to the far end. Sharper: each side stays full for longer and cuts closer to the far end; at the sharpest it's full until the very end and then cuts, for scratching. (With a controller that has its own mixer, as the Rane ONE, its crossfader and curve knob do this instead.)</div>
       </div>
       <div class="row">
         <label class="lab" for="xf-scratch">Scratch deck crossfader</label>
         <div class="ctl"><input type="range" id="xf-scratch" min="0" max="10" step="1"><output id="xf-scratch-v"></output></div>
-        <div class="help">The same, for AUTO-MODE's scratch deck played from the Kontrol S3: its crossfader cuts the scratch deck in and out. The sharpest by default: full until the very end of the fader's travel, then off, so cuts and transforms are clean. (On the Rane ONE the scratch deck plays on its controller deck's channel, so the Rane's own crossfader and curve knob do this, and its CUE puts it in the headphones.)</div>
+        <div class="help">The same, for Auto mode's scratch deck played from the Kontrol S3: its crossfader cuts the scratch deck in and out. The sharpest by default: full until the very end of the fader's travel, then off, so cuts and transforms are clean. (On the Rane ONE the scratch deck plays on its controller deck's channel, so the Rane's own crossfader and curve knob do this, and its CUE puts it in the headphones.)</div>
       </div>
       <div class="row">
         <label class="lab" for="xf-s3">Kontrol S3 crossfader</label>
         <div class="ctl"><input type="range" id="xf-s3" min="0" max="10" step="1"><output id="xf-s3-v"></output></div>
-        <div class="help">The Traktor Kontrol S3's crossfader in TWO DECK and FOUR DECK (in place of the curve above while the S3 is connected). The sharpest by default, for scratching. AUTO-MODE's scratch deck uses the setting above.</div>
+        <div class="help">The Traktor Kontrol S3's crossfader in two- and four-deck modes (in place of the curve above while the S3 is connected). The sharpest by default, for scratching. Auto mode's scratch deck uses the setting above.</div>
+      </div>
+    </section>
+    <section id="auto-cues" aria-labelledby="h-auto-cues">
+      <h2 id="h-auto-cues">Auto cues</h2>
+      <div class="row">
+        <span class="lab" id="l-structure">Auto cues from song structure</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-structure">
+          <input type="radio" name="structure" id="sc1" value="1"><label for="sc1">On</label>
+          <input type="radio" name="structure" id="sc0" value="0"><label for="sc0">Off</label>
+        </div>
+        <div class="help">Jump to the start of up to eight sections with the hot cue pads. Your saved cues and loops stay intact. Turn this off to use or edit them again. Songs without sections keep their usual pads.</div>
       </div>
     </section>
     <section id="play" aria-labelledby="h-play">
-      <h2 id="h-play">Play / pause</h2>
+      <h2 id="h-play">Play &amp; pause</h2>
       <div class="row">
         <label class="lab" for="vin-start">Start time</label>
         <div class="ctl"><input type="number" id="vin-start" class="secs" min="0" max="5" step="0.1" inputmode="decimal"><span class="unit">seconds</span></div>
-        <div class="help">Play starts the record as a turntable does: from a standstill up to speed over this long (its pitch rising with it). 0: at speed at once. A deck lined up with another's beat (SYNC) is still on the beat once it's up to speed.</div>
+        <div class="help">Set how long the deck takes to reach full speed. Pitch rises as the deck speeds up. Synced decks land on the beat at full speed. Set to 0 for an instant start.</div>
       </div>
       <div class="row">
         <label class="lab" for="vin-stop">Stop time</label>
         <div class="ctl"><input type="number" id="vin-stop" class="secs" min="0" max="5" step="0.1" inputmode="decimal"><span class="unit">seconds</span></div>
-        <div class="help">Pause stops the record as a turntable does when its motor stops: it slows to a halt over this long, its pitch falling (a vinyl stop). 0: it stops at once. In TWO / FOUR DECK.</div>
+        <div class="help">Set how long the deck takes to stop when you pause. Pitch drops as the deck slows down. Set to 0 for an instant stop.</div>
       </div>
     </section>
     <section id="keyboard" aria-labelledby="h-keys">
       <h2 id="h-keys">Keyboard</h2>
-      <p class="map-intro">Play TWO DECK and FOUR DECK from the keyboard. Pick a layout, or change any key: click it and press the keys you want (Delete takes it away, Esc leaves it). Changing a built-in layout saves your own copy; your sets stay on this Mac, and Export makes a file to share one.</p>
+      <p class="map-intro">Control two or four decks from the keyboard. Pick a layout, or change any key: click it and press the keys you want (Delete takes it away, Esc leaves it). Changing a built-in layout saves your own copy; your sets stay on this Mac, and Export makes a file to share one.</p>
       <div class="map-bar">
         <select id="kb-set" aria-label="Keyboard layout"></select>
         <button type="button" id="kb-new">Save as…</button>
@@ -436,7 +438,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       <div class="row">
         <label class="lab" for="hw-hl">Highlight active</label>
         <div class="ctl"><input type="checkbox" id="hw-hl"></div>
-        <div class="help">When you press a button or turn a knob on your controller (the Rane ONE, the Kontrol S3), the same control lights up on screen: a ring in the highlight colour pulses out from it, and stays while you keep moving it. In TWO / FOUR DECK, AUTO-MODE and MASHUP.</div>
+        <div class="help">When you press a button or turn a knob on your controller (the Rane ONE, the Kontrol S3), the same control lights up on screen: a ring in the highlight colour pulses out from it, and stays while you keep moving it. In two- and four-deck modes, Auto mode and Mashup.</div>
       </div>
       <div class="row">
         <label class="lab" for="hw-mag">Magnify active</label>
@@ -491,30 +493,30 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       </div>
     </section>
     <section class="mix" id="auto" aria-labelledby="h-mix">
-      <h2 id="h-mix">AUTO-MODE &amp; MASHUP</h2>
-      <p class="intro">These settings shape every automatic mix: <b>AUTO-MODE</b> (one song into the next) and <b>MASHUP</b> (acapellas over instrumentals). Where a setting works differently in MASHUP, the pink line under it says how.</p>
+      <h2 id="h-mix">Auto mode &amp; Mashup</h2>
+      <p class="intro"><b>Auto mode</b> mixes one song into the next. <b>Mashup</b> layers vocals over instrumentals. Notes labeled <b>Mashup</b> explain where the settings differ.</p>
       <div class="figgroup" role="group" aria-label="The transition: the diagram and the three settings that shape it">
         <figure class="fig">
         <svg id="auto-fig" viewBox="0 0 420 150" role="img" aria-label="How the settings shape a mix"></svg>
-        <figcaption>AUTO-MODE: <span id="auto-fig-sum"></span><br>Track 1 hands over to track 2: solid where each plays, faint where it doesn't. Two typical 96-bar songs; real moves snap to phrase lines.</figcaption>
+        <figcaption>Auto mode: <span id="auto-fig-sum"></span><br>Solid lines show when each track plays. This example uses two 96-bar songs. Actual transitions follow the phrases.</figcaption>
       </figure>
       <div class="row">
         <label class="lab" for="auto-play">Track play time</label>
         <div class="ctl"><input type="range" min="0" max="100" step="1" id="auto-play"><output id="auto-play-v"></output></div>
-        <div class="help">Roughly how much of each song plays before the transition; a good phrase point nearby wins.
-          <span class="m"><b>MASHUP</b> How much of each acapella's singing plays before the next one comes in. The instrumental changes this far through each acapella too.</span></div>
+        <div class="help">How much of the song plays before the transition. Auto mode looks for a nearby phrase boundary.
+          <span class="m"><b>Mashup</b> How much of each acapella's singing plays before the next one comes in. The instrumental changes this far through each acapella too.</span></div>
       </div>
       <div class="row">
         <label class="lab" for="auto-tlen">Transition length</label>
         <div class="ctl"><input type="range" min="0" max="64" step="1" id="auto-tlen"><output id="auto-tlen-v"></output></div>
-        <div class="help">From the first move to the last of the outgoing track; 0 = an instant swap on the 1.
-          <span class="m"><b>MASHUP</b> The longest instrumental change, and the longest stretch of instrumental alone between two acapellas; 0 = every change is an instant swap.</span></div>
+        <div class="help">How long it takes to switch tracks. Set to 0 to switch instantly on the downbeat.
+          <span class="m"><b>Mashup</b> The longest instrumental change, and the longest stretch of instrumental alone between two acapellas; 0 = every change is an instant swap.</span></div>
       </div>
       <div class="row">
         <span class="lab">Blend</span>
         <div class="ctl"><input type="range" min="0" max="100" step="5" id="auto-blend" aria-label="Blend, percent of the transition"><output id="auto-blend-v"></output></div>
-        <div class="help">How much of the transition the mix sits blended (one track's vocals over the other's music), as a share of its length: a longer transition blends longer. The phrases decide the exact bars, near this.
-          <span class="m"><b>MASHUP</b> How long an instrumental change runs between its two swaps: the new instrumental's drums over the old one's other + bass.</span></div>
+        <div class="help">The percentage of the transition where one song’s vocals play over the other’s music. The exact timing follows the phrases.
+          <span class="m"><b>Mashup</b> How long an instrumental change runs between its two swaps: the new instrumental's drums over the old one's other + bass.</span></div>
       </div>
       <div class="row">
         <span class="lab">Transition presets</span>
@@ -526,44 +528,44 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <label class="lab" for="auto-bpm">BPM range</label>
         <div class="ctl"><input type="range" min="0" max="15" step="0.5" id="auto-bpm"><output id="auto-bpm-v"></output></div>
         <div class="help">How far the next song's tempo may be from this one's (it glides over during the transition).
-          <span class="m"><b>MASHUP</b> How far the next acapella's tempo may be from the one singing. The set plays at the acapella's own tempo; it glides over between them.</span></div>
+          <span class="m"><b>Mashup</b> How far the next acapella's tempo may be from the one singing. The set plays at the acapella's own tempo; it glides over between them.</span></div>
       </div>
       <div class="row">
-        <label class="lab" for="auto-stretch">Instrumental stretch<span class="tag">MASHUP</span></label>
+        <label class="lab" for="auto-stretch">Instrumental stretch<span class="tag">Mashup</span></label>
         <div class="ctl"><input type="range" min="2" max="15" step="0.5" id="auto-stretch"><output id="auto-stretch-v"></output></div>
         <div class="help">How far an instrumental may be sped up or slowed down to fit the acapella's tempo (the acapella's vocals always play at their own).</div>
       </div>
       <div class="row">
         <label class="lab" for="auto-key">Key range</label>
         <div class="ctl"><input type="range" min="0" max="6" step="1" id="auto-key"><output id="auto-key-v"></output></div>
-        <div class="help">How far the Auto-DJ may change a song's key to match the one playing (tempo and grid never change). It shifts the incoming song before it's heard.
-          <span class="m"><b>MASHUP</b> How far an instrumental's music may be retuned to fit the acapella over it. Acapellas are never retuned.</span></div>
+        <div class="help">How far Auto mode may change a song's key to match the one playing (tempo and grid never change). It shifts the incoming song before it's heard.
+          <span class="m"><b>Mashup</b> How far an instrumental's music may be retuned to fit the acapella over it. Acapellas are never retuned.</span></div>
       </div>
       <div class="row">
         <label class="lab" for="auto-artist">Same artist again</label>
         <div class="ctl"><input type="range" min="0" max="6.5" step="0.5" id="auto-artist"><output id="auto-artist-v"></output></div>
         <div class="help">How long before a song by the same artist can play again. Names match loosely: "A Tribe Called Quest" = "Tribe Called Quest", and each artist of a collaboration counts. 0: artists don't count. Never: no artist twice until every song in the playlist has played.
-          <span class="m"><b>MASHUP</b> The same, across acapellas and instrumentals: an artist's vocals and an artist's beat count alike.</span></div>
+          <span class="m"><b>Mashup</b> The same, across acapellas and instrumentals: an artist's vocals and an artist's beat count alike.</span></div>
       </div>
-      <div class="sub">AUTO-MODE</div>
+      <div class="sub">Auto mode</div>
       <div class="row">
         <label class="lab" for="auto-pl">Playlist</label>
-        <select id="auto-pl" aria-label="Auto-DJ playlist"></select>
-        <div class="help">Where the Auto-DJ picks its songs (each deck can also pick from its own playlist on the AUTO-MODE screen).</div>
+        <select id="auto-pl" aria-label="Auto mode playlist"></select>
+        <div class="help">Choose the songs for Auto mode. You can also pick a separate playlist for each deck in Auto mode.</div>
       </div>
-      <div class="row"><span></span><div class="go"><button type="button" class="primary" id="auto-start">Start AUTO-MODE</button><small id="auto-note"></small></div></div>
-      <div class="sub">MASHUP</div>
+      <div class="row"><span></span><div class="go"><button type="button" class="primary" id="auto-start">Start Auto mode</button><small id="auto-note"></small></div></div>
+      <div class="sub">Mashup</div>
       <div class="row">
         <label class="lab" for="mash-inst">Instrumentals</label>
-        <select id="mash-inst" aria-label="MASHUP instrumental playlist"></select>
+        <select id="mash-inst" aria-label="Mashup instrumental playlist"></select>
         <div class="help">The beats: each song's drums and other + bass.</div>
       </div>
       <div class="row">
         <label class="lab" for="mash-voc">Acapellas</label>
-        <select id="mash-voc" aria-label="MASHUP acapella playlist"></select>
+        <select id="mash-voc" aria-label="Mashup acapella playlist"></select>
         <div class="help">The vocals: each song's vocal stem (songs with no real vocals are skipped).</div>
       </div>
-      <div class="row"><span></span><div class="go"><button type="button" class="primary" id="mash-start">Start MASHUP</button><small id="mash-note"></small></div></div>
+      <div class="row"><span></span><div class="go"><button type="button" class="primary" id="mash-start">Start Mashup</button><small id="mash-note"></small></div></div>
       <div class="sub">Export</div>
       <div class="row">
         <label class="lab" for="auto-xlen">Export length</label>
@@ -576,12 +578,12 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
           <input type="radio" name="xlist" id="xl1" value="1"><label for="xl1">On</label>
           <input type="radio" name="xlist" id="xl0" value="0"><label for="xl0">Off</label>
         </div>
-        <div class="help">A .txt beside the MP3, with each song and the time it comes in. For AUTO-MODE and MASHUP exports.</div>
+        <div class="help">A .txt beside the MP3, with each song and the time it comes in. For Auto mode and Mashup exports.</div>
       </div>
-      <div class="row"><span></span><div class="go"><button type="button" id="auto-export">Export AUTO-MODE mix</button><button type="button" id="mash-export">Export MASHUP mix</button><small id="auto-xnote"></small></div></div>
+      <div class="row"><span></span><div class="go"><button type="button" id="auto-export">Export Auto mode mix</button><button type="button" id="mash-export">Export Mashup mix</button><small id="auto-xnote"></small></div></div>
     </section>
     <section id="display" aria-labelledby="h-disp">
-      <h2 id="h-disp">Display</h2>
+      <h2 id="h-disp">Display &amp; themes</h2>
       <div class="row">
         <span class="lab" id="l-pulse">Playhead pulse</span>
         <div class="seg" role="radiogroup" aria-labelledby="l-pulse">
@@ -609,7 +611,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       <div class="row">
         <span class="lab" id="l-secc">Section colours</span>
         <div class="secc" id="secc" role="list" aria-labelledby="l-secc"></div>
-        <div class="help">The colour of each kind of section, in the waveforms of every mode and in VIDEO, from the colours the theme allows. A colour set here is used for every song, over the theme's colours and a song's own (from PHRASE EDITOR's picker or dice). <b>Auto</b>: as before, the theme's or the song's.</div>
+        <div class="help">The colour of each kind of section, in the waveforms of every mode and in Video, from the colours the theme allows. A colour set here is used for every song, over the theme's colours and a song's own (from Phrase editor's picker or dice). <b>Auto</b>: as before, the theme's or the song's.</div>
       </div>
       <div class="row">
         <span class="lab" id="l-looks">User themes</span>
@@ -652,7 +654,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       <div class="row">
         <label for="grid-auto">Estimate grids on their own</label>
         <div class="ctl"><input type="checkbox" id="grid-auto"><span id="grid-auto-note" class="unit" role="status"></span></div>
-        <div class="help">On (the usual): every song without a beat grid gets Phrase DJ's own, worked out from its audio in the background (it waits while music plays), and a song you load on a deck that has none yet gets one there and then, in about 15 seconds. Off: only when you ask (below, or in PHRASE EDITOR).</div>
+        <div class="help">On (the usual): every song without a beat grid gets Phrase DJ's own, worked out from its audio in the background (it waits while music plays), and a song you load on a deck that has none yet gets one there and then, in about 15 seconds. Off: only when you ask (below, or in Phrase editor).</div>
       </div>
       <div class="row" id="est-row" hidden>
         <label for="est-all">Estimate grids</label>
@@ -672,7 +674,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       <div class="row">
         <span class="lab">djay Pro <span class="unit">(optional)</span></span>
         <div class="ctl lib-status" id="lib-status" role="status">…</div>
-        <div class="help">If you use djay Pro, Phrase DJ can also read its library: your songs and their files, playlists and folders, its beat grids (the most accurate) with your edits, song structure, hot cues and loops, BPM, key and loudness, waveforms and play history. Beat grids, song structure and waveforms are the ones djay 5 or earlier made: djay 6 keeps the analysis it makes in a form other apps can't read. <b>Read only:</b> Phrase DJ only reads djay Pro's files. It never changes, moves or deletes anything in djay Pro or its library.</div>
+        <div class="help">Import songs, playlists, hot cues, loops and play history from djay Pro. Phrase DJ can read beat grids, sections and waveforms from djay Pro 5 and earlier, but not from version 6. <b>Read-only by default:</b> Writing hot cues requires separate permission below.</div>
       </div>
       <div class="row">
         <label for="lib-on">Use djay Pro library</label>
@@ -707,7 +709,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
       </div>
     </section>
     <section id="metadata" aria-labelledby="h-meta">
-      <h2 id="h-meta">Meta-data</h2>
+      <h2 id="h-meta">Metadata</h2>
       <div class="row">
         <span class="lab">DJSON</span>
         <div class="ctl"><span class="unit">Version 0.1, a working draft</span></div>
@@ -722,7 +724,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <span class="lab">Where it's stored</span>
         <div class="ctl lib-paths"><div><b>Beside each song</b>, named after its file: <code>Song.mp3</code> → <code>Song.mp3.djson</code></div>
           <div>Otherwise: <span class="path" id="djson-path"></span> <button type="button" id="djson-show">Show in Finder</button></div><div class="unit" id="djson-note" role="status"></div></div>
-        <div class="help">Written only when you export a song (PHRASE EDITOR ▸ DJSON), in the song's own folder, so when you copy or move your music to another computer or app, its DJSON files go with it. The audio file itself is never changed. A song with no file on this Mac (streaming), or in a folder that can't be written to, gets its file in Phrase DJ's folder instead (above). When you open a song in PHRASE EDITOR that has a DJSON file with a different grid or sections, the DJSON button shows a dot: nothing changes unless you review it and accept. A DJSON file is matched to its song by a fingerprint of the audio, so one renamed apart from its song is still found. Your own grid and section fixes stay where they are (<b>META-DATA/grid-edits</b> and <b>phrasing-edits</b>) and remain what Phrase DJ uses.</div>
+        <div class="help">Written only when you export a song (Phrase editor ▸ DJSON), in the song's own folder, so when you copy or move your music to another computer or app, its DJSON files go with it. The audio file itself is never changed. A song with no file on this Mac (streaming), or in a folder that can't be written to, gets its file in Phrase DJ's folder instead (above). When you open a song in Phrase editor that has a DJSON file with a different grid or sections, the DJSON button shows a dot: nothing changes unless you review it and accept. A DJSON file is matched to its song by a fingerprint of the audio, so one renamed apart from its song is still found. Your own grid and section fixes stay where they are (<b>META-DATA/grid-edits</b> and <b>phrasing-edits</b>) and remain what Phrase DJ uses.</div>
       </div>
       <div class="row">
         <label for="djson-auto">Keep DJSON files up to date</label>
@@ -733,7 +735,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <label for="djson-which">Export many songs</label>
         <div class="ctl"><select id="djson-which"><option value="edited">Songs you've fixed</option><option value="all">Every song</option></select> <button type="button" id="djson-bulk">Export</button> <button type="button" id="djson-stop" hidden>Stop</button>
           <div class="unit" id="djson-bulk-note" role="status" aria-live="polite"></div></div>
-        <div class="help">Writes each song's DJSON file beside it, as when you export one in PHRASE EDITOR. Each song's audio is read once for its fingerprint (about a second a song), so the whole library takes a while: it runs in the background, and you can keep playing. Running it again is quick, since only what changed is written. A song that already has a DJSON file from another computer or app is left alone and listed here. For one playlist, right-click it in a library list; for chosen songs, right-click them. "Songs you've fixed" are those with your own grid or section edits: the part no analysis can redo.</div>
+        <div class="help">Writes each song's DJSON file beside it, as when you export one in Phrase editor. Each song's audio is read once for its fingerprint (about a second a song), so the whole library takes a while: it runs in the background, and you can keep playing. Running it again is quick, since only what changed is written. A song that already has a DJSON file from another computer or app is left alone and listed here. For one playlist, right-click it in a library list; for chosen songs, right-click them. "Songs you've fixed" are those with your own grid or section edits: the part no analysis can redo.</div>
       </div>
       <div class="row future">
         <label for="djson-share">Share meta data</label>
@@ -1037,8 +1039,8 @@ function libShow() {
       // (djay 6 and later keep their analysis unreadable to other apps: loading a song in djay no longer gives it a grid here)
       (d.djay6 ? `<div>djay Pro 6 keeps the analysis it makes in a form other apps can't read. Phrase DJ uses the beat grids djay 5 or earlier made, and works out its own from the audio for the rest${d.djay6Only ? `, including the ${d.djay6Only.toLocaleString()} song${d.djay6Only === 1 ? "" : "s"} djay 6 has analysed` : ""}. Playlists, hot cues, BPM and key still come from djay.</div>` : "") +
       (d.metadataAllowed && d.noGrid > 0 ? (d.djay6
-        ? `<div>${d.noGrid.toLocaleString()} without a beat grid yet: ${(SETUP.grids || {}).auto !== false ? "Phrase DJ works them out in the background (Estimate grids on their own, above), about 15 seconds a song" : "press Estimate grids, above, and Phrase DJ works them out, about 15 seconds a song"}. Until then those songs have no waveform, beat grid or sections here, and AUTO-MODE and MASHUP can't use them.</div>`
-        : `<div>${d.noGrid.toLocaleString()} not analysed yet: until they are, those songs have no waveform, beat grid or sections here, and AUTO-MODE and MASHUP can't use them. In free djay each song takes two steps: add it to a playlist, so Phrase DJ lists it, then load it from there onto a deck, so djay analyses it. Dragging a song from Finder straight onto a deck skips the first step, and adding it to a playlist alone skips the second. Analysing a group of songs at once needs djay's full version.</div>`) : "") +
+        ? `<div>${d.noGrid.toLocaleString()} without a beat grid yet: ${(SETUP.grids || {}).auto !== false ? "Phrase DJ works them out in the background (Estimate grids on their own, above), about 15 seconds a song" : "press Estimate grids, above, and Phrase DJ works them out, about 15 seconds a song"}. Until then those songs have no waveform, beat grid or sections here, and Auto mode and Mashup can't use them.</div>`
+        : `<div>${d.noGrid.toLocaleString()} not analysed yet: until they are, those songs have no waveform, beat grid or sections here, and Auto mode and Mashup can't use them. In free djay each song takes two steps: add it to a playlist, so Phrase DJ lists it, then load it from there onto a deck, so djay analyses it. Dragging a song from Finder straight onto a deck skips the first step, and adding it to a playlist alone skips the second. Analysing a group of songs at once needs djay's full version.</div>`) : "") +
       (!d.metadataAllowed ? `<div class="bad">macOS isn't letting Phrase DJ read djay's analysis: System Settings ▸ Privacy &amp; Security ▸ Files &amp; Folders, turn on Phrase DJ's access to other apps' data.</div>` : "");
   $("lib-on").checked = d.enabled; $("lib-write").checked = d.allowCueWrites;
   $("lib-write-note").textContent = d.cueWritesBlocked ? `Off for now: ${d.cueWritesBlocked}` : "";
@@ -1072,7 +1074,7 @@ $("lib-meta-show").onclick = () => post({ cmd: "app.reveal", path: SETUP && SETU
 $("data-show").onclick = () => post({ cmd: "app.reveal", path: SETUP && SETUP.data.root });
 $("lib-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-djay", files: true, prompt: "Use this library", start: SETUP && SETUP.djay.library });
 $("data-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-data", prompt: "Use this folder", start: SETUP && SETUP.data.root });
-// ---- Meta-data: DJSON (the repo, where exports go; sharing is future development: the toggle stays off and disabled)
+// ---- Metadata: DJSON (the repo, where exports go; sharing is future development: the toggle stays off and disabled)
 const DJSON_REPO = "https://github.com/evanroth/djson";
 $("djson-repo").href = DJSON_REPO; $("djson-repo").textContent = DJSON_REPO.replace(/^https:\/\//, "");
 // links to the web (the DJSON repo, evan-roth.com): in the app, the browser opens them (the app's web view opens no new windows)
@@ -1152,10 +1154,18 @@ $("resync").onclick = async () => {
 {
   const links = [...document.querySelectorAll(".toc a")], scroller = document.querySelector(".wrap");
   const mark = id => links.forEach(a => a.setAttribute("aria-current", String(a.getAttribute("href") === `#${id}`)));
-  const bar = document.querySelector(".sysbar"), setBar = () => document.documentElement.style.setProperty("--bar", `${bar.offsetHeight}px`);
-  setBar(); new ResizeObserver(setBar).observe(bar);
+  const bar = document.querySelector(".sysbar"), toc = document.querySelector(".toc");
+  let headerHeight;
+  const measure = () => {
+    const tabs = getComputedStyle(toc).flexDirection === "row" ? toc.offsetHeight : 0;
+    headerHeight = bar.offsetHeight + tabs;
+    document.documentElement.style.setProperty("--bar", `${bar.offsetHeight}px`);
+    document.documentElement.style.setProperty("--tabs", `${tabs}px`);
+  };
+  const resize = new ResizeObserver(measure);
+  measure(); resize.observe(bar); resize.observe(toc);
   const spy = () => {
-    const top = scroller.getBoundingClientRect().top + bar.offsetHeight + 30;
+    const top = scroller.getBoundingClientRect().top + headerHeight + 30;
     let cur = links[0].getAttribute("href").slice(1);
     for (const a of links) { const sec = document.getElementById(a.getAttribute("href").slice(1)); if (sec && sec.getBoundingClientRect().top <= top) cur = sec.id; }
     if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) cur = links[links.length - 1].getAttribute("href").slice(1);   // (the end: the last one)
@@ -1176,7 +1186,7 @@ function toRow() {
 }
 addEventListener("hashchange", toRow); setTimeout(toRow, 300);   // (once the rows filled in by the script are there)
 
-// ---- AUTO-MODE & MASHUP settings (localStorage djay.autodj; MASHUP's playlists in djay.mashPl)
+// ---- Auto mode & Mashup settings (localStorage djay.autodj; Mashup's playlists in djay.mashPl)
 const AUTO = { blendMin: 4, blendMax: 16, transitionMax: 32, bpmRange: 5, keyRange: 2, playTime: 60, stretch: 8, artistGap: 1, playlist: "", exportMin: 60, jumpBack: true };
 try { Object.assign(AUTO, JSON.parse(localStorage.getItem("djay.autodj") || "{}")); } catch (_) {}
 // Blend is one share of the transition (blendPct, %). The mixes read a range in bars (blendMin / Max): the planner
@@ -1214,8 +1224,8 @@ function autoUI() {
   $("auto-xlen").value = xm; $("auto-xlen-v").textContent = xh ? `${xh} h${xm % 60 ? ` ${xm % 60} min` : ""}` : `${xm} min`;
   $("auto-export").disabled = !ok; $("mash-export").disabled = !mok;
   $("auto-xnote").textContent = ok || mok ? `About ${Math.max(1, Math.round(xm / 15))} min to render (~15× real time); the speakers stay silent` : "";
-  $("auto-note").textContent = !NATIVE ? "AUTO-MODE plays in the Phrase DJ app." : "";
-  $("mash-note").textContent = !NATIVE ? "MASHUP plays in the Phrase DJ app." : !(MASH.inst && MASH.voc) ? "Choose both playlists." : "";
+  $("auto-note").textContent = !NATIVE ? "Auto mode plays in the Phrase DJ app." : "";
+  $("mash-note").textContent = !NATIVE ? "Mashup plays in the Phrase DJ app." : !(MASH.inst && MASH.voc) ? "Choose both playlists." : "";
   try { localStorage.setItem("djay.autodj", JSON.stringify(AUTO)); localStorage.setItem("djay.mashPl", JSON.stringify(MASH)); } catch (_) {}
 }
 // the diagram: two typical songs (96 bars, 8-bar Intro and Outro) mixed with these settings, as the planner
@@ -1392,7 +1402,7 @@ const toggle = (name, key, then, defaultOn = true) => {
 toggle("gain", "djay.autoGainOn", on => post({ cmd: "autogain", on }));
 toggle("bars", "djay.barSyncOn");
 toggle("structure", "djay.structureCues", null, false);
-addEventListener("storage", e => { if (e.key === "djay.barSyncOn") $(`bs${e.newValue === "0" ? 0 : 1}`).checked = true; });   // (the BAR / BEAT button in TWO / FOUR DECK)
+addEventListener("storage", e => { if (e.key === "djay.barSyncOn") $(`bs${e.newValue === "0" ? 0 : 1}`).checked = true; });   // (the BAR / BEAT button in two- and four-deck modes)
 // the scratch: its feel (s: tight 0.005 … loose 0.06; 0.03) and speed (25 … 100%; 50%), read by two- / four-deck mode as it opens
 { const SOFT = [0.005, 0.008, 0.012, 0.016, 0.02, 0.025, 0.03, 0.036, 0.043, 0.05, 0.06];
   let soft = 0.03, speed = 50;
@@ -1402,7 +1412,7 @@ addEventListener("storage", e => { if (e.key === "djay.barSyncOn") $(`bs${e.newV
   $("scr-soft").value = si; softUI(si); $("scr-speed").value = speed; $("scr-speed-v").textContent = `${speed}%`;
   $("scr-soft").oninput = e => { const i = +e.target.value; softUI(i); try { localStorage.setItem("djay.scratchSoft", SOFT[i]); } catch (_) {} };
   $("scr-speed").oninput = e => { $("scr-speed-v").textContent = `${e.target.value}%`; try { localStorage.setItem("djay.scratchSpeed", e.target.value); } catch (_) {} }; }
-// the crossfader curves (0 smooth … 1 the sharpest cut; Mixxx's additive curve): TWO / FOUR DECK's (smooth unless set)
+// the crossfader curves (0 smooth … 1 the sharpest cut; Mixxx's additive curve): Two & four decks's (smooth unless set)
 // and the scratch deck's (the sharpest unless set), read by the pages as they open and when changed here
 for (const [id, key, def] of [["xf-curve", "djay.xfCurve", 0], ["xf-scratch", "djay.xfCurveScratch", 1], ["xf-s3", "djay.xfCurveS3", 1]]) {
   let v = def; try { const s = localStorage.getItem(key); if (s != null && +s >= 0 && +s <= 1) v = +s; } catch (_) {}
@@ -1423,7 +1433,7 @@ for (const [id, key, def] of [["vin-start", "djay.vinylStart", 0], ["vin-stop", 
   $(id).value = v.toFixed(1);
   $(id).onchange = e => { const x = Math.max(0, Math.min(5, Math.round((+e.target.value || 0) * 10) / 10)); e.target.value = x.toFixed(1); try { localStorage.setItem(key, String(x)); } catch (_) {} };
 }
-// a playing deck refuses a load (TWO / FOUR DECK; off unless turned on here)
+// a playing deck refuses a load (Two & four decks; off unless turned on here)
 { let on = false; try { on = localStorage.getItem("djay.stopToLoad") === "1"; } catch (_) {}
   $(`sl${on ? 1 : 0}`).checked = true;
   document.querySelectorAll('input[name="stopload"]').forEach(r => r.onchange = () => { try { localStorage.setItem("djay.stopToLoad", r.value); } catch (_) {} }); }
@@ -1516,9 +1526,9 @@ function outputs(d) {
     d.list.filter(x => x.uid !== mainUid).map(x => `<option value="${esc(x.uid)}"${x.uid === d.cue ? " selected" : ""}>${esc(name(x))}</option>`).join("");
   const cue = d.list.find(x => x.uid === d.cue);
   $("out-note").textContent = away ? `${d.mainName || "Your chosen device"} isn't connected: playing on ${d.playing || d.defaultName || "the system default"} until it's back.`
-    : !d.cue ? "Off. Choose a second device to cue songs in headphones in TWO or FOUR DECK (each channel's headphone button)."
+    : !d.cue ? "Off. Choose a second device to cue songs in headphones in two- and four-deck modes (each channel's headphone button)."
     : !cue ? "That device isn't connected: cueing is off until it's back."
-    : `Cueing in TWO and FOUR DECK plays on ${cue.name}; it has to be a different device from the main output.`;
+    : `Cueing in two- and four-deck modes plays on ${cue.name}; it has to be a different device from the main output.`;
 }
 window.__adjEvent = (name, d) => {
   if (name === "devices") outputs(d);
@@ -1587,7 +1597,7 @@ const VOPTS = {
   ...Object.fromEntries(["jog", "jogScratch", "jogNudge", "jogSearch"].map(a => [a, [128, 256, 360, 512, 720, 1024, 2048, 4096, 8192].map(n => [n, `${n} steps a turn`])])),
   tempoStep: [[0.1, "Faster 0.1%"], [-0.1, "Slower 0.1%"], [0.5, "Faster 0.5%"], [-0.5, "Slower 0.5%"], [1, "Faster 1%"], [-1, "Slower 1%"]],
 };
-const MODES = { "2": "TWO / FOUR DECK", A: "AUTO-MODE", M: "MASHUP" };
+const MODES = { "2": "Two & four decks", A: "Auto mode", M: "Mashup" };
 const modesOf = a => a && a.modes ? [...a.modes].map(m => MODES[m]).filter(Boolean).join(", ") : "";
 const short = a => (a.label || a.id).replace(/\s*\(.*\)\s*$/, "");
 function says(b, c) {   // a binding in words
@@ -1913,7 +1923,7 @@ if (NATIVE) {
 <script src="/keyboard-map.js"></script>
 <script>
 // Settings ▸ Keyboard: the layouts (keyboard_map.js), which is in use, and your own sets, kept in the page's storage
-// (TWO / FOUR DECK reads it, at once). A key is changed by pressing the new one; a built-in layout is never changed:
+// (Two & four decks reads it, at once). A key is changed by pressing the new one; a built-in layout is never changed:
 // the first change makes your own copy of it.
 (() => {
 const $ = id => document.getElementById(id);
@@ -1924,7 +1934,7 @@ if (!K) return;
 let st = K.load(), REC = null;   // REC: { a: the action, k: the key being replaced (null: a new one) }
 const cur = () => K.current(st);
 let NOTE = "";   // (said before the next message: the copy a change to a built-in layout made)
-const mon = t => { $("kb-mon").innerHTML = NOTE + (t || (NOTE ? "" : "Used in TWO DECK and FOUR DECK as soon as it changes.")); NOTE = ""; };
+const mon = t => { $("kb-mon").innerHTML = NOTE + (t || (NOTE ? "" : "Used in two- and four-deck modes as soon as it changes.")); NOTE = ""; };
 // the deck actions in groups, in the order ACTIONS lists them
 const GROUPS = [["Transport", /^(play|cue|sync|keySync|load)$/], ["Hot cues", /Cue\d$/], ["Stems", /^(stem|solo)\d$/],
   ["Moving", /^(jump|nudge|tempo)/], ["Loops", /^(loop|reloop)/]];

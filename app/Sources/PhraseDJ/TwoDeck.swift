@@ -4,7 +4,7 @@
 //   dd.init {decks}                         two- / four-deck mode: stop the decks, drop queued moves, flat channels; decks
 //                                           the last page handed on (Handoff.swift) and within `decks` carry on as they are
 //   dd.play {deck, bars, preview, start} start a deck (see below) / dd.pause {deck, stop} stop it; start / stop:
-//                                           a vinyl start / stop over that many seconds (Settings ▸ Play / pause)
+//                                           a vinyl start / stop over that many seconds (Settings ▸ Play & pause)
 //   dd.seek {deck, frame, instant}          move the playhead now (a playing deck jumps at its next block; instant: heard from there at once)
 //   dd.scratch {deck, on, frame, ts, soft, coast, play}  scratching (soft: the feel, s: tight 0.005 … loose 0.06;
 //                                           off with coast: thrown, the record coasts on and eases into playing / a stop): hold the record (on, from frame) / let go (off: it goes on from

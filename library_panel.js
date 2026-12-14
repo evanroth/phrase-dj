@@ -192,11 +192,11 @@ function rowMenu(n, x, y) {
   its.push("-", ["Export DJSON for Its Songs", () => djsonBulk({ playlist: n.id })], ["Export DJSON: Only Songs You've Fixed", () => djsonBulk({ playlist: n.id, only: "edited" })]);
   sideMenu(x, y, its);
 }
-// ---- DJSON for many songs (Settings ▸ Meta-data): exported in the background, beside each song; the result as a toast
+// ---- DJSON for many songs (Settings ▸ Metadata): exported in the background, beside each song; the result as a toast
 let djsonPoll = 0;
 function djsonBulk(body) {
   api("/api/djson/bulk", body).then(j => {
-    toast(j.total ? `Exporting DJSON for ${j.total} song${j.total === 1 ? "" : "s"} from ${j.name}: progress in Settings ▸ Meta-data` : body.only === "edited" ? "None of these songs has fixes of yours" : "No songs to export");
+    toast(j.total ? `Exporting DJSON for ${j.total} song${j.total === 1 ? "" : "s"} from ${j.name}: progress in Settings ▸ Metadata` : body.only === "edited" ? "None of these songs has fixes of yours" : "No songs to export");
     if (j.total) djsonWatch();
   }).catch(e => toast(`Couldn't export DJSON: ${e.message}`));
 }

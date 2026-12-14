@@ -84,7 +84,7 @@ public final class CueRing: @unchecked Sendable {
 
 /// The headphone output: control it on the main queue. Its render block only uses the ring and heartbeat.
 @MainActor public final class CueOutput {
-    public nonisolated let engine = AVAudioEngine()
+    public let engine = AVAudioEngine()
     public nonisolated let ring: CueRing
     public private(set) var deviceUID: String?
     private var node: AVAudioSourceNode?
@@ -94,7 +94,7 @@ public final class CueRing: @unchecked Sendable {
     public var lost: (() -> Void)?
     let bufferFrames: UInt32 = 256
 
-    public nonisolated init(ring: CueRing) {
+    public init(ring: CueRing) {
         self.ring = ring
         let fmt = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
         unowned(unsafe) let r = ring
@@ -111,7 +111,7 @@ public final class CueRing: @unchecked Sendable {
         engine.attach(node); engine.connect(node, to: engine.mainMixerNode, format: fmt)
     }
 
-    public nonisolated var isRunning: Bool { engine.isRunning }
+    public var isRunning: Bool { engine.isRunning }
     public nonisolated let heartbeat = OutputHeartbeat()
 
     /// About once a second: an output that stalled (OutputHeartbeat) started again on its device, or stopped (and

@@ -54,16 +54,17 @@ final class PendingRestart: Sendable {
 /// macOS stops an AVAudioEngine when its output device changes (headphones plugged in, a Bluetooth device
 /// connecting, the default output switched) and leaves it stopped: the decks stay "playing" but no audio is
 /// pulled, so nothing moves. This starts it again on the new device, asking for the same I/O size.
-/// `device`: the chosen output's uid (nil: the system default); back on it if it's still connected, else the default.
+/// Read the current output from its owner on the main queue. If the owner is gone, skip the restart.
 /// One switch can send several changes back to back: the restart waits a moment and runs once, if the engine is
 /// still stopped then. `label` names the engine in the log.
 func restartOnDeviceChange(_ engine: AVAudioEngine, label: String, bufferFrames: UInt32,
-                           device: @escaping @MainActor @Sendable () -> String? = { nil },
+                           output: @escaping @MainActor @Sendable () -> (AVAudioEngine, String?)?,
                            restarted: @escaping @MainActor @Sendable (AVAudioEngine) -> Void = { _ in }) -> NSObjectProtocol {
     PendingRestart().observe(engine) { n in
+        guard let (engine, uid) = output() else { return }
         guard !engine.isRunning else { engineLog("\(label) output: \(n) configuration change(s), still running"); return }
         let t0 = DispatchTime.now(), devs = listOutputDevices()
-        if let uid = device() { if !setOutputDevice(engine, uid: uid, in: devs) { setOutputDevice(engine, uid: nil, in: devs) } }
+        if let uid, !setOutputDevice(engine, uid: uid, in: devs) { setOutputDevice(engine, uid: nil, in: devs) }
         if let au = engine.outputNode.audioUnit {
             var frames = bufferFrames
             AudioUnitSetProperty(au, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, UInt32(MemoryLayout<UInt32>.size))
