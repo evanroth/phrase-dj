@@ -39,6 +39,9 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
 
+# Disable Microsoft diagnostics before audio-separator loads ONNX Runtime.
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))  # project root (config.py)

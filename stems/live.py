@@ -40,6 +40,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+# Disable Microsoft diagnostics before ONNX Runtime loads.
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))  # project root (config.py)
 
