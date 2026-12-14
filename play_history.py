@@ -70,5 +70,5 @@ def sets(known=None):
         modes = list(dict.fromkeys(p[2] for p in s["plays"]))
         out.append({"id": s["id"], "name": "Set · " + time.strftime("%a %-d %b %Y, %H:%M", when), "date": s["start"],
                     "end": s["end"], "path": [], "history": True, "tracks": tracks, "modes": modes, "source": "phrase"})
-    out.sort(key=lambda h: -h["date"])
+    out.sort(key=lambda h: h["date"], reverse=True)
     return out

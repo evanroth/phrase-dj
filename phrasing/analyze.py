@@ -40,7 +40,8 @@ def load_edits(uuid, t):
     if not os.path.exists(path):
         return None
     try:
-        e = json.load(open(path))
+        with open(path) as f:
+            e = json.load(f)
         bpb, fd, nbars = t["beatsPerBar"], t["firstDownBeatIndex"], len(t["barStarts"])
         e = remap_by_time(e, t)
         secs = []
@@ -112,7 +113,7 @@ def remap_by_time(e, t):
         last = (bar, beat)
         secs.append({**z, "startBar": bar, "startBeat": beat})
     end = None
-    if e.get("end") and "t" in e["end"]:
+    if last is not None and e.get("end") and "t" in e["end"]:
         bar, beat = pos(e["end"]["t"])
         end = {**e["end"], "bar": bar, "beat": beat} if (bar, beat) > last else None
     return {**e, "sections": secs, "end": end, "bars": len(t["barStarts"])}
@@ -128,6 +129,77 @@ def range_stats(series, s, e):
 
 def mmss(t):
     return f"{int(t // 60)}:{t % 60:04.1f}"
+
+
+def _structure_cues(sections, pieces, starts, series, duration, edited, vocal_stem=None):
+    """Pick up to eight jumps. A repeated groove can hide a drop inside a merged section."""
+    picks = {}
+    seen = set()
+    protected = set()
+    builds = set()
+    prev = None
+    for z in sections:
+        t = z["start"]
+        if not 0 <= t < min(z["end"], duration):
+            continue
+        # A trailing bar of silence isn't a useful mix-out point.
+        if not edited and not z.get("cue") and z["type"] == "Outro" and z["energy"] < .1 and z["drums"] < .1:
+            continue
+        name = z["note"] or z["type"]
+        if name == "Build" and not edited:
+            name = "Buildup"
+            builds.add(z["end"])
+        change = abs(z["energy"] - prev["energy"]) + abs(z["drums"] - prev["drums"]) if prev else 0
+        score = change + (name not in seen) + (z["bars"] >= 8) * .5
+        if name in ("Chorus", "Drop", "Buildup", "Break"):
+            score += .5
+        if prev and z["type"] == prev["type"] == "Break" and not (edited or z.get("cue") or z["note"]):
+            prev = z
+            continue
+        if z.get("cue"):
+            protected.add(t)
+        picks[t] = (score, name)
+        seen.add(name)
+        prev = z
+
+    bass = series.get("bass")
+    if not edited and bass is not None:
+        # Compare four bars on either side, not seconds: a jungle break runs much faster than a house break.
+        for b in pieces:
+            if b < 4 or b + 4 > len(bass):
+                continue
+            t = round(starts[b], 3)
+            if not 0 <= t < duration or t in protected:
+                continue
+            # The mix's midrange also contains synths. Only trust isolated vocals for a new cue.
+            if vocal_stem is not None and vocal_stem[b] >= .5 and vocal_stem[b - 1] < .3:
+                if vocal_stem[b - 4:b].mean() < .2 and vocal_stem[b:b + 4].mean() >= .5:
+                    name = picks[t][1] if t in picks else "Vocals"
+                    if name == "Instrumental":
+                        name = "Vocals"
+                    picks[t] = (3, name)
+                    continue
+            before, after = bass[b - 4:b].mean(), bass[b:b + 4].mean()
+            # A fill or a delayed return can lift the average without a drop on this downbeat.
+            if after >= .6 and after - before >= .45 and bass[b] >= .5 and bass[b - 1] < .5:
+                # Don't call every bass entrance under a verse a drop.
+                name = picks[t][1] if t in picks else "Drop"
+                if t in builds or (before < .3 and name not in ("Verse", "Intro")):
+                    name = "Drop"
+                picks[t] = (3 + float(after - before), name)
+            elif before - after >= .35 and after <= .3 and b + 8 < len(starts):
+                if t not in picks and bass[b] > .35:
+                    continue
+                if t not in picks and any(z["type"] == "Break" and z["start"] <= t < z["end"] for z in sections):
+                    continue
+                name = picks[t][1] if t in picks else "Breakdown"
+                picks[t] = (2 + float(before - after), name)
+
+    if not picks:
+        return []
+    first = min(picks)
+    best = sorted(picks, key=lambda t: (t == first, t in protected, picks[t][0]), reverse=True)[:8]
+    return [{"hotcue": i, "time": t, "name": picks[t][1]} for i, t in enumerate(sorted(best), 1)]
 
 
 def analyze(uuid, use_audio=True, use_edits=True, use_cue_labels=True, **seg_kw):
@@ -183,7 +255,8 @@ def analyze(uuid, use_audio=True, use_edits=True, use_cue_labels=True, **seg_kw)
     colors = {}
     try:   # your section edits hold their colors; a song without edits may have colors from the dice (other modes)
         path = os.path.join(EDITS, f"{uuid}.json") if edits else os.path.join(config.COLORS_DIR, f"{uuid}.json")
-        colors = json.load(open(path)).get("colors") or {}
+        with open(path) as f:
+            colors = json.load(f).get("colors") or {}
     except (OSError, ValueError):
         colors = {}
     if edits:  # your sections win; a cut may fall on any beat. Stats use the bars each section covers.
@@ -211,12 +284,13 @@ def analyze(uuid, use_audio=True, use_edits=True, use_cue_labels=True, **seg_kw)
         pieces = sorted(set(pieces) | {max(0, z["startBar"] - 1) for z in edits if z["startBeat"] == 1} | {nbars})
     else:
         for i, (s0, e0) in enumerate(zip(bounds, bounds[1:])):
+            cue = cue_of[i]
             sections.append({
                 "startBar": s0 + 1, "startBeat": 1, "endBar": e0, "bars": e0 - s0,
                 "start": round(time_at(s0), 3), "end": round(time_at(e0), 3),
                 "type": auto_types[i][0], "note": auto_types[i][1],
-                "confidence": 1.0 if cue_of[i] else (0.8 if i in carried else rl[i][1]),
-                **({"cue": cue_of[i][2]} if cue_of[i] else {}),
+                "confidence": 1.0 if cue else (0.8 if i in carried else rl[i][1]),
+                **({"cue": cue[2]} if cue else {}),
                 "energy": round(stats[i]["energy"], 3), "drums": round(stats[i]["drums"], 3),
                 "vocals": None if stats[i]["vocals"] is None else round(stats[i]["vocals"], 3),
                 "onGrid": (s0 - o) % 4 == 0,
@@ -233,6 +307,8 @@ def analyze(uuid, use_audio=True, use_edits=True, use_cue_labels=True, **seg_kw)
         "model": {"tracks": model.get("tracks"), "updated": model.get("updated")} if model else None,
         "phaseOffset": o, "phaseConfidence": round(conf, 2),
         "sections": sections,
+        "structureCues": _structure_cues(sections, pieces, starts, series, t["duration"], bool(edits),
+                                         series.get("vocals") if "stem_vocals" in feats else None),
         "phrases": [b + 1 for b in pieces[:-1]],  # every boundary found, incl. inside merged sections
         "events": evs,
         "novelty": [round(float(x), 3) for x in nov],

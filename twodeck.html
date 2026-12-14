@@ -134,6 +134,8 @@ body:not(.static) .wv canvas { cursor: grab; }
 .tt { min-width: 0; flex: 1; }
 .tt .t { font: 700 16px/1.25 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tt .a { color: var(--ink-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt .section-name { color: var(--ink); }
+.tt .section-name:not(:empty) + .an:not(:empty)::before { content: " · "; color: var(--muted); }
 .tt .a .note { color: var(--play); }
 .tt .a .note:empty { display: none; }
 .tt .a .note:not(:empty)::before { content: " · "; color: var(--muted); }
@@ -153,7 +155,7 @@ body:not(.static) .wv canvas { cursor: grab; }
 .rd .v { font: 700 19px/1.15 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* fixed widths: a longer key, tempo or time never pushes its neighbours along */
 .rd .v.bpm { position: relative; }
-.rd .v.bpm .bn { display: inline-block; width: 3.4em; }
+.rd .v.bpm .bn { display: inline-block; width: 2.2em; }
 /* the change from the song's own tempo (as under the tempo fader), beside the BPM: a fixed width, so the key and time
    never move as it changes */
 .rd .v.bpm small.bpc { display: inline-block; min-width: 7ch; text-align: right; }
@@ -414,7 +416,7 @@ input[type="range"] { accent-color: var(--ink); margin: 0; }
 @keyframes recblink { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .rec[aria-pressed="true"] .dot { animation: none; } }
 .recgrp { display: inline-flex; gap: 4px; }
-.sysbar .ss-slot { flex: 0 0 26%; min-width: 0; max-width: 26%; overflow: hidden; }   /* (a fixed width: what the chip says never moves the rest) */
+.sysbar .ss-slot { flex: 0 1 26%; min-width: 0; max-width: 26%; overflow: hidden; }   /* (a fixed width: what the chip says never moves the rest) */
 /* ---- vertical waveforms (TWO DECK; the top bar's two waveform buttons): the decks' waveforms side by side between the
    decks, the song coming up from the bottom to the playhead across the middle, as tall as the decks; each channel's
    strip (level, EQ, filter, meter, fader) in its deck, on the side nearest the waveforms, level with the hot cues, the
@@ -537,7 +539,10 @@ body.vert.four .ch .knobs { gap: 2px; }
         <select id="lock-n" aria-label="Beat lock grid, in beats" title="Grid size in beats"><option value="1">1</option><option value="4">4</option><option value="8">8</option><option value="16">16</option><option value="32">32</option></select>
         <button type="button" id="barsync" aria-pressed="true" aria-label="Bar sync"><span class="fw"><span id="barsync-t">BAR</span><span class="ghost" aria-hidden="true">BEAT</span></span></button>
       </div>
-      <button type="button" id="vstems" aria-pressed="false" title="Stems: a lane per stem group; off, one waveform per deck (V)">Stems</button>
+      <span class="sysgrp" role="group" aria-label="Deck display">
+        <button type="button" id="auto-cues" aria-pressed="true" title="Switch all decks between automatic section cues and your saved cues and loops">Auto cues</button>
+        <button type="button" id="vstems" aria-pressed="true" title="Stems: a lane per stem group; off, one waveform per deck (V)">Stems</button>
+      </span>
       <select id="zoom" aria-label="Waveform view"></select>
       <span class="sysgrp orient" role="group" aria-label="Waveform direction"><button type="button" class="dice" id="o-h" aria-pressed="true" aria-label="Horizontal waveforms" title="Horizontal waveforms: across the top, one above the other"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5v2M7 4.5v6M10 5.5v4M13 4v7M16 6v3M19 5v5M4 15.5v2M7 13.5v6M10 14.5v4M13 13v7M16 15v3M19 14v5"/></svg></button><button type="button" class="dice" id="o-v" aria-pressed="false" aria-label="Vertical waveforms" title="Vertical waveforms: side by side between the decks, as tall as they are; each channel's EQ, filter, meter and fader move into its deck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6.5 4h2M4.5 7h6M5.5 10h4M4 13h7M6 16h3M5 19h5M15.5 4h2M13.5 7h6M14.5 10h4M13 13h7M15 16h3M14 19h5"/></svg></button></span>
       <span class="sysgrp"><button type="button" class="dice" id="dice" title="Randomize section colors of the songs on the decks (HTML color names; saved with each song, so PHRASE EDITOR shows them too)" aria-label="Randomize section colors">
@@ -847,9 +852,9 @@ const api = (u, body, ms) => fetch(u, { ...(body ? { method: "POST", headers: { 
 
 // ---- settings
 // waveforms: scrolling (seconds across) or static (as in SINGLE: the whole song, or a page of bars that turns)
-const UI = { view: "single", zoom: 12, wave: "scroll", szoom: 0, countUp: false };
+const UI = { view: "stems", zoom: 12, wave: "scroll", szoom: 0, countUp: false };
 try {
-  UI.view = localStorage.getItem("djay.ddView") === "stems" ? "stems" : "single";
+  if (localStorage.getItem("djay.ddView") === "single") UI.view = "single";
   UI.zoom = [3, 6, 12, 24].includes(+localStorage.getItem("djay.ddZoom")) ? +localStorage.getItem("djay.ddZoom") : 12;
   UI.wave = localStorage.getItem("djay.ddWave") === "static" ? "static" : "scroll";
   UI.szoom = 0;   // (static is the whole song now: its 16 / 32 / 64-bar choices left the menu)
@@ -1116,7 +1121,7 @@ function keyAction(act, k) {
     case "nudgeDown": A("bend", -1); return () => A("bend", 0);
     case "nudgeUp": A("bend", 1); return () => A("bend", 0);
     case "hotCue": A("hotCue", n); return () => A("hotCue", -n);
-    case "setCue": if (dk.info) { clearCue(k, n); A("hotCue", n); } return null;   // (an empty hot cue is set where the deck is)
+    case "setCue": if (dk.info && !dk.structureCues) { clearCue(k, n); A("hotCue", n); } return null;
     case "clearCue": A("hotCueClear", n); return null;
     case "stem": A("stemButton", n); return null;
     case "solo": {   // that stem alone; pressed again while it is: every stem back
@@ -1411,7 +1416,7 @@ function liveText(dk) {
   if (dk.liveBad) return "stems can't keep up";
   if (l.done >= 1) return "";   // (all of it separated: nothing to say)
   if (l.state === "loading") return "stems: starting…";
-  return l.ahead >= 1 ? `stems ${l.ahead >= 30 ? "30+" : Math.floor(l.ahead)} s ahead` : l.ahead > 0 ? "stems here" : "stems coming…";
+  return l.ahead > 0 ? "stems ready" : "stems coming…";
 }
 function liveTitle(dk) {
   const l = dk.liveInfo; if (!dk.live) return "";
@@ -1555,7 +1560,7 @@ async function loadDeck(k, uuid, opts = {}) {
   // a playing deck: refused with "Deck must be stopped to load a song" on (Settings), else stopped at once and loaded
   if (dk.playing) {
     let must = false; try { must = localStorage.getItem("djay.stopToLoad") === "1"; } catch (_) {}
-    if (must) { toast(`Deck ${k + 1} is playing: pause it first (Settings ▸ Two & four deck)`); return; }
+    if (must) { toast(`Deck ${k + 1} is playing: pause it first (Settings ▸ Two & four decks)`); return; }
     if (CUEHOLD[k]) { CUEHOLD[k] = null; held(k, false); }
     if (ROLL[k]) ROLL[k] = null;
     pause(k, { instant: true });
@@ -1732,7 +1737,7 @@ function restoreSync() {
 }
 
 // ---- transport
-// a vinyl start and stop (Settings ▸ Play / pause, seconds): read on each play / pause, so a change there applies at once
+// a vinyl start and stop (Settings ▸ Play & pause, seconds): read on each play / pause, so a change there applies at once
 const vinyl = () => { const v = { start: 0, stop: 0.5 };
   try { const a = localStorage.getItem("djay.vinylStart"), b = localStorage.getItem("djay.vinylStop"); if (a != null && +a >= 0) v.start = +a; if (b != null && +b >= 0) v.stop = +b; } catch (_) {}
   return v; };
@@ -1754,7 +1759,7 @@ function play(k, opt = {}) {
   const at = performance.now(); dk.playAt = at;
   setTimeout(() => {   // the engine reports it playing within a few ticks; if not, say so and log why
     if (D[k].playing || dk.playAt !== at || (dk.pausedAt || 0) > at) return;   // (or it was paused / pressed again meanwhile)
-    dk.note = `Deck ${k + 1} didn't start (details in ~/Library/Logs/DJDeck.log)`; renderHead(k);
+    dk.note = `Deck ${k + 1} didn't start (details in ~/Library/Logs/PhraseDJ.log)`; renderHead(k);
     post({ cmd: "dd.state", why: `deck ${k + 1} PLAY didn't start · page: ${dk.uuid} sync ${dk.sync} pitch ${dk.pitch.toFixed(2)} t ${dk.t.toFixed(3)} · last report ${Math.round(performance.now() - D[k].at)} ms ago` });
   }, 700 + start * 1000); dk.playing = true; dk.at = performance.now(); renderTransport(k);
 }
@@ -1971,10 +1976,37 @@ function moveBox(k, a, done) {
   dk.boxIn = true;
 }
 
+// Automatic jumps are a separate pad bank. Never include them in saved cues or loops.
+let structureOn = true;
+try { structureOn = localStorage.getItem("djay.structureCues") !== "0"; } catch (_) {}
+const cueSwitch = $("auto-cues");
+cueSwitch.setAttribute("aria-pressed", String(structureOn));
+function showAutoCues(on) {
+  if (on === structureOn) return;
+  structureOn = on;
+  cueSwitch.setAttribute("aria-pressed", String(on));
+  for (const k of DECKS) {
+    // Replacing a held pad loses its pointer-up event.
+    const heldPad = D[k].preview?.n ?? D[k].cueLatch;
+    if (heldPad != null) hotCueUp(k, heldPad);
+    PADEDIT[k]?.finish(true);
+    renderPads(k);
+  }
+}
+cueSwitch.onclick = () => {
+  showAutoCues(!structureOn);
+  try { localStorage.setItem("djay.structureCues", structureOn ? "1" : "0"); } catch (_) {}
+};
+addEventListener("storage", e => {
+  if (e.key === "djay.structureCues") showAutoCues(e.newValue !== "0");
+});
+
 // hot cues: the song's (yours, kept in Phrase DJ, or djay's when you've none: the server sends whichever it uses), plus
 // any carried over from the other deck mode before they were saved
 function cuesOf(k) {
-  const dk = D[k], m = new Map();
+  const dk = D[k];
+  if (dk.structureCues) return dk.structureCues;
+  const m = new Map();
   for (const c of (dk.info && dk.info.cues) || []) if (c.hotcue >= 1 && c.hotcue <= 8) m.set(c.hotcue, { ...c, session: false });
   for (const [n, c] of dk.hot) m.set(n, c);
   return m;
@@ -1996,7 +2028,7 @@ function notYet(k, t) {
 // A hot cue set or cleared: kept in Phrase DJ at once (phrase_cues: from then on the song's cues are yours, here and in
 // every mode; djay's library is never written). Every deck with the song shows the change.
 function keepCues(k, edit) {
-  const dk = D[k], u = dk.uuid; if (!dk.info || !u) return;
+  const dk = D[k], u = dk.uuid; if (!dk.info || !u || dk.structureCues) return;
   const m = cuesOf(k); edit(m);
   const list = [...m.values()].map(({ session, ...c }) => c).sort((a, b) => a.hotcue - b.hotcue);
   for (const j of DECKS) if (D[j].uuid === u && D[j].info) { D[j].info.cues = list.map(c => ({ ...c })); D[j].hot = new Map(); renderPads(j); }
@@ -2018,6 +2050,7 @@ function hotCue(k, n) {
   const dk = D[k]; if (!dk.info || busy(k)) return;
   const c = cuesOf(k).get(n);
   if (!c) {   // an empty pad: a hot cue here, or, looping, the loop saved on it
+    if (dk.structureCues) return;
     const q = dk.loop ? { hotcue: n, time: +Math.max(0, timeAtBeat(dk.info, dk.loop.a)).toFixed(4), endTime: +timeAtBeat(dk.info, dk.loop.b).toFixed(4), name: "" }
                       : { hotcue: n, time: +Math.max(0, snap(k, tNow(k))).toFixed(4), name: "" };
     keepCues(k, m => m.set(n, q));
@@ -2208,7 +2241,7 @@ function buildDeck(k) {
   const el = $(`deck${k}`);
   el.innerHTML = `
     <div class="dhead"><span class="dnum">${k + 1}</span><img class="dart" alt="" aria-hidden="true" hidden>
-      <div class="tt"><div class="t">Drop a song here</div><div class="a"><span class="an"></span><span class="note"></span></div>
+      <div class="tt"><div class="t">Drop a song here</div><div class="a"><strong class="section-name"></strong><span class="an"></span><span class="note"></span></div>
         <div class="anz" hidden><span class="anl">Analysing</span><span class="anbar" role="progressbar" aria-label="Analysing the song" aria-valuemin="0" aria-valuemax="100"><b></b></span><button type="button" class="anskip" title="Play it now, with no beat grid (SYNC, loops and beat jumps off); its analysis carries on, and the deck takes its beat grid when it's stopped">Load without analysis</button></div></div>
       <div class="reads">
         <div class="rd" title="Tempo now (the song's own × its speed), and how far from the song's own tempo"><span class="l">BPM</span><span class="v bpm"><span class="bn">–</span><small class="bpc"></small></span></div>
@@ -2249,6 +2282,9 @@ function buildDeck(k) {
       <button type="button" class="mini pr" title="Back to the song's tempo">0</button>
     </div></div>`;
   const dk = D[k];
+  // Sample the buffer on hover so normal fluctuations don't redraw the deck header.
+  const artist = el.querySelector(".tt .a");
+  artist.onmouseenter = () => { artist.title = [dk.note, liveTitle(dk)].filter(Boolean).join(" · "); };
   el.querySelector(".play").onclick = () => {
     post({ cmd: "log", msg: `twodeck: deck ${k + 1} PLAY button (shows ${dk.playing ? "playing → pause" : "paused → play"}; loading ${dk.loading}, sync ${dk.sync})` });
     if (dk.preview) play(k); else if (dk.playing) pause(k); else play(k);   // (Play while a hot cue is held: it plays on)
@@ -2502,7 +2538,7 @@ function renderHead(k) {
   el.querySelector(".tt .an").textContent = I ? I.artist || "" : !an && dk.loading && dk.coming ? dk.coming.artist || "" : "";
   const note = [dk.note, liveText(dk)].filter(Boolean).join(" · ");
   el.querySelector(".tt .note").textContent = note;   // on the artist's line, so the deck never grows
-  el.querySelector(".tt .a").title = [dk.note, liveTitle(dk)].filter(Boolean).join(" · ");   // (the whole of it)
+  el.querySelector(".tt .a").title = dk.note || "";
   const az = el.querySelector(".tt .anz"); el.querySelector(".tt .a").hidden = !!an; az.hidden = !an; el.querySelector(".dhead").classList.toggle("analysing", !!an);
   if (an) {
     az.querySelector(".anl").textContent = an.wait ? "Waiting to analyse" : "Analysing";
@@ -2527,10 +2563,10 @@ function renderHead(k) {
 const keyDrift = k => { const dk = D[k]; return dk.klock === false ? 12 * Math.log2(dk.sync && leadOf(k) >= 0 ? matchRate(k) : pitchRate(k)) : 0; };
 function renderKey(k) {
   const el = $(`deck${k}`), dk = D[k], I = dk.info, dr = keyDrift(k); dk.kd = Math.round(dr * 10);
-  const est = I && I.keyIndex == null && I.keyEstimate != null;   // (Phrase's estimate: shown, marked, and nothing syncs or matches on it)
+  const est = I && I.keyIndex == null && I.keyEstimate != null;   // (Phrase's estimate: shown, but nothing syncs or matches on it)
   const ki = I ? keyShift(est ? I.keyEstimate : I.keyIndex, dk.key + Math.round(dr)) : null, kk = keyOf(ki);
   const tot = dk.key + dr, tag = dr && Math.abs(tot) >= 0.05 ? ` ${tot > 0 ? "+" : "−"}${Math.abs(tot).toFixed(1)}` : dk.key ? ` ${semis(dk.key)}` : "";
-  el.querySelector(".keyv").innerHTML = kk ? `${est ? "~" : ""}${esc(kk.name)}<small>${kk.camelot}${tag}</small>` : "–";
+  el.querySelector(".keyv").innerHTML = kk ? `${esc(kk.name)}<small>${kk.camelot}${tag}</small>` : "–";
   el.querySelector(".k0").setAttribute("aria-pressed", String(!!dk.key));
   const ks = el.querySelector(".ksync"); ks.setAttribute("aria-pressed", String(!!dk.ksync));
   if (FOUR) ks.title = dk.ksync ? `Key sync: in deck ${dk.kref + 1}'s key (the same Camelot number), following it. Press to go back to the song's own key`
@@ -2573,10 +2609,14 @@ function renderTransport(k) {
   if (dk.klock === false && Math.round(keyDrift(k) * 10) !== dk.kd) renderKey(k);   // (key lock off: the key reading follows the speed)
 }
 function renderPads(k) {
+  const auto = structureOn && D[k].info?.structureCues;
+  D[k].structureCues = auto?.length ? new Map(auto.map(c => [c.hotcue, c])) : null;
   const el = $(`deck${k}`), pads = el.querySelector(".pads"), cs = cuesOf(k), has = !!D[k].info, mine = !!(D[k].info && D[k].info.cuesMine);
   pads.innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(n => {
     const c = cs.get(n), lp = c && c.endTime != null && c.endTime > c.time;
-    return c ? `<button type="button" class="pad${lp ? " loop" : ""}${c.name ? " named" : ""}" data-n="${n}" style="background:${cueColor(n)}" title="${esc(c.name || (lp ? `Loop ${n}` : `Hot cue ${n}`))} · ${mmss(c.time)}${lp ? `–${mmss(c.endTime)}` : ""}${mine ? "" : " (from djay)"} · right-click to rename or clear it">${c.name ? `<span class="pl">${esc(c.name)}</span>${n}` : n}</button>`
+    if (auto?.length && !c) return `<button type="button" class="pad empty" data-n="${n}" disabled title="No section cue">${n}</button>`;
+    const hint = auto?.length ? " · Auto cue from song structure" : `${mine ? "" : " (from djay)"} · right-click to rename or clear it`;
+    return c ? `<button type="button" class="pad${lp ? " loop" : ""}${c.name ? " named" : ""}" data-n="${n}" style="background:${cueColor(n)}" title="${esc(c.name || (lp ? `Loop ${n}` : `Hot cue ${n}`))} · ${mmss(c.time)}${lp ? `–${mmss(c.endTime)}` : ""}${hint}">${c.name ? `<span class="pl">${esc(c.name)}</span>${n}` : n}</button>`
       : `<button type="button" class="pad empty" data-n="${n}"${has ? "" : " disabled"} title="Set hot cue ${n} here (looping: saves the loop on it). Kept in Phrase DJ; djay's library isn't changed">${n}</button>`;
   }).join("");
   pads.querySelectorAll(".pad").forEach(b => {
@@ -2592,6 +2632,7 @@ function renderPads(k) {
 }
 // right-click a set pad: rename it or clear it (no menu on this page: cleared, as before)
 function padMenu(k, n, e) {
+  if (D[k].structureCues) { toast("Turn off Auto cues to edit your saved cues"); return; }
   if (!window.LibMarks) { clearCue(k, n); return; }
   const c = cuesOf(k).get(n); if (!c) return;
   LibMarks.menu([[c.name ? `Rename “${c.name}”…` : `Name hot cue ${n}…`, () => renameCue(k, n)], [`Clear hot cue ${n}`, () => clearCue(k, n)]], e.clientX, e.clientY);
@@ -3027,26 +3068,25 @@ function drawVU(id, obj) {
   }
   if (hold >= 0) { const y = h - obj.vuHold * M * seg; ctx.fillStyle = obj.vuHold > 0.9 ? cols[2] : css("--ink-2"); ctx.fillRect(0, Math.max(top, y), w, 2); }
 }
-// a tempo readout that doesn't flicker: smoothed (slowly through small wobbles, fast through a real move), and the shown
-// number only moves once the smoothed tempo is 3/4 of a step (0.075 BPM) away from it; a big change (a new song, a
-// tempo fader pulled) shows at once
+// Smooth small changes before rounding so the readout doesn't flicker. Keep the grid exact.
 function steadyBpm(dk, v, id) {
   let s = dk.bpmShown;
-  if (!s || s.id !== id || Math.abs(v - s.avg) > 1.5) s = dk.bpmShown = { id, avg: v, shown: Math.round(v * 10) / 10 };
+  if (!s || s.id !== id || Math.abs(v - s.avg) > 1.5) s = dk.bpmShown = { id, avg: v };
   s.avg += (v - s.avg) * (Math.abs(v - s.avg) > 0.25 ? 0.25 : 0.05);   // a real move follows fast; a wobble doesn't
-  if (Math.abs(s.avg - s.shown) >= 0.075) s.shown = Math.round(s.avg * 10) / 10;
-  return s.shown;
+  return Math.round(s.avg);
 }
 function readouts(k) {
   const el = $(`deck${k}`), dk = D[k], I = dk.info;
   const t = tNow(k), r = dk.playing ? dk.shownRate : drawRate(k);
   const set = (sel, v, html) => { const e = el.querySelector(sel); if (e.dataset.v !== v) { e.dataset.v = v; if (html) e.innerHTML = v; else e.textContent = v; } };
+  const section = I?.sections?.find(s => t >= s.start && t < s.end);
+  set(".section-name", I && structureOn && !dk.structureCues ? "Saved cues only" : section?.note || section?.type || "");
   const mul = dk.sync && leadOf(k) >= 0 ? mulOf(k) : 1;
   // (synced: the master's tempo (× half / double), as heard. Its own BPM × its speed isn't, on a grid that drifts:
   // the engine speeds it beat by beat to land on the master's beats, so a live song synced to 117 read 113.5; no grid: –)
   const lead = dk.sync ? leadOf(k) : -1, LI = lead >= 0 && D[lead].info;
   const heard = !(I && I.bpm) ? 0 : LI ? LI.bpm * (D[lead].playing ? D[lead].shownRate : drawRate(lead)) * mul : I.bpm * r;
-  set(".bpm", heard ? `<span class="bn">${steadyBpm(dk, heard, dk.uuid).toFixed(1)}</span><small class="bpc">${pitchText(pitchShown(k))}</small>` : `<span class="bn">–</span><small class="bpc"></small>`, true);   // (no song: the same width)
+  set(".bpm", heard ? `<span class="bn">${steadyBpm(dk, heard, dk.uuid)}</span><small class="bpc">${pitchText(pitchShown(k))}</small>` : `<span class="bn">–</span><small class="bpc"></small>`, true);   // (no song: the same width)
   set(".rd:first-child .l", I ? `BPM${mul !== 1 ? `<span class="mul" title="Synced at ${mul === 2 ? "double" : "half"} time: ${mul === 2 ? "two of its beats to one" : "one of its beats to two"} of deck ${LEAD + 1}'s">${mul === 2 ? "×2" : "½"}</span>` : ""}` : "BPM", true);   // (synced at double / half time: the badge beside the label, where it fits)
   const kc = el.querySelector(".kcrown"), kmaster = !!(I && DECKS.some(j => j !== k && D[j].ksync && D[j].kref === k));
   if (kc.hasAttribute("hidden") === kmaster) kc.toggleAttribute("hidden", !kmaster);
@@ -3694,7 +3734,7 @@ if (q.get("selftest") === "widest") setTimeout(() => {
   for (const k of DECKS) {
     const el = $(`deck${k}`), put = (sel, h) => { const e = el.querySelector(sel); e.innerHTML = h; return e; };
     const fit = (name, e) => `${name} ${e.scrollWidth}/${e.clientWidth}${e.scrollWidth > e.clientWidth + 1 ? " CUT" : ""}`;
-    const bl = put(".rd:first-child .l", `BPM<span class="mul">×2</span>`), b = put(".bpm", `<span class="bn">188.8</span><small class="bpc">−50.00%</small>`), ky = put(".keyv", "F♯m<small>11A −12</small>"), tm = put(".time", "−19:59.9");
+    const bl = put(".rd:first-child .l", `BPM<span class="mul">×2</span>`), b = put(".bpm", `<span class="bn">188</span><small class="bpc">−50.00%</small>`), ky = put(".keyv", "F♯m<small>11A −12</small>"), tm = put(".time", "−19:59.9");
     put(".tt .t", "Doesn’t Just Happen (Extended Club Version)"); put(".tt .an", "James Blake & Dave");
     const hd = el.querySelector(".dhead"), mul = bl.querySelector(".mul").getBoundingClientRect(), tt = el.querySelector(".tt").getBoundingClientRect();
     out.push(`deck ${k + 1}: ${fit("bpm", b)} · ${fit("bpm label", bl)} · ${fit("key", ky)} · ${fit("time", tm)} · ${fit("header", hd)}${mul.left < tt.right ? " · ×2 OVER THE TITLE" : ""}`);
@@ -4035,6 +4075,22 @@ if (q.get("selftest") === "fxpost") setTimeout(() => {
   [1, 2].forEach(slot => post({ cmd: "dd.fx", deck: k, slot, type: 0, p1: 0.5, p2: 0.5, mix: 0 }));   // (the test's engine only: nothing saved)
   run("echo", 1, 0); run("flanger", 3, 3000); run("none", 0, 6000);
   setTimeout(() => { fx(0, 0); D[k].fader = 1; applyVol(k); window.__adjEvent = o; post({ cmd: "log", msg: `selftest fxpost: master · ${res.join(" · ")}` }); }, 9000);
+}, 6000);
+// ?selftest=autocues&a=…: compare both pad banks on a song with sections, then restore the original choice.
+if (q.get("selftest") === "autocues") setTimeout(() => {
+  const info = D[0].info, before = localStorage.getItem("djay.structureCues"), saved = JSON.stringify(info?.cues);
+  if (structureOn) cueSwitch.click();
+  const pads = () => $("deck0").querySelector(".pads").innerHTML, original = pads();
+  cueSwitch.click();
+  const ok = info?.structureCues?.length && info.structureCues.every(c =>
+    $("deck0").querySelector(`.pad[data-n="${c.hotcue}"] .pl`)?.textContent === c.name);
+  setTimeout(() => {
+    cueSwitch.click();
+    const restored = original === pads() && saved === JSON.stringify(info?.cues);
+    if (before !== "0") cueSwitch.click();
+    if (before == null) localStorage.removeItem("djay.structureCues");
+    post({ cmd: "log", msg: `selftest autocues: ${ok && restored ? "OK" : "FAIL"} · ${info?.structureCues?.length} auto cues, saved pads restored: ${restored}` });
+  }, 5000);
 }, 6000);
 // ?selftest=hotcue&a=…: deck 1 stopped; hot cue 2 held 1.5 s and let go (it should play while held, then stop back at the
 // cue); then held again with Play pressed during it, and let go (it should play on)

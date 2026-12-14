@@ -1,4 +1,4 @@
-"""SCNet (starrytong, MIT: LICENSE here; scnet.py and separation.py as in ZFTurbo's Music-Source-Separation-Training,
+"""SCNet (starrytong, MIT: LICENSE here; scnet.py and separation.py adapted from ZFTurbo's Music-Source-Separation-Training,
 MIT), small, trained on MUSDB18's training songs only (that repo's release v.1.0.6). Best averages its bass with
 BS-RoFormer's: half a dB to a dB closer to the real bass on MUSDB18's test songs, 42 of 50 better (stembench/report.html).
 """

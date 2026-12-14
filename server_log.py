@@ -72,8 +72,8 @@ def setup():
     sys.stderr = Stamped(sys.stderr)
     # A crash (segfault, abort) dumps every thread's stack to the log. And for a hang: `kill -USR1 <pid>` dumps every
     # thread's stack there too, without stopping the server (faulthandler writes straight to the fd, unstamped).
-    faulthandler.enable(file=sys.__stderr__, all_threads=True)
-    faulthandler.register(signal.SIGUSR1, file=sys.__stderr__, all_threads=True)
+    faulthandler.enable(all_threads=True)
+    faulthandler.register(signal.SIGUSR1, all_threads=True)
     threading.excepthook = _thread_exception
 
 

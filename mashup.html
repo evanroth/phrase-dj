@@ -459,12 +459,12 @@ async function start() {
       for (const [g, v] of Object.entries(got.gains || {})) if (["V", "D", "B"].includes(g) && v < 0.5) OVR.set(`0${g}`, { value: 0, beat: b0, uuid: D[0].uuid });
       if (got.gains) PART[0] = { uuid: D[0].uuid, OT: got.gains.OT ?? 1, BA: got.gains.BA ?? 1 };
       recordPlay(first, Math.max(0, barAt(I, got.t)), 0); logTrack("beat", I, key);
-      log(`carried on ${I.title} at ${got.t.toFixed(2)} s, ${bpm.toFixed(1)} BPM`);
+      log(`carried on ${I.title} at ${got.t.toFixed(2)} s, ${Math.round(bpm)} BPM`);
       S.carriedIn = true;
     }
   }
   if (!LIB.pl[0] || !LIB.pl[1]) { S.waiting = true; say(`Choose a playlist of <b>instrumentals</b> and one of <b>acapellas</b> (right): MASHUP ${S.carriedIn ? "takes over" : "starts"} when both are set`);
-    stage(S.carriedIn ? null : "choose", "Choose your playlists", `MASHUP needs a playlist of <b>instrumentals</b> (their beats) and one of <b>acapellas</b> (their vocals). Pick them on the right, or in Settings ▸ AUTO-MODE &amp; MASHUP: it starts as soon as both are set.`); return; }
+    stage(S.carriedIn ? null : "choose", "Choose your playlists", `MASHUP needs a playlist of <b>instrumentals</b> (their beats) and one of <b>acapellas</b> (their vocals). Pick them on the right, or in Settings ▸ Auto mode &amp; Mashup: it starts as soon as both are set.`); return; }
   S.waiting = false; saveLibPrefs();
   if (S.carriedIn) { say("Choosing an acapella…"); return; }   // tick plans the first acapella over it
   await openPair(false);
@@ -498,7 +498,7 @@ async function openPair(again) {
   stage(null);
   post({ cmd: "mash.start", inst: 0, frame: frameOfBar(I, r.instEntry), bpm: r.tempo });
   recordPlay(r.inst, r.instEntry, 0); logTrack("beat", I, r.instShift || 0);
-  log(`${again ? "started again" : "opened"}: ${I.title} at bar ${r.instEntry + 1}, ${r.tempo.toFixed(1)} BPM (the acapella's), then ${r.voc}`);
+  log(`${again ? "started again" : "opened"}: ${I.title} at bar ${r.instEntry + 1}, ${Math.round(r.tempo)} BPM (the acapella's), then ${r.voc}`);
 }
 async function reopen() {
   post({ cmd: "adj.stop" });
@@ -638,7 +638,7 @@ function buildMoves(pl, thr = null) {
   const cueFrame = oF(lo, -pre);
   pl.cue = { frame: cueFrame, pre };
   moves.push({ clock: m, frame: cueFrame, target: o, kind: "cue", beat: barBeat(I, li) - pre * mul, atClockBeat: barBeat(O, lo) - pre, mul });
-  if (pl.kind === "vocal" && Math.abs(pl.tempo.toBPM - pl.tempo.fromBPM) > 0.05) {
+  if (pl.kind === "vocal" && Math.round(pl.tempo.toBPM) !== Math.round(pl.tempo.fromBPM)) {
     const r0 = Math.min(pl.tempo.fromOBar, lo - 1);
     moves.push({ clock: m, frame: oF(r0), target: m, kind: "tempoRamp", fromBeat: barBeat(O, r0), toBeat: barBeat(O, lo), bpm0: pl.tempo.fromBPM, bpm1: pl.tempo.toBPM });
   }
@@ -875,7 +875,7 @@ function logTrack(kind, info, shift) {
   if (!X.on || !info) return;
   const key = keyOf(keyShift(info.keyIndex, shift || 0));
   X.list.push(`${mmss((X.frames + X.chunk) / SR, 0).padStart(5, "0")}  ${kind === "vocal" ? "vocals      " : "instrumental"}  ${info.artist ? `${info.artist} – ` : ""}${info.title}` +
-    `  (${info.bpm.toFixed(1)} BPM${key ? `, ${key.name} ${key.camelot}` : ""}${shift ? `, music ${semis(shift)}` : ""})`);
+    `  (${Math.round(info.bpm)} BPM${key ? `, ${key.name} ${key.camelot}` : ""}${shift ? `, music ${semis(shift)}` : ""})`);
 }
 function beginExport(name) {
   const now = new Date(), stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
@@ -985,7 +985,7 @@ function renderLib(k) {
     const hm = ref && it.bpm ? [0.5, 1, 2].reduce((a, x) => Math.abs(it.bpm / (x * ref) - 1) < Math.abs(it.bpm / (a * ref) - 1) ? x : a, 1) : 1;
     const ready = it.stem === "done", key = keyOf(it.key), d = ref && it.bpm ? (it.bpm / (hm * ref) - 1) * 100 : null;
     const cls = [ready ? "" : "off", here.includes(it.uuid) ? "cur" : "", pick && it.uuid === pick.uuid ? "up" : ""].filter(Boolean).join(" ");
-    const meta = ready ? `<b>${it.bpm ? (+it.bpm).toFixed(1) : "–"}</b>${d != null ? ` <span class="${Math.abs(d) > lim * 100 ? "far" : ""}"${hm !== 1 ? ` title="At ${hm < 1 ? "half" : "double"} tempo"` : ""}>${hm !== 1 ? (hm < 1 ? "½× " : "2× ") : ""}${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%</span>` : ""}<br>${key ? key.camelot : ""}` : "no stems";
+    const meta = ready ? `<b>${it.bpm ? Math.round(it.bpm) : "–"}</b>${d != null ? ` <span class="${Math.abs(d) > lim * 100 ? "far" : ""}"${hm !== 1 ? ` title="At ${hm < 1 ? "half" : "double"} tempo"` : ""}>${hm !== 1 ? (hm < 1 ? "½× " : "2× ") : ""}${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%</span>` : ""}<br>${key ? key.camelot : ""}` : "no stems";
     return `<li class="${cls}${LM && LM.isExcluded(it.uuid) ? " lm-off" : ""}">${LM ? LM.cell(it.uuid, it) : ""}<button type="button" data-u="${esc(it.uuid)}"${ready ? "" : ` aria-disabled="true" title="Separate its stems first (track viewer)"`}>` +
       `<span class="t">${esc(it.title || "–")}</span><span class="m">${meta}</span><span class="a">${esc(it.artist || "")}</span></button></li>`;
   }).join("");
@@ -1438,13 +1438,13 @@ function updateHeaders() {
     let bpm = null;
     if (I) { const x = Math.floor(beatIndexAt(I, dk.t)), bl = (timeAtBeat(I, x + 4) - timeAtBeat(I, x - 4)) / 8;   // over 8 beats
       bpm = steadyBpm(dk, dk.playing && bl > 0 ? 60 / bl * dk.rate : I.bpm, dk.uuid); }
-    const tv = I ? `${bpm.toFixed(1)}<small>BPM</small>` : "–", te = el.querySelector(".tempo"); if (te.innerHTML !== tv) te.innerHTML = tv;
+    const tv = I ? `${bpm}<small>BPM</small>` : "–", te = el.querySelector(".tempo"); if (te.innerHTML !== tv) te.innerHTML = tv;
     { const tl = te.previousElementSibling, lv = `Tempo${I ? speedChip(dk) : ""}`; if (tl && tl.innerHTML !== lv) tl.innerHTML = lv; }   // (how far from its own tempo: beside the label, where it fits)
     // the key as heard: an instrumental's music (retuned to fit the acapella), an acapella's vocals (as they are)
-    // (Phrase DJ's estimate when djay has no key: shown with ~, never retuned to: mashup.py _rng)
+    // (Phrase DJ's estimate when djay has no key: never retuned to: mashup.py _rng)
     const est = I && I.keyIndex == null && I.keyEstimate != null;
     const kb = el.querySelector(".key"), sh = isVoc(k) ? dk.shift.vocals : dk.shift.music, now = I ? keyOf(keyShift(est ? I.keyEstimate : I.keyIndex, sh)) : null;
-    const kh = now ? `${est ? "~" : ""}${esc(now.name)}<small>${now.camelot}${sh ? ` · ${semis(sh)}` : ""}</small>` : "–";
+    const kh = now ? `${esc(now.name)}<small>${now.camelot}${sh ? ` · ${semis(sh)}` : ""}</small>` : "–";
     if (kb.innerHTML !== kh) kb.innerHTML = kh;
     const t = I ? Math.max(0, dk.t) : 0;
     el.querySelector(".tp-time .l").textContent = UI.countUp ? "Elapsed" : "Remaining";
@@ -1457,7 +1457,7 @@ function updateHeaders() {
       const n = pl.startOBar - ob, what = `${pl.style === "C" ? "swap" : `drums first · ${pl.lengthBars} bars`} · phrases ${pl.align.matched}/${pl.align.points} aligned${pl.key && pl.key.in ? ` · its music ${semis(pl.key.in)}` : ""}`;
       say(n > 0 ? `<b>New instrumental</b>: ${title} in <b>${n} bar${n === 1 ? "" : "s"}</b> · ${what}` : ob < pl.endOBar ? `<b>Instrumental change</b> → ${title} · ${what}` : `${title} takes over as the instrumental`);
     } else {
-      const n = pl.inOBar - ob, tp = Math.abs(pl.tempo.toBPM - pl.tempo.fromBPM) > 0.05 ? ` · tempo ${pl.tempo.fromBPM.toFixed(1)} → ${pl.tempo.toBPM.toFixed(1)}` : "";
+      const n = pl.inOBar - ob, tp = Math.round(pl.tempo.toBPM) !== Math.round(pl.tempo.fromBPM) ? ` · tempo ${Math.round(pl.tempo.fromBPM)} → ${Math.round(pl.tempo.toBPM)}` : "";
       const what = `${pl.gap ? `after ${pl.gap} bars of the instrumental alone` : pl.vout != null ? "straight after" : "over the instrumental"} · phrases ${pl.align.matched}/${pl.align.points} aligned${tp}${pl.key && pl.key.instMusic != null && pl.key.instMusic !== S.oShift ? ` · instrumental's music ${semis(pl.key.instMusic)}` : ""}`;
       say(n > 0 ? `<b>New vocals</b>: ${title} in <b>${n} bar${n === 1 ? "" : "s"}</b> · ${what}` : `${title} sings`);
     }
@@ -1997,7 +1997,7 @@ if (q.get("selftest") === "half") {
       const lim = side ? PARAMS.stretchMax : PARAMS.stretchMax, here = D.map(d => d.uuid);
       const it = (LIB.items[side] || []).find(x => x.stem === "done" && x.bpm && !here.includes(x.uuid) && !tried.has(x.uuid) &&
         [0.5, 2].some(m => Math.abs(x.bpm / (m * (side ? S.tempo : S.tempo)) - 1) <= lim * 0.9));
-      if (it) { tried.add(it.uuid); pickNext(side, it); log(`halftest: next ${side ? "acapella" : "instrumental"} ${it.title} (${(+it.bpm).toFixed(1)} BPM, set at ${S.tempo.toFixed(1)})`); }
+      if (it) { tried.add(it.uuid); pickNext(side, it); log(`halftest: next ${side ? "acapella" : "instrumental"} ${it.title} (${Math.round(it.bpm)} BPM, set at ${S.tempo.toFixed(1)})`); }
     }
     const pl = S.plan;
     if (pl && (pl.mul || 1) !== 1 && !pl.halfLogged) { pl.halfLogged = true; log(`halftest: planned ${pl.kind} at ×${pl.mul}: ${(pl.timeline || []).join(" · ")}`);

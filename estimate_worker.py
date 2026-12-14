@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Works out a song's beat grid and key from its audio, for djay_server's estimate queue. Reads one JSON line per song
+"""Works out a song's beat grid and key from its audio, for phrasedj_server's estimate queue. Reads one JSON line per song
 on stdin ({"uuid", "path", "algorithm"}), answers one JSON line on stdout, one song at a time, at low priority. Saves
 nothing. Runs in the stems Python (torch, librosa, beat_this, beatgrid):
 arch -arm64 stems/.venv/bin/python estimate_worker.py
@@ -16,9 +16,7 @@ import json
 import os
 import subprocess
 import sys
-import warnings
 
-warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "gridbench")]
 
@@ -73,8 +71,9 @@ def fold_tempo(g):
     put halfway between each two while too slow. The downbeat stays where it was."""
     b, fd = list(g["beats"]), g["firstDownBeatIndex"]
     for _ in range(3):
-        bpm = 60 / steady_step(b)
-        if bpm >= TEMPO_HI and len(b) >= 36:
+        # Rounded beat times can push a track just outside the range at either end.
+        bpm = round(60 / steady_step(b), 1)
+        if bpm > TEMPO_HI and len(b) >= 36:
             b, fd = _halve(b, fd)
         elif bpm < TEMPO_LO:
             b, fd = _double(b, fd)
@@ -109,12 +108,13 @@ def fluid(g):
         steady = np.concatenate([np.repeat(steady[:1], 4), steady, np.repeat(steady[-1:], 4)])
         b = np.where(steady, savgol_filter(b, 9, 2), b)
     fd, n = g["firstDownBeatIndex"], g["beatsPerBar"]
-    out = list(b[:fd])
-    for i in range(fd, len(b) - n, n):
-        out += list(np.linspace(b[i], b[i + n], n, endpoint=False))
-    out += list(b[len(out):])
-    drop = int(sum(x < 0 for x in out))   # (the shift can move the first beat before the start)
-    return {**g, "beats": [round(float(x), 4) for x in out[drop:]], "firstDownBeatIndex": (fd - drop) % n}
+    # Fit complete bars together. Keep the pickup and unfinished last bar as played.
+    downbeats = b[fd::n]
+    if len(downbeats) > 1:
+        end = fd + (len(downbeats) - 1) * n
+        b[fd:end] = np.linspace(downbeats[:-1], downbeats[1:], n, endpoint=False, axis=1).ravel()
+    drop = int(np.searchsorted(b, 0))   # the shift can move the first beat before the start
+    return {**g, "beats": [round(float(x), 4) for x in b[drop:]], "firstDownBeatIndex": (fd - drop) % n}
 
 
 def beatgrid_grid(path):
@@ -188,6 +188,7 @@ def estimate(path, algorithm="hybrid"):
         g = {**bg, "phaseShare": (bt or {}).get("phaseShare"), "barsClean": (bt or {}).get("barsClean")}
         picked, model = "beatgrid", f"beatgrid-{importlib.metadata.version('beatgrid')}"
     else:
+        assert bt is not None  # beat_this_grid failed only if we had a beatgrid result
         g, picked, model = bt, "beat_this", f"beat_this-{MODEL} fluid"
     g["bpm"] = round(60 / steady_step(g["beats"]), 2)
     key, margin = pg.detect_key_learned(y, pg.audio.SR)

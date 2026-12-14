@@ -151,7 +151,7 @@ class SUlayer(nn.Module):
 
         # Initializing convolutional layers for each band
         self.convtrs = nn.ModuleList([
-            nn.ConvTranspose2d(channels_in, channels_out, [config['kernel'], 1], [config['stride'], 1])
+            nn.ConvTranspose2d(channels_in, channels_out, (config['kernel'], 1), (config['stride'], 1))
             for _, config in band_configs.items()
         ])
 
@@ -284,13 +284,11 @@ class SCNet(nn.Module):
             'kernel': conv_kernel,
         }
 
-        self.stft_config = {
-            'n_fft': nfft,
-            'hop_length': hop_size,
-            'win_length': win_size,
-            'center': True,
-            'normalized': normalized
-        }
+        # The checkpoint uses a rectangular window. Keep it on the model's device across chunks.
+        self.nfft = nfft
+        self.normalized = normalized
+        self.window: torch.Tensor
+        self.register_buffer("window", torch.ones(win_size), persistent=False)
 
         self.encoder = nn.ModuleList()
         self.decoder = nn.ModuleList()
@@ -334,7 +332,8 @@ class SCNet(nn.Module):
         # STFT
         L = x.shape[-1]
         x = x.reshape(-1, L)
-        x = torch.stft(x, **self.stft_config, return_complex=True)
+        x = torch.stft(x, self.nfft, self.hop_length, self.window.numel(), self.window,
+                       normalized=self.normalized, return_complex=True)
         x = torch.view_as_real(x)
         x = x.permute(0, 3, 1, 2).reshape(x.shape[0] // self.audio_channels, x.shape[3] * self.audio_channels,
                                           x.shape[1], x.shape[2])
@@ -355,7 +354,8 @@ class SCNet(nn.Module):
         x = self.separation_net(x)
 
         # decoder
-        for fusion_layer, su_layer in self.decoder:
+        for block in self.decoder:
+            fusion_layer, su_layer = block.children()
             x = fusion_layer(x, save_skip.pop())
             x = su_layer(x, save_lengths.pop(), save_original_lengths.pop())
 
@@ -364,7 +364,8 @@ class SCNet(nn.Module):
         x = x.view(B, n, -1, Fr, T)
         x = x.reshape(-1, 2, Fr, T).permute(0, 2, 3, 1)
         x = torch.view_as_complex(x.contiguous())
-        x = torch.istft(x, **self.stft_config)
+        x = torch.istft(x, self.nfft, self.hop_length, self.window.numel(), self.window,
+                        normalized=self.normalized)
         x = x.reshape(B, len(self.sources), self.audio_channels, -1)
 
         x = x[:, :, :, :-padding]

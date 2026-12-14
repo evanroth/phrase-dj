@@ -1,5 +1,6 @@
 """Name the sections: repeat groups (internal), section types, and in/out events."""
 import re
+from typing import TypedDict
 
 import numpy as np
 from scipy.cluster.hierarchy import fcluster, linkage
@@ -89,14 +90,17 @@ def letters(feats, bounds, max_letters=7, E=None):
             D[i, j] = D[j, i] = 1 - float(np.diagonal(E[a:a + L, c:c + L]).mean())
     D = np.maximum(D, 0)
     Z = linkage(squareform(D, checks=False), "average")
-    best = None
-    for k in range(2, min(max_letters, n_sec - 1) + 1):
+    if max_letters < 2:
+        return ["A"] * n_sec
+    best = fcluster(Z, 2, "maxclust")
+    score = silhouette(D, best)
+    for k in range(3, min(max_letters, n_sec - 1) + 1):
         lab = fcluster(Z, k, "maxclust")
         sc = silhouette(D, lab)
-        if best is None or sc > best[0] + 0.02:  # prefer fewer letters unless clearly better
-            best = (sc, lab)
+        if sc > score + 0.02:  # prefer fewer letters unless clearly better
+            score, best = sc, lab
     names, out = {}, []
-    for i in best[1]:
+    for i in best:
         if i not in names:
             names[i] = chr(ord("A") + len(names))
         out.append(names[i])
@@ -118,12 +122,20 @@ def merge_repeats(bounds, lets, keep=()):
     return sb, sl, inner
 
 
+class _SectionStats(TypedDict):
+    energy: float
+    drums: float
+    slope: float
+    vocals: float | None
+    letter: str
+
+
 def roles(bounds, lets, series):
     n_sec = len(lets)
     energy = series.get("energy", np.zeros(bounds[-1]))
     drums = series.get("drums", np.zeros(bounds[-1]))
     vocals = series.get("vocals")
-    sec = []
+    sec: list[_SectionStats] = []
     for (s, e), L in zip(zip(bounds, bounds[1:]), lets):
         en = float(energy[s:e].mean())
         slope = float(np.polyfit(np.arange(e - s), energy[s:e], 1)[0] * (e - s)) if e - s >= 3 else 0.0
@@ -134,26 +146,27 @@ def roles(bounds, lets, series):
     med_d = float(np.median([x["drums"] for x in sec]))
     counts = {L: lets.count(L) for L in set(lets)}
 
-    out = [None] * n_sec
+    out: list[tuple[str, float]] = []
+    rep = {}
     for i, x in enumerate(sec):
         # sparse = drums well below both the loudest and the typical section (songs with light drums
         # throughout, like a lot of country or folk, shouldn't read as one long breakdown)
         sparse = x["drums"] < 0.45 * max_d and x["drums"] < 0.6 * med_d
         if i == 0 and (sparse or x["energy"] < med_e or counts[x["letter"]] == 1) and n_sec > 2:
-            out[i] = ("intro", 0.7 if sparse else 0.5)
+            out.append(("intro", 0.7 if sparse else 0.5))
         elif i == n_sec - 1 and (sparse or x["energy"] < med_e or counts[x["letter"]] == 1) and n_sec > 2:
-            out[i] = ("outro", 0.7 if sparse else 0.5)
+            out.append(("outro", 0.7 if sparse else 0.5))
         elif sparse and 0 < i < n_sec - 1:
-            out[i] = ("breakdown", 0.6)
+            out.append(("breakdown", 0.6))
         elif x["slope"] > 0.25 and i + 1 < n_sec and sec[i + 1]["energy"] > x["energy"]:
-            out[i] = ("build", 0.5)
+            out.append(("build", 0.5))
+        else:
+            pos = bounds[i] / max(1, bounds[-1])
+            if counts[lets[i]] > 1:
+                rep.setdefault(lets[i], []).append(i)
+            out.append(("bridge", 0.35) if 0.4 < pos < 0.9 and counts[lets[i]] == 1 else ("section", 0.3))
 
     # repeated clusters among the remaining sections: loudest = chorus, others = verse
-    free = [i for i in range(n_sec) if out[i] is None]
-    rep = {}
-    for i in free:
-        if counts[lets[i]] > 1:
-            rep.setdefault(lets[i], []).append(i)
     if rep:
         bars = lambda L: sum(bounds[i + 1] - bounds[i] for i in rep[L])
         loud = max(rep, key=lambda L: np.mean([sec[i]["energy"] for i in rep[L]]))
@@ -174,10 +187,6 @@ def roles(bounds, lets, series):
                 verse = max(others, key=bars)
                 for i in rep[verse]:
                     out[i] = ("verse", 0.4)
-    for i in range(n_sec):
-        if out[i] is None:
-            pos = bounds[i] / max(1, bounds[-1])
-            out[i] = ("bridge", 0.35) if 0.4 < pos < 0.9 and counts[lets[i]] == 1 else ("section", 0.3)
     return out, sec
 
 

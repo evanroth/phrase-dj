@@ -25,7 +25,7 @@ import config
 config.WORK_DIR = str(HOME / "work")
 config.FEATURE_CACHE = str(HOME / "features")
 config.PHRASING_OUT = str(HOME / "phrasing")
-import djay_server as server
+import phrasedj_server as server
 import own_songs
 import phrase_grids
 import sidebar
@@ -100,7 +100,7 @@ class LocalAuto(unittest.TestCase):
             self.assertEqual(first["pending"], 1)
             self.assertEqual(set(first["unready"]), {NO_GRID, SAVED})
             self.assertEqual(first["missing"], [MISSING])
-            self.assertEqual(first["playable"], 4)  # Exclusions still apply.
+            self.assertEqual(first["candidates"], 5)  # Exclusions still apply. Files are checked on demand.
             second = server.autodj_next({"playlist": playlist, "current": A,
                                          "params": {"session": "local-check", "minAfter": 0}})
             self.assertEqual(second["next"], B)
@@ -114,7 +114,7 @@ class LocalAuto(unittest.TestCase):
         track, info = service.get(A)
         self.assertEqual(info["beats"], [i / 4 for i in range(96)])
         self.assertIsNone(track.lev)  # Original-audio features must not masquerade as measured stem levels.
-        bad = service.handle({"cmd": "next", "tracks": [NO_GRID], "params": {"session": "unready"}})
+        bad = service.handle({"cmd": "next", "tracks": {NO_GRID: {"paths": [paths[NO_GRID]], "bpm": None}}, "params": {"session": "unready"}})
         self.assertEqual(bad["ready"], 0)
         self.assertEqual(bad["unready"], [NO_GRID])
         self.assertIn("beat grid", bad["error"])
@@ -122,6 +122,33 @@ class LocalAuto(unittest.TestCase):
             server.mashup_next({"instPlaylist": playlist, "vocPlaylist": playlist})
             self.assertEqual(helper.call_args.args[0]["insts"], [SAVED])
             self.assertEqual(helper.call_args.args[0]["vocs"], [SAVED])
+
+    def test_structure_cues_follow_the_grid_and_respect_edits(self):
+        # A repeated groove hides a bass break and return inside one section.
+        for bpm in (90, 125, 175):
+            starts = [i * 240 / bpm for i in range(32)]
+            series = {"bass": np.repeat([.9, .1, .9, .9], 8)}
+            groove = {"start": 0, "end": 32 * 240 / bpm, "type": "Instrumental", "note": "",
+                      "drums": .8, "energy": .8, "bars": 32}
+            cues = service.analyze._structure_cues([groove], [0, 8, 16, 32], starts, series, groove["end"], False)
+            self.assertEqual([(c["time"], c["name"]) for c in cues],
+                             [(0, "Instrumental"), (round(starts[8], 3), "Breakdown"), (round(starts[16], 3), "Drop")])
+            pickup = dict(groove, start=60 / bpm, note="Pickup")
+            edited = service.analyze._structure_cues([pickup], [0, 8, 16, 32], starts, series, groove["end"], True)
+            self.assertEqual(edited, [{"hotcue": 1, "time": 60 / bpm, "name": "Pickup"}])
+
+    def test_phrase_cues_need_an_entrance_on_the_downbeat(self):
+        starts = list(range(0, 64, 2))
+        groove = dict(start=0, end=64, type="Instrumental", note="", drums=.7, energy=.8, bars=32)
+        vocals = np.repeat([0., .9, 0., 0.], 8)
+        # Bass arrives one bar late. Midrange alone can't identify a singer.
+        series = {"bass": np.r_[np.zeros(9), np.ones(23)], "vocals": vocals}
+        args = ([groove], [0, 8, 16, 24, 32], starts, series, 64, False)
+        self.assertEqual([c["name"] for c in service.analyze._structure_cues(*args)], ["Instrumental"])
+        cues = service.analyze._structure_cues(*args, vocal_stem=vocals)
+        self.assertEqual(cues[1], dict(hotcue=2, time=16, name="Vocals"))
+        vocals[9:] = 0
+        self.assertEqual(len(service.analyze._structure_cues(*args, vocal_stem=vocals)), 1)
 
     def test_no_vocals_are_not_no_track(self):
         raw = {"uuid": "1" * 32, "title": "Instrumental", "artist": "One", "bpm": 120, "bars": 32,
@@ -136,8 +163,8 @@ class LocalAuto(unittest.TestCase):
             self.assertEqual(plan["style"], "C")
             self.assertIn(plan["startOBar"], o.lines)
             self.assertIn(plan["inEntryBar"], i.lines)
-        with patch.object(service, "get", return_value=(incoming, {})), patch.object(service.tr, "load", return_value=raw):
-            got = service.handle({"cmd": "next", "tracks": [incoming.uuid], "params": {"session": "instrumental"}})
+        with patch.object(service, "get", return_value=(incoming, {})):
+            got = service.handle({"cmd": "next", "tracks": {incoming.uuid: {**raw, "paths": None}}, "params": {"session": "instrumental"}})
             self.assertEqual(got["next"], incoming.uuid)
             self.assertEqual(got["ready"], 1)
 
@@ -160,16 +187,33 @@ class LocalAuto(unittest.TestCase):
         self.assertGreaterEqual(int(got[0].uuid, 16), 106)
         self.assertEqual(len(tried), 11)  # Six failures, then five viable plans, not all twelve decodes.
 
+    def test_opener_skips_unavailable_fresh_song_before_repeating(self):
+        tracks = {u: {"title": u, "artist": "", "bpm": 240, "key": None, "paths": [paths[u]]} for u in (A, MISSING)}
+        result = service.handle({"cmd": "next", "tracks": tracks, "params": {
+            "session": "offline", "setNow": 30, "plays": [{"uuid": A, "at": 0}]}})
+        self.assertEqual(result["missing"], [MISSING])
+        self.assertEqual(result["next"], A)
+
+    def test_opener_leaves_other_files_unchecked(self):
+        tracks = {u: {"title": u, "artist": "", "bpm": 240, "key": None, "paths": [paths[u]]} for u in (A, MISSING)}
+        result = service.handle({"cmd": "next", "tracks": tracks, "params": {"session": "shortlist", "open": A}})
+        self.assertEqual(result["next"], A)
+        self.assertEqual(result["pending"], 1)
+        self.assertEqual(result["missing"], [])
+
     def test_disappearing_audio_is_not_selectable(self):
         original = paths[A]
         moved = original + ".away"
         os.rename(original, moved)
         try:
             self.assertFalse(next(i for i in server.playlist_detail(playlist)["items"] if i["uuid"] == A)["playable"])
-            with patch.object(server, "autodj", return_value={}) as helper:
-                result = server.autodj_next({"playlist": playlist})
-                self.assertNotIn(A, helper.call_args.args[0]["tracks"])
+            with patch.object(server, "autodj", side_effect=service.handle):
+                result = server.autodj_next({"playlist": playlist, "params": {"open": A, "session": "missing"}})
+                self.assertNotIn("next", result)
                 self.assertIn(A, result["missing"])
+                self.assertIn("no available local audio", result["error"])
+                result = server.autodj_next({"playlist": playlist, "params": {"session": "missing"}})
+                self.assertEqual(result["next"], B)
         finally:
             os.rename(moved, original)
 

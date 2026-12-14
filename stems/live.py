@@ -9,7 +9,7 @@ stereo float32 tracks of `frames` each, interleaved L R (as the app plays them):
 app decodes the mix into it; this reads the mix and writes the four stems. OTHER is always the mix less the other
 three, so the stems add up to the mix exactly and the app can switch between stems and mix without a seam.
 
-Two engines (the app's Settings ▸ Stems picks one):
+Three engines (the app's Settings ▸ Stems picks one):
 - stemgen: StemgenRT (https://github.com/sweetspotsoundsystem/stemgen-rt, v0.8.0 independent models), three small
   causal ONNX models on the CPU, ~5x real time on an M3 Max with one thread each. Its weights are CC BY-NC-SA 4.0
   (non-commercial), trained on MUSDB18-HQ and MoisesDB: stems/models/stemgenrt/ holds them, never the packaged app.
@@ -31,10 +31,11 @@ fadeIn / fadeOut: the stems just before `start` (after `end`) are already there,
 cross-faded into them over FADE frames, so no step where two jobs meet.
 """
 import json
-import mmap
+from multiprocessing.shared_memory import SharedMemory
 import os
 import sys
 import time
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -87,14 +88,10 @@ class Song:
     """One song's shared memory: tracks[k] is a (frames, 2) float32 view (0 the mix, then STEMS)."""
 
     def __init__(self, shm, frames):
-        import _posixshmem   # (not multiprocessing.shared_memory: its resource tracker unlinks what it didn't make)
-        fd = _posixshmem.shm_open(shm, os.O_RDWR, mode=0o600)
-        try:
-            self.map = mmap.mmap(fd, 5 * frames * 2 * 4)
-        finally:
-            os.close(fd)
+        # Swift owns the segment and unlinks it. SharedMemory adds the POSIX slash itself.
+        self.map = SharedMemory(name=shm.removeprefix("/"), track=False)
         self.frames = frames
-        self.tracks = np.ndarray((5, frames, 2), np.float32, buffer=self.map)
+        self.tracks = np.ndarray((5, frames, 2), np.float32, buffer=self.map.buf)
         self.stemgen = None    # StemgenRT's state for this song (its models carry on job to job)
 
     def mix(self, a, b):
@@ -111,21 +108,29 @@ class Song:
         n = self.frames
         lo, hi = (a - FADE if fade_in else a), (b + FADE if fade_out else b)
         lo, hi = max(0, lo), min(n, hi)
-        w = np.ones(hi - lo, np.float32)    # the new stems' share, frame by frame
-        if fade_in and lo < a:
-            w[:a - lo] = np.linspace(0, 1, a - lo + 2, dtype=np.float32)[1:-1]
-        if fade_out and hi > b:
-            w[hi - lo - (hi - b):] = np.linspace(1, 0, hi - b + 2, dtype=np.float32)[1:-1]
-        off = lo - (a - FADE)
-        for k, name in ((1, "drums"), (2, "bass"), (4, "vocals")):
-            new = est[name][:, off:off + hi - lo].T
-            old = self.tracks[k, lo:hi]
-            self.tracks[k, lo:hi] = old + (new - old) * w[:, None]
+        # Only the seams overlap previously separated audio. Don't read or blend the whole job.
+        if lo < a:
+            left = np.linspace(0, 1, a - lo + 2, dtype=np.float32)[1:-1, None]
+        if hi > b:
+            right = np.linspace(1, 0, hi - b + 2, dtype=np.float32)[1:-1, None]
         t = self.tracks
-        t[3, lo:hi] = t[0, lo:hi] - t[1, lo:hi] - t[2, lo:hi] - t[4, lo:hi]
+        end = FADE + b - a
+        for k, name in ((1, "drums"), (2, "bass"), (4, "vocals")):
+            new = est[name].T
+            t[k, a:b] = new[FADE:end]
+            if lo < a:
+                old = t[k, lo:a]
+                old += (new[FADE - (a - lo):FADE] - old) * left
+            if hi > b:
+                old = t[k, b:hi]
+                old += (new[end:end + hi - b] - old) * right
+        other = t[0, lo:hi] - t[1, lo:hi]
+        other -= t[2, lo:hi]
+        other -= t[4, lo:hi]
+        t[3, lo:hi] = other
 
     def close(self):
-        self.tracks = None
+        del self.tracks
         self.map.close()
 
 
@@ -175,7 +180,7 @@ class StemgenRT:
         for h in range(x.shape[1] // HOP):
             feed[audio] = x[None, :, h * HOP:(h + 1) * HOP]
             r = s.run(None, feed)
-            out[:, h * HOP:(h + 1) * HOP] = r[0][0, 0]
+            out[:, h * HOP:(h + 1) * HOP] = np.asarray(r[0])[0, 0]
             for nm, v in zip(names, r[1:]):
                 feed[nm] = v
         state.clear(); state.update({nm: feed[nm] for nm in names})
@@ -207,7 +212,8 @@ class StemgenRT:
             p, q = max(lo, base), min(hi, base + o.shape[1])
             y[:, p - lo:q - lo] = o[:, p - base:q - base]
             res[k] = y
-            tails[k] = o[:, -TAIL:]
+            # A view would keep the entire job alive between requests for every deck.
+            tails[k] = o[:, -TAIL:].copy()
         n = min(TAIL, end - HOP - base)
         st.update(fed=end, tail0=end - HOP - n, tail={k: t[:, -n:] for k, t in tails.items()})
         return res
@@ -221,8 +227,6 @@ class RoFormer:
         # (before torch: an MPS allocation over the cap raises an error rather than taking the Mac's memory; separate.py)
         os.environ.setdefault("PYTORCH_MPS_HIGH_WATERMARK_RATIO", "0.5")
         os.environ.setdefault("PYTORCH_MPS_LOW_WATERMARK_RATIO", "0.4")
-        import warnings
-        warnings.filterwarnings("ignore")
         import torch
         torch.set_num_threads(2)   # (its CPU side: two threads, not every core; the decks' audio comes first)
         import yaml
@@ -232,8 +236,12 @@ class RoFormer:
         d = models_dir()
         with open(os.path.join(d, name + ".yaml")) as f:
             cfg = yaml.load(f, Loader=yaml.FullLoader)
-        r = RoformerLoader().load_model(model_path=os.path.join(d, name + ".ckpt"), config=cfg, device="cpu")
-        if not getattr(r, "success", False):
+        # audio-separator probes the FFT shape with random noise. Actual audio uses its own window.
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", r"A window was not provided\. A rectangular window", UserWarning,
+                                    r"torch\.functional$")
+            r = RoformerLoader().load_model(model_path=os.path.join(d, name + ".ckpt"), config=cfg, device="cpu")
+        if not r.success or r.model is None:
             raise RuntimeError(getattr(r, "error_message", "BS-RoFormer didn't load"))
         self.torch = torch
         self.device = "mps" if torch.backends.mps.is_available() else "cpu"
@@ -261,8 +269,11 @@ class RoFormer:
         torch = self.torch
         lo, hi = a - FADE, b + FADE
         s, e = max(0, lo - self.CTX), min(song.frames, hi + self.CTX)
-        x = song.mix(s, e)
-        x = np.pad(x, ((0, 0), (0, (-x.shape[1]) % self.hop + self.hop)))   # (whole STFT hops, and one spare)
+        # Pad to whole STFT hops plus one spare, without copying the context twice.
+        size = e - s
+        x = np.empty((2, size + (-size) % self.hop + self.hop), np.float32)
+        x[:, :size] = song.tracks[0, s:e].T
+        x[:, size:] = 0
         try:
             with torch.inference_mode():
                 y = self.model(torch.from_numpy(x[None]).to(self.device))[0].float().cpu().numpy()
@@ -290,8 +301,6 @@ class SCNetSmall(RoFormer):
     def __init__(self):
         os.environ.setdefault("PYTORCH_MPS_HIGH_WATERMARK_RATIO", "0.5")
         os.environ.setdefault("PYTORCH_MPS_LOW_WATERMARK_RATIO", "0.4")
-        import warnings
-        warnings.filterwarnings("ignore")
         import torch
         torch.set_num_threads(2)   # (its CPU side: two threads; the decks' audio comes first)
         import scnet

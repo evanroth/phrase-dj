@@ -489,7 +489,7 @@ button.join { font-size: 12px; padding: 3px 8px; }
     <div class="ov-tools" id="ov-tools" hidden>
       <span class="trust" id="ph-trust" hidden></span>
       <button type="button" id="ge-open" title="Fix this song's beat grid (G)" aria-keyshortcuts="G">Grid <span class="ge-src" id="ge-src"></span></button>
-      <button type="button" id="dj-open" aria-haspopup="menu" title="DJSON: save this song's beat grid, key and sections as a file, or load one (Settings ▸ Meta-data)">DJSON</button>
+      <button type="button" id="dj-open" aria-haspopup="menu" title="DJSON: save this song's beat grid, key and sections as a file, or load one (Settings ▸ Metadata)">DJSON</button>
       <button type="button" id="tp-split" hidden title="Cut the section at the playhead, on the nearest beat (S)" aria-keyshortcuts="S">✂ Split <kbd aria-hidden="true">S</kbd></button>
       <button type="button" id="ov-undo" disabled aria-label="Undo the last section edit" title="Undo (⌘Z)" aria-keyshortcuts="Meta+Z"><span aria-hidden="true">↶</span> Undo <kbd aria-hidden="true">⌘Z</kbd></button>
       <button type="button" id="ov-redo" disabled aria-label="Redo" title="Redo (⇧⌘Z)" aria-keyshortcuts="Shift+Meta+Z"><span aria-hidden="true">↷</span> Redo <kbd aria-hidden="true">⇧⌘Z</kbd></button>
@@ -660,7 +660,7 @@ button.join { font-size: 12px; padding: 3px 8px; }
 <div class="dj-panel" id="dj-panel" role="dialog" aria-labelledby="dj-h" hidden></div>
 <div class="cuetip" id="cuetip" hidden></div>
 <script type="application/json" id="data">__DATA__</script>
-<script>   // a script error goes to Phrase DJ's log (~/Library/Logs/DJDeck.log)
+<script>   // a script error goes to Phrase DJ's log (~/Library/Logs/PhraseDJ.log)
 addEventListener("error", e => { try { webkit.messageHandlers.engine.postMessage({ cmd: "log", msg: `page error: ${e.message} (line ${e.lineno})` }); } catch (_) {} });
 </script>
 <script src="/song-drop.js"></script>
@@ -762,7 +762,7 @@ const barBpm = [];
 for (let b = 0; b < NBARS - 1; b++) barBpm.push({ t: downbeats[b], bar: b + 1, bpm: 60 * BPB / (downbeats[b + 1] - downbeats[b]) });
 barBpm.forEach((d, i) => { const w = barBpm.slice(Math.max(0, i - 2), i + 2); d.avg = w.reduce((a, x) => a + x.bpm, 0) / w.length; });
 const tempoAt = t => { let best = barBpm[0]; for (const d of barBpm) { if (d.t <= t) best = d; else break; } return best; };
-const BPM = v => (v == null ? "–" : +(+v).toFixed(2));
+const BPM = v => (v == null ? "–" : Math.round(v));
 // djay key index: pairs of relative major/minor share a Camelot number.
 // even = major (C, D♭, D, …), odd = its relative minor (Am, B♭m, Bm, …). Verified against key tags in the files.
 const KEY_MAJ = ["C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
@@ -795,7 +795,7 @@ function renderBig() {
   const what = !k ? "No key found" : mineK ? `${k.long} · yours` : ke ? `${k.long} · Phrase's estimate` : D.key.keyConfidence == null ? k.long : `${k.long} · ${Math.round(D.key.keyConfidence * 100)}% confidence`;
   $("big").innerHTML = `<div title="${G.estimate ? "Phrase DJ's own grid, worked out from the audio" : IMPORTED ? `The tempo from ${IMPORTED}` : "djay's tempo for this track"}"><span class="l">Tempo</span><span class="v">${esc(BPM(G.bpm))}<small>BPM</small></span></div>` +
     `<button type="button" class="keyv${mineK ? " mine" : ""}" id="key-btn" aria-haspopup="dialog" aria-expanded="false" title="${esc(what)}${EMPTY ? "" : ": click to set the key by hand"}"${EMPTY ? " disabled" : ""}>` +
-    `<span class="l">Key${mineK ? " · yours" : ""}</span><span class="v">${k ? `${ke ? "~" : ""}${esc(k.name)}<small>${k.camelot}</small>` : "–"}</span></button>`;
+    `<span class="l">Key${mineK ? " · yours" : ""}</span><span class="v">${k ? `${esc(k.name)}<small>${k.camelot}</small>` : "–"}</span></button>`;
   if (!EMPTY) $("key-btn").onclick = e => { e.stopPropagation(); keyPicker(); };
 }
 renderBig();
@@ -876,7 +876,7 @@ const clampBar = b => Math.max(1, Math.min(b, Math.max(1, NBARS - spanBars() + 1
 const winStart = () => downbeats[view.bar - 1];
 const winEnd = () => { const i = FD + (view.bar - 1) * BPB + view.beats; return i < beats.length ? beats[i] : DUR; };
 function setBar(b) { view.bar = clampBar(b); stopPlay(); syncLoop(); drawOverview(); drawDetail(); if (typeof markCurrent === "function") markCurrent(); }
-// tell DJ Deck's engine where the loop is (it wraps on the exact sample); the browser wraps in followLoop
+// tell Phrase DJ's engine where the loop is (it wraps on the exact sample); the browser wraps in followLoop
 function syncLoop() {
   if (typeof NATIVE === "undefined" || !NATIVE || !AUD.el || !AUD.el.post) return;
   AUD.el.post(LOOP.on ? { cmd: "loop", start: winStart(), end: winEnd() } : { cmd: "loop", off: true });
@@ -1416,7 +1416,7 @@ function ovTarget(e) {
       showTip(OV, e.clientX - r.left, e.clientY - r.top, `<b>${head}</b><br>${how}: snaps to ${LOCK.on ? (LOCK.n === 1 ? "beats" : `every ${LOCK.n} beats`) : "bars"}, hold ⌥ for single beats`);
     } else showTip(OV, e.clientX - r.left, e.clientY - r.top,
       (tg.cue ? `${cueLabel(tg.cue)}<br>` : "") +
-      `<b>${mmss(ht)}</b> · bar ${barBeat(ht + 0.001)}<br>${tempoAt(ht).bpm.toFixed(1)} BPM here` +
+      `<b>${mmss(ht)}</b> · bar ${barBeat(ht + 0.001)}<br>${BPM(tempoAt(ht).bpm)} BPM here` +
       (tg.mute ? `<br>Click: ${esc(tg.what)}` : AUD.ok ? `<br>Click: move the playhead to ${esc(tg.what)}` : "") +
       (nearPlayhead(e.clientX - r.left, (AUD.t - Z.t0) / zSpan() * r.width) && EDITABLE ? `<br>Right-click the playhead: make this beat the 1`
         : sectionIndexAt(e) >= 0 && EDITABLE && DRIVE_OK ? `<br>Shift-click: select · Right-click: rename` : ""));
@@ -1670,13 +1670,13 @@ function drawTempo() {
     let best = 0; barBpm.forEach((d, i) => { if (Math.abs(d.t - t) < Math.abs(barBpm[best].t - t)) best = i; });
     tpHover = best; drawTempo();
     const d = barBpm[best];
-    showTip(TP, e.clientX - r.left, e.clientY - r.top, `<b>Bar ${d.bar}</b> · ${mmss(d.t)}<br>${d.bpm.toFixed(1)} BPM this bar<br>${d.avg.toFixed(1)} BPM 4-bar average`);
+    showTip(TP, e.clientX - r.left, e.clientY - r.top, `<b>Bar ${d.bar}</b> · ${mmss(d.t)}<br>${BPM(d.bpm)} BPM this bar<br>${BPM(d.avg)} BPM 4-bar average`);
   });
   cv.addEventListener("pointerleave", () => { tpHover = null; hideTip(TP); drawTempo(); });
   cv.addEventListener("click", () => { if (tpHover != null) seekTo(barBpm[tpHover].t); });
 })();
 const firstQ = tempos.slice(0, 16), lastQ = tempos.slice(-16), avg = a => a.reduce((s, v) => s + v, 0) / a.length;
-$("tp-note").textContent = `Starts near ${avg(firstQ).toFixed(1)} BPM, ends near ${avg(lastQ).toFixed(1)}. djay shows one number, but the grid follows the band.`;
+$("tp-note").textContent = `Starts near ${BPM(avg(firstQ))} BPM, ends near ${BPM(avg(lastQ))}. djay shows one number, but the grid follows the band.`;
 
 /* ---------- tables ---------- */
 function cueNote(q) {
@@ -1776,7 +1776,7 @@ const facts = [
   ["Grid edits in djay", (DE.applied.length ? `Used here: ${esc(editNames(DE.applied))}.` : DE.ignored.length ? "" : "None.") +
     (DE.ignored.length ? ` <span class="note">Not reproduced in this app yet: ${esc(editNames(DE.ignored))}, so bars here may differ from djay's${DE.ignored.includes("nrOfBeatShift") ? " (this track shows djay's automatic grid)" : ""}.</span>` : "")],
   ["BPM", `${BPM(G.bpm)} (analyzed ${BPM(G.analyzedBPM)}, confidence ${G.bpmConfidence != null ? G.bpmConfidence.toFixed(2) : "–"})`],
-  ["Tempo range", `${Math.min(...tempos).toFixed(1)}–${Math.max(...tempos).toFixed(1)} BPM (4-bar average)`],
+  ["Tempo range", `${BPM(Math.min(...tempos))}–${BPM(Math.max(...tempos))} BPM (4-bar average)`],
   ["Key", D.key && D.key.mine ? `${keyOf(D.key.keyIndex).long} (${keyOf(D.key.keyIndex).camelot}), yours (set here)` : D.key && D.key.estimated ? `${keyOf(D.key.keyIndex).long} (${keyOf(D.key.keyIndex).camelot}), Phrase's estimate` : keyOf(D.key && D.key.keyIndex) ? `${keyOf(D.key.keyIndex).long} (${keyOf(D.key.keyIndex).camelot})` +
     (keyOf(D.key.secondKeyIndex) ? `, runner-up ${keyOf(D.key.secondKeyIndex).long} (${keyOf(D.key.secondKeyIndex).camelot})` : "") +
     (D.key.keyConfidence == null ? "" : `, ${Math.round(D.key.keyConfidence * 100)}% confidence, tuned to ${D.key.keyReferenceTuning} Hz`) : "–"],
@@ -1793,7 +1793,7 @@ $("facts").innerHTML = facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join(
 $("paths").innerHTML = (D.files || []).map(f => `<div>${esc(decodeURIComponent(f.replace("file://", "")))}</div>`).join("");
 $("foot").textContent = `Track ID ${D.uuid}. Read from djay's MediaLibrary.db and its .djayMetadata analysis file.`;
 
-/* ---------- phrasing (only when served by djay_server.py) ---------- */
+/* ---------- phrasing (only when served by phrasedj_server.py) ---------- */
 let PH = null;
 // Until the phrasing arrives (it's worked out afresh each time: ~1 s), the waveform takes its sections and colors from
 // the song's analysis the other modes use (cached: a few ms), so it opens in its own colors; and it isn't drawn at all
@@ -2153,7 +2153,7 @@ $("ph-reset").onclick = () => {
     .catch(err => setEditStatus(`Couldn't reset: ${err.message}`));
 };
 
-/* ---------- track playback (only when served by djay_server.py) ---------- */
+/* ---------- track playback (only when served by phrasedj_server.py) ---------- */
 const sectionAt = t => PH && PH.sections.find(z => t >= z.start && t < z.end);
 const barAtTime = t => (t < downbeats[0] ? 0 : barOf(beatBefore(t)));
 function currentSection() {
@@ -2162,7 +2162,7 @@ function currentSection() {
 }
 const ICON = { play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>', pause: '<svg viewBox="0 0 24 24"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>' };
 const AUD = { el: null, ok: false, used: false, t: 0, raf: 0, last: 0, wasIn: false };
-// Inside the DJ Deck app (app/), a native engine plays the audio: stems sample-locked, beat lock jumps on
+// Inside the Phrase DJ app (app/), a native engine plays the audio: stems sample-locked, beat lock jumps on
 // the exact sample. NativeAudio stands in for the <audio> element so the rest of the page works unchanged.
 const NATIVE = !!(window.__NATIVE_ENGINE && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine);
 const NAT = { stems: false, loaded: false };
@@ -2459,7 +2459,7 @@ function followLoop() {
     // fire a waiting jump on its lock line (checked every frame; a few ms early to cover the seek itself).
     // Any overshoot is carried over, so the jump keeps the beat's phase.
     // loop: crossing the end of the box jumps back to its start (overshoot carried, so the beat stays in phase)
-    // (DJ Deck's engine loops on the exact sample itself; an older DJ Deck build without loops gets this too)
+    // (Phrase DJ's engine loops on the exact sample itself; an older Phrase DJ build without loops gets this too)
     if ((!NATIVE || !NAT.loopEngine) && LOOP.on && AUD.wasIn && AUD.t >= winEnd() - 0.008 && AUD.t < winEnd() + 0.5) {
       seekTo(winStart() + Math.max(0, AUD.t - winEnd()), { exact: true }); AUD.t = AUD.el.currentTime;
     }
@@ -2707,7 +2707,7 @@ function gcLoad() {
   return fetch("/api/grid-check", { cache: "no-store" }).then(r => r.json()).then(j => {
     GC.items = j.items || []; GC.me = GC.items.find(i => i.uuid === D.uuid) || null;
     $("ge-check").hidden = !GC.me;
-    if (GC.me) $("gc-text").innerHTML = `<b>${esc(GC.me.label)}</b> · ${GC.items.indexOf(GC.me) + 1} of ${GC.items.length} to check. ${esc(GC.me.why)}`;
+    if (GC.me) $("gc-text").innerHTML = `<b>Beat grid: ${esc(GC.me.label)}</b> · ${GC.items.indexOf(GC.me) + 1} of ${GC.items.length} to check. ${esc(GC.me.why)}`;
   });
 }
 function gcGo(from) {   // the next song not skipped this session, going round the list from `from`; none left: this page, saying so
@@ -3035,7 +3035,7 @@ function startStems(extra) {
     .catch(err => { $("stem-msg").textContent = `Couldn't start: ${err.message}`; })
     .finally(() => { $("stem-go").disabled = false; });
 }
-// ---- DJSON (Settings ▸ Meta-data; djson/SPEC.md): export this song's data as a file, or load one as proposals you
+// ---- DJSON (Settings ▸ Metadata; djson/SPEC.md): export this song's data as a file, or load one as proposals you
 // accept claim by claim (a grid becomes your grid edit, sections your section edit). Nothing changes unless you accept
 const DJ = { src: null, found: null };   // src: what's loaded, {path} (the app's file chooser) or {doc} (a browser's file input);
 // found: the song's own DJSON file (beside it, as <song file>.djson), when it differs from what the song has here
@@ -3119,7 +3119,7 @@ function initStems() {
   pollStems();
 }
 
-/* ---------- stem library (tracks with a saved STEM file; served by djay_server.py) ---------- */
+/* ---------- stem library (tracks with a saved STEM file; served by phrasedj_server.py) ---------- */
 // the library (library_panel.js, shared with TWO DECK and FOUR DECK): what's particular to this page
 const PANEL = LibPanel.create({ esc, keyOf, refBpm: () => null, isCurrent: u => u === D.uuid,
   lastHead: "", lastCell: () => "",
@@ -3410,7 +3410,7 @@ $("lib-big").onclick = () => setLibBig(!LOWER.big);
 addEventListener("keydown", e => { if (e.key === "Escape" && LOWER.big) setLibBig(false); });
 syncLower();
 try { if (EDITABLE) localStorage.setItem("djay.lastTrack", D.uuid); } catch (_) {}   // where the Auto-DJ's Stop comes back to
-if (window.Activity) Activity.mount($("ss-slot"));   // what's being separated (served by djay_server.py)
+if (window.Activity) Activity.mount($("ss-slot"));   // what's being separated (served by phrasedj_server.py)
 setBar(Math.max(1, barOf(nearestBeat(cues.length ? cues[0].time : 0))));
 drawAll();
 let rt; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(drawAll, 60); });

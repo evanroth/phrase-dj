@@ -190,7 +190,7 @@
       (S.queued || []).forEach((q, i) => { const [qt, qf] = what(q); h += plain(qt, qf || "whole playlist", `<span class="s">${i ? `#${i + 1}` : "next"} · waiting</span>`); });
       (S.failed || []).slice(-8).forEach(f => { h += plain(f.title, f.artist, `<span class="s bad">Not found: ${esc(f.why)}</span>`); });
     }
-    // Phrase's grid estimates (djay_server estimate_*): the song now, how many wait, what failed
+    // Phrase's grid estimates (phrasedj_server estimate_*): the song now, how many wait, what failed
     if (G && (G.running || G.done || G.failed)) {
       h += `<h4>Beat analysis${G.running ? ` · ${G.waiting + (G.current ? 1 : 0)} to go` : ""}</h4>`;
       if (G.held) h += `<div class="ss-note">${esc(G.held)}</div>`;

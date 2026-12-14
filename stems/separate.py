@@ -75,35 +75,29 @@ def decode(src, out_wav):
                     "-c:a", "pcm_f32le", out_wav], check=True)
 
 
-def _patch_audio_separator(Separator):
-    """Two changes to audio-separator, made once:
-    - It scales an input that peaks over normalization_threshold (at most 1.0) down to it, and every stem over it, and
-      never back: a song decoded to a peak of 1.27 came back at 0.79×, and since OTHER is the remainder, the rest stayed
-      there (21% of the voice, of the drums, of the bass). Its spec_utils.normalize now returns the audio as it is
-      (float WAVs in and out, so nothing over 1.0 clips). It's called as spec_utils.normalize, so this covers it all.
-    - It only loads models from its own list, which doesn't have DRUMS_BASS_MODEL: add it (its files are local)."""
-    if getattr(Separator, "_phrase_patched", False):
-        return
-    from audio_separator.separator.uvr_lib_v5 import spec_utils
-    spec_utils.normalize = lambda wave, max_peak=1.0, min_peak=None: np.asarray(wave)
-    orig = Separator.list_supported_model_files
-
-    def listed(self):
-        d = orig(self)
-        d.setdefault("MDXC", {})["BS-RoFormer 4 stems (ZFTurbo, ep 17)"] = {
-            "filename": DRUMS_BASS_MODEL, "scores": {}, "stems": ["drums", "bass", "other", "vocals"], "target_stem": None,
-            "download_files": [DRUMS_BASS_MODEL, DRUMS_BASS_MODEL.replace(".ckpt", ".yaml")]}
-        return d
-    Separator.list_supported_model_files = listed
-    Separator._phrase_patched = True
+# Each separation has its own worker. After a GPU allocation failure keep that song on CPU.
+_cpu_only = False
 
 
 def _run_model(model, wav, outdir, names, **kw):
     from audio_separator.separator import Separator
-    _patch_audio_separator(Separator)
-    sep = Separator(model_file_dir=MODELS, output_dir=outdir, output_format="WAV", sample_rate=SR,
-                    normalization_threshold=1.0, amplification_threshold=0.0, use_soundfile=True,
-                    log_level=30, **kw)
+
+    class LocalSeparator(Separator):
+        def list_supported_model_files(self):
+            models = super().list_supported_model_files()
+            models.setdefault("MDXC", {})["BS-RoFormer 4 stems (ZFTurbo, ep 17)"] = {
+                "filename": DRUMS_BASS_MODEL, "scores": {}, "stems": ["drums", "bass", "other", "vocals"], "target_stem": None,
+                "download_files": [DRUMS_BASS_MODEL, DRUMS_BASS_MODEL.replace(".ckpt", ".yaml")]}
+            return models
+
+    sep = LocalSeparator(model_file_dir=MODELS, output_dir=outdir, output_format="WAV", sample_rate=SR,
+                         amplification_threshold=0.0, use_soundfile=True, log_level=30, **kw)
+    # The constructor caps this at 1. Float WAVs can exceed 1, and scaling stems leaks audio into OTHER.
+    sep.normalization_threshold = float("inf")
+    if _cpu_only:
+        sep.torch_device = sep.torch_device_cpu
+        sep.torch_device_mps = None
+        sep.onnx_execution_provider = ["CPUExecutionProvider"]
     sep.load_model(model_filename=model)
     files = sep.separate(wav, custom_output_names=names)
     return {os.path.splitext(os.path.basename(f))[0]: (f if os.path.isabs(f) else os.path.join(outdir, f)) for f in files}
@@ -111,22 +105,24 @@ def _run_model(model, wav, outdir, names, **kw):
 
 def run_model(model, wav, outdir, names, **kw):
     """One model on the GPU (MPS); if it runs out of memory under the cap, again on the CPU (and the CPU from then on)."""
+    global _cpu_only
     try:
         return _run_model(model, wav, outdir, names, **kw)
     except RuntimeError as e:
         import torch
-        if "out of memory" not in str(e) or not torch.backends.mps.is_available():
+        if _cpu_only or "out of memory" not in str(e) or not torch.backends.mps.is_available():
             raise
         print(f"Not enough GPU memory for {model}; running it on the CPU (slower)", file=sys.stderr, flush=True)
-        torch.mps.empty_cache()
-        torch.backends.mps.is_available = lambda: False   # audio-separator then picks the CPU
-        return _run_model(model, wav, outdir, names, **kw)
+        _cpu_only = True
+    # Release the failed model's traceback before reclaiming GPU memory.
+    torch.mps.empty_cache()
+    return _run_model(model, wav, outdir, names, **kw)
 
 
 def scnet_bass(x):
     """SCNet's bass in `x` (stems/scnet) on the GPU; if it runs out of memory under the cap, on the CPU (slower)."""
     import torch
-    dev = "mps" if torch.backends.mps.is_available() else "cpu"
+    dev = "mps" if not _cpu_only and torch.backends.mps.is_available() else "cpu"
     try:
         return scnet.bass(x, MODELS, dev)
     except RuntimeError as e:
@@ -186,7 +182,7 @@ def bar_features(stems, uuid):
     return out
 
 
-def main():
+def main(*, bass_fn=better_bass):
     # a cancel from the viewer sends SIGTERM: exit normally so the finally-block removes scratch files
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     ap = argparse.ArgumentParser()
@@ -265,7 +261,7 @@ def main():
         timings["drums_bass"] = round(time.time() - t0, 1)
         progress(84, "Separating the bass again (SCNet)")
         t0 = time.time()
-        bass = better_bass(bass, inst)
+        bass = bass_fn(bass, inst)
         timings["bass"] = round(time.time() - t0, 1)
         # the drums/bass model finds vocals too, in what the vocal model left: they go to the vocal stem, not into OTHER
         # (OTHER is the remainder, so before pipeline 2 they ended up there: on "Lucifer", with Demucs, this took the

@@ -9,7 +9,7 @@
 #
 # What Phrase DJ asks of ffmpeg (keep this list in step with the code):
 #   - decode any audio file (all of FFmpeg's own decoders and demuxers are in)
-#   - aac and aac_at (AudioToolbox) into .m4a: djay_server.py playable copies, stems/stemfile.py
+#   - aac and aac_at (AudioToolbox) into .m4a: phrasedj_server.py playable copies, stems/stemfile.py
 #   - libmp3lame 320k with ID3v2.3: Export.swift (AUTO-MODE export), SessionRecorder.swift (RECORD)
 #   - pcm (f32le, s32le, wav): analysis, separation, DJSON hashing
 #   - album art: the embedded picture (mjpeg/png/bmp…) → scale,crop → a JPEG

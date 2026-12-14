@@ -103,7 +103,8 @@ def protected(S, w):
 
 def load_model():
     try:
-        m = json.load(open(MODEL))
+        with open(MODEL) as f:
+            m = json.load(f)
         w = {k: float(m["weights"][k]) for k in DEFAULT}
         return w, m
     except (OSError, ValueError, KeyError, TypeError):

@@ -57,14 +57,14 @@ elif [[ -n $TAGGED && $TAGGED != $(git rev-parse HEAD) ]]; then
 fi
 
 step "App $VERSION ($BUILD)"
-app/build.sh >/dev/null
+app/build.sh --package >/dev/null
 rm -rf $DIST; mkdir -p $DIST
 ditto app/build/PhraseDJ.app "$APP"
 PB=/usr/libexec/PlistBuddy
 $PB -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 $PB -c "Add :CFBundleVersion string $BUILD" "$APP/Contents/Info.plist" 2>/dev/null || $PB -c "Set :CFBundleVersion $BUILD" "$APP/Contents/Info.plist"
 $PB -c "Add :LSArchitecturePriority array" -c "Add :LSArchitecturePriority:0 string arm64" "$APP/Contents/Info.plist"
-# updates (Sparkle, app/Sources/DJDeck/Updates.swift): the Sparkle key's public half, read from this Mac's Keychain
+# updates (Sparkle, app/Sources/PhraseDJ/Updates.swift): the Sparkle key's public half, read from this Mac's Keychain
 # (Sparkle's generate_keys made the key; -p only prints it). With no key the app never checks for updates.
 GEN=app/.build/artifacts/sparkle/Sparkle/bin/generate_keys
 if SUKEY=$($GEN -p 2>/dev/null) && [[ -n $SUKEY ]]; then
@@ -75,7 +75,12 @@ step "Python"
 fetch $PY_URL $PY_SHA python.tar.gz
 tar -xzf $CACHE/python.tar.gz -C "$RES"   # (→ Resources/python)
 PY="$RES/python/bin/python3"
-arch -arm64 $PY -m pip install --quiet --no-cache-dir --no-deps --disable-pip-version-check -r packaging/requirements.txt
+# Same explicit pins as development, without Spotify sync or report tools. Codesigning must not change uv's cache.
+if (( $+commands[uv] )); then
+  uv pip install --python "$PY" --quiet --link-mode clone --no-deps -r packaging/requirements.txt
+else
+  arch -arm64 "$PY" -m pip install --quiet --no-cache-dir --no-deps --disable-pip-version-check -r packaging/requirements.txt
+fi
 # not needed at run time: tests, headers, pip itself, the GUI toolkits
 rm -rf "$RES/python/include" "$RES/python/share" "$RES/python/lib/python3.14/"{test,idlelib,tkinter,turtledemo,ensurepip} \
        "$RES/python/lib/python3.14/site-packages/"{pip,pip-*} "$RES/python/lib/python3.14/site-packages/torch/include"
@@ -88,7 +93,7 @@ git archive HEAD | tar -x -C "$RES/server"
 rm -rf "$RES/server/"{app,NOTES,packaging,dist,VERSION} "$RES/server/tools/package.sh"
 # Spotify sync stays in the source only (decided 2026-11-27, to look at again before launch): a paid app that downloads
 # from YouTube runs into YouTube's terms, German law on tools that get around copy protection, and the shop's payment
-# rules. Without spotify_sync.py the server and pages leave it out (djay_server.py: window.FEATURES); no yt-dlp either
+# rules. Without spotify_sync.py the server and pages leave it out (phrasedj_server.py: window.FEATURES); no yt-dlp either
 # (packaging/requirements.txt)
 rm -f "$RES/server/spotify_sync.py"
 # compiled once here (the bundle is read-only and signed: nothing is written into it at run time)

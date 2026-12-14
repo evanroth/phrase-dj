@@ -1,4 +1,4 @@
-// One line about a song for DJDeck.log, so a set can be followed afterwards: who and what, its tempo, whose grid it is,
+// One line about a song for PhraseDJ.log, so a set can be followed afterwards: who and what, its tempo, whose grid it is,
 // and a warning when that grid's tempo jumps an octave (a deck synced to it changes speed there). Shared by the deck
 // modes (served at /set-log.js).
 window.songLog = info => {

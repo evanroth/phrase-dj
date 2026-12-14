@@ -36,8 +36,10 @@ STEM_COLORS = {"vocals": "#d62728", "drums": "#1f77b4", "bass": "#9467bd", "othe
 KINDS = ["Rock", "Pop", "Hip hop", "Dance", "Drum & bass", "Soul, funk & older", "Instrumental"]
 # PR #7's live measurements (stems/LIVE.md, 2026-11-26: before → after its fixes; renders over budget: of how many runs,
 # the longest ms), for a run with no live timings of its own (they need a quiet Mac)
-PR7 = {"roformer": {"load": (3.8, 0.7), "jump to 60": (2.7, 1.9), "before": (2, 15, 18.0), "after": (0, 11, 4.1)},
-       "stemgen": {"load": 0.7, "jump to 60": 1.1, "after": (0, 10, 3.7)}}
+PR7_WAIT_BEFORE = {"load": 3.8, "jump to 60": 2.7}
+PR7_WAIT = {"roformer": {"load": 0.7, "jump to 60": 1.9}, "stemgen": {"load": 0.7, "jump to 60": 1.1}}
+PR7_OVERS_BEFORE = (2, 15, 18.0)
+PR7_OVERS = {"roformer": (0, 11, 4.1), "stemgen": (0, 10, 3.7)}
 plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False})
 
 
@@ -597,7 +599,7 @@ def build():
 
     def wait(e, what):         # (what: "load", "jump to 60": the jump into music not separated yet)
         if not one:
-            return PR7[e][what] if e == "stemgen" else PR7[e][what][1]
+            return PR7_WAIT[e][what]
         return med([s["stemsAfter"] for _, _, r in one if r["engine"] == e for s in r["segments"] if s["what"].startswith(what)])
 
     def cover(e):
@@ -605,7 +607,7 @@ def build():
 
     def overs(e):
         if not runs:
-            return PR7[e]["after"]
+            return PR7_OVERS[e][:2]
         rs = [r for s, _, r in runs if r["engine"] == e and r["deck"] == 1]
         return sum(r["renderMaxMs"] > r["budgetMs"] for r in rs), len(rs)
 
@@ -658,10 +660,10 @@ def build():
 
     busy = live_runs("after-busy")
     st = dict(sdr=sdr, truth=truth, wait=wait, cover=cover, overs=overs, deck2=deck2, speed=speed, leak=leak, variants=variants,
-              before_wait=lambda w: waits(before, w) if before else PR7["roformer"][w][0],
-              after_wait=lambda w: waits(fixed, w) if fixed else PR7["roformer"][w][1],
-              overs_before=overs_in(before) if before else PR7["roformer"]["before"],
-              overs_after=overs_in(fixed) if fixed else PR7["roformer"]["after"], overs_busy=overs_in(busy))
+              before_wait=lambda w: waits(before, w) if before else PR7_WAIT_BEFORE[w],
+              after_wait=lambda w: waits(fixed, w) if fixed else PR7_WAIT["roformer"][w],
+              overs_before=overs_in(before) if before else PR7_OVERS_BEFORE,
+              overs_after=overs_in(fixed) if fixed else PR7_OVERS["roformer"], overs_busy=overs_in(busy))
 
     # tables
     q_eng = [e for e in OTHERS if any(e in q for q in quality.values())]

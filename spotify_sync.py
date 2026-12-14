@@ -8,6 +8,8 @@ REDIRECT (or SPOTIFY_REDIRECT_URI). Spotify only lets a development-mode app's o
 
 Standard library only (it runs in the server). The library side (adding songs, the sidebar playlist) is the server's,
 handed to start()."""
+from __future__ import annotations
+
 import base64
 import hashlib
 import json
@@ -26,6 +28,8 @@ import urllib.request
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from _thread import LockType
+from typing import TypedDict
 
 import config
 import datafile
@@ -178,7 +182,18 @@ def get(path, uid=None, **params):
     return _http("GET", url, token=_token(uid))
 
 
-LOGIN = {"lock": threading.Lock(), "srv": None, "error": None}
+class _LoginServer(HTTPServer):
+    stop = False
+    timeout = 1
+
+
+class _LoginState(TypedDict):
+    lock: LockType
+    srv: _LoginServer | None
+    error: str | None
+
+
+LOGIN: _LoginState = {"lock": threading.Lock(), "srv": None, "error": None}
 
 
 def login():
@@ -220,7 +235,7 @@ def login():
             self.end_headers()
             self.wfile.write(b)
 
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
     with LOGIN["lock"]:
@@ -229,13 +244,12 @@ def login():
             old.stop = True   # (an earlier try still listening: it lets go of the port within a second)
         for k in range(12):
             try:
-                srv = HTTPServer(("127.0.0.1", red.port or 80), Callback)
+                srv = _LoginServer(("127.0.0.1", red.port or 80), Callback)
                 break
             except OSError as e:
                 if not old or k == 11:
                     raise ValueError(f"port {red.port} is busy ({e.strerror}): close what's using it and try again") from None
                 time.sleep(0.25)
-        srv.timeout, srv.stop = 1, False
         LOGIN["srv"], LOGIN["error"] = srv, None
 
     def serve():
@@ -432,6 +446,8 @@ def _embed_tracks(pid):
         with urllib.request.urlopen(req, timeout=30) as r:
             html = r.read().decode("utf-8", "replace")
         m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
+        if not m:
+            raise ValueError("missing playlist data")
         raw = json.loads(m.group(1))["props"]["pageProps"]["state"]["data"]["entity"]["trackList"]
     except (OSError, AttributeError, KeyError, TypeError, ValueError) as e:
         raise SpotifyError(f"Spotify won't list this playlist's tracks, and its public page couldn't be read ({e})") from None
@@ -586,8 +602,18 @@ def download(t, stop):
 # ---- the sync job: one at a time, the rest queued, followed by status()["job"]. The one running and those queued are
 # kept in QUEUE_FILE, so a server restart (a new version, --reload) picks them up again where the downloads got to
 
-JOB = {"lock": threading.Lock(), "state": {}, "item": None, "queue": [], "stop": threading.Event(), "proc": None,
-       "resume": None}   # resume: the sync waiting for YouTube's sign-in
+class _SyncJob(TypedDict):
+    lock: LockType
+    state: dict
+    item: dict | None
+    queue: list[dict]
+    stop: threading.Event
+    proc: subprocess.Popen[str] | None
+    resume: dict | None   # the sync waiting for YouTube's sign-in
+
+
+JOB: _SyncJob = {"lock": threading.Lock(), "state": {}, "item": None, "queue": [], "stop": threading.Event(),
+                 "proc": None, "resume": None}
 QUEUE_FILE = os.path.join(config.STATE_DIR, "spotify_queue.json")
 LIBRARY = {}   # the server's side (attach): add(path) -> uuid; make(sidebar id or None, name, uuids) -> sidebar id
 

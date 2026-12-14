@@ -48,7 +48,7 @@ BUILT INTO THE PHRASE DJ APP
 Signalsmith Stretch 1.3.2. Copyright (c) 2022 Geraint Luff / Signalsmith Audio Ltd. MIT License.
   licenses/signalsmith-stretch.txt
 Signalsmith Linear. Copyright (c) 2025 Signalsmith Audio. MIT License. licenses/signalsmith-linear.txt
-Sparkle 2.10.1 (updates; Contents/Frameworks/Sparkle.framework). Copyright (c) 2006-2013 Andy Matuschak and the
+Sparkle 2.11.0 (updates; Contents/Frameworks/Sparkle.framework). Copyright (c) 2006-2013 Andy Matuschak and the
   other authors named in its licence. MIT License, with the licences of the parts it includes:
   licenses/sparkle.txt
 Swift Atomics 1.3.1 (lock-free atomic values in the audio engine, for macOS 14). Copyright (c) Apple Inc. and the
@@ -99,8 +99,8 @@ GNU GPL version 2 or later:
   Source: https://github.com/quodlibet/mutagen/releases/tag/release-1.48.1
 
 GNU LGPL:
-  python-soxr 1.1.0 with libsoxr (LGPL 2.1 or later, Copyright (c) 2007-18 Rob Sykes)
-    Source: https://github.com/dofuuz/python-soxr/releases/tag/v1.1.0
+  python-soxr 1.2.0 with libsoxr (LGPL 2.1 or later, Copyright (c) 2007-18 Rob Sykes)
+    Source: https://github.com/dofuuz/python-soxr/releases/tag/v1.2.0, https://github.com/dofuuz/soxr
   libsndfile 1.2.2 (LGPL 2.1, Copyright Erik de Castro Lopo and contributors), in soundfile, with LAME
     (LGPL 2 or later) and mpg123 (LGPL 2.1); also libFLAC, libogg, libopus, libvorbis (BSD). Their copyrights:
     site-packages/licensing/license_notes.md
@@ -112,22 +112,21 @@ GNU LGPL:
 GCC runtime (libgfortran, libgcc_s), in scipy: GPL 3 or later with the GCC Runtime Library Exception 3.1
   (text in scipy's LICENSE.txt; GPL 3: licenses/GPL-3.0.txt).
 
-Mozilla Public License 2.0: certifi 2026.7.22; tqdm 4.70.1 (MPL-2.0 and MIT); bidict 0.24.1.
+Mozilla Public License 2.0: certifi 2026.11.20; tqdm 4.70.1 (MPL-2.0 and MIT); bidict 0.24.1.
   licenses/MPL-2.0.txt
-  Source: https://pypi.org/project/certifi/2026.7.22/, https://pypi.org/project/tqdm/4.70.1/,
+  Source: https://pypi.org/project/certifi/2026.11.20/, https://pypi.org/project/tqdm/4.70.1/,
   https://pypi.org/project/bidict/0.24.1/
 
 Apache License 2.0 (licenses/Apache-2.0.txt):
-  torch 2.14.1 (with BSD, MIT and BSL-1.0 parts), onnx, onnx2torch, absl-py, ml_collections, ml_dtypes,
-  msgpack, requests, packaging (or BSD 2-Clause),
-  Cython 3.3.0* (licenses/cython.txt),
+  torch 2.15.0 (with BSD, MIT, BSL-1.0, ISC and Zlib parts), onnx, onnx2torch, absl-py, ml_collections,
+  ml_dtypes, msgpack, requests, packaging (or BSD 2-Clause),
   flatbuffers 25.12.19* (Copyright 2014 Google Inc.)
 
 MIT: pyrekordbox 0.5.0 (Copyright (c) 2022-2025, Dylan Jones), SQLAlchemy, construct, audio-separator,
-  beat-this, onnxruntime (Copyright (c) Microsoft Corporation; its own third-party notices:
+  beat-this, onnxruntime (Copyright (c) Microsoft Corporation; site-packages/onnxruntime/LICENSE and
   site-packages/onnxruntime/ThirdPartyNotices.txt), audioread, pydub, julius, einops, rotary-embedding-torch,
   beartype, narwhals, platformdirs, filelock, setuptools, PyYAML, urllib3, charset-normalizer, six,
-  cffi (MIT-0), samplerate 0.1.0* (Copyright (c) 2017 Tino Wagner, licenses/python-samplerate.txt)
+  cffi (MIT-0), samplerate 0.2.4 (Copyright (c) 2017 Tino Wagner, licenses/python-samplerate.txt)
 
 Apache 2.0 or BSD 3-Clause: python-dateutil
 
@@ -151,7 +150,9 @@ In sqlcipher3:
   SQLCipher. Copyright (c) 2025 ZETETIC LLC. BSD-style. licenses/sqlcipher.txt
   OpenSSL 3.6.0. Apache License 2.0. licenses/Apache-2.0.txt
 In samplerate:
-  libsamplerate 0.1.9. Copyright (c) 2012-2016 Erik de Castro Lopo. BSD 2-Clause. licenses/libsamplerate.txt
+  libsamplerate 0.2.2. Copyright (c) 2012-2016 Erik de Castro Lopo. BSD 2-Clause. licenses/libsamplerate.txt
+  pybind11 3.0.1. Copyright (c) 2016 Wenzel Jakob. BSD 3-Clause.
+  site-packages/torch-2.15.0.dist-info/licenses/third_party/pybind11/LICENSE
 In torchvision:
   libjpeg-turbo (IJG, BSD 3-Clause and zlib licences; this software is based in part on the work of the
     Independent JPEG Group). licenses/libjpeg-turbo.md, licenses/libjpeg-turbo-README.ijg.txt

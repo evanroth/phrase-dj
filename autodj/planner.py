@@ -44,7 +44,7 @@ import random
 
 DEFAULTS = {"keyRange": 2, "blendMin": 4, "blendMax": 16, "transitionMax": 32, "playTime": 0.6, "bpmRange": 0.05, "minBar": 0,
             "minAfter": 32,  # bars the incoming track must still have once it has taken over
-            "rampFrames": 220, "echoBeats": 1, "echoFeedback": 0.55, "styleBias": None,
+            "rampFrames": 220, "echoBeats": 1, "echoFeedback": 0.55,
             "skipIntroOutro": True}
 GROUPS = ("V", "D", "B")
 # effects for a stem leaving / coming in, with how often each is picked (params "fxOut" / "fxIn" override)
@@ -138,6 +138,9 @@ GAP_BLEND_SECS = 0.6
 
 class Track:
     """What the planner needs about one track (from phrasing/analyze.analyze output)."""
+
+    vact: list[float] | None = None
+    gap: dict[str, list[float]] | None = None
 
     def __init__(self, r):
         self.uuid, self.title, self.artist = r["uuid"], r.get("title"), r.get("artist")
@@ -425,6 +428,7 @@ def _plan(o, i, p, avoid):
             best = (total, b, sil)
         if sil["penalty"] == 0:
             break   # sorted by cost: nothing after a clean one can beat the best so far
+    assert best is not None  # at least one candidate above
     cost, pl, sil = best
     return _finish(o, i, p, pl, cost, sil)
 
@@ -467,7 +471,7 @@ def audibility(o, i, pl, min_bar=None):
     ib = lambda b: int(E + (b - s) * q)
     on = {"out": {g: True for g in GROUPS}, "in": {g: False for g in GROUPS}}
     gains = [x for x in pl["steps"] if x["kind"] == "gain"]
-    worst = None
+    worst = math.inf
 
     def gap_of(t, g, bar):   # a stem group's longest silent moment in a bar (seconds; 0 unknown)
         gp = getattr(t, "gap", None)
@@ -497,7 +501,7 @@ def audibility(o, i, pl, min_bar=None):
         if db >= SILENT_DB and playing and min(playing) >= GAP_BLEND_SECS:
             out["gapBars"] += 1; out["silentBars"] += 1
         out["bars"].append(round(db, 1))
-        worst = db if worst is None else min(worst, db)
+        worst = min(worst, db)
         if db < SILENT_DB:
             out["silentBars"] += 1
         elif db < QUIET_DB:

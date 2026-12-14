@@ -372,7 +372,7 @@ def build(skip=(), export=None):
 
     def winner(us, key, pool):
         vals = {m: stat([scores[m][u] for u in us], key) for m in pool}
-        m = max(vals, key=vals.get)
+        m = max(vals, key=vals.__getitem__)
         return f"{METHODS[m][0]} <small>{vals[m]:.0f}%</small>"
 
     wins = [[f"{kind}: {html.escape(g)}", str(len(us)), winner(us, "beat15", methods), winner(us, "beat15", [m for m in ("phrase", "fluid", "hybrid") if m in methods]),

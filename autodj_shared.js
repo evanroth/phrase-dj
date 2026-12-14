@@ -102,22 +102,19 @@ function phraseLines(info) { return [...new Set([...(info.lines || []), ...(info
 
 const cueColor = n => css(`--cue-${((n - 1) % 8) + 1}`);
 
-// a tempo readout that doesn't flicker: smoothed (slowly through small wobbles, fast through a real move), and the shown
-// number only moves once the smoothed tempo is 3/4 of a step (0.075 BPM) away from it; a big change (a new song, a
-// tempo fader pulled) shows at once
+// Smooth small changes before rounding so the readout doesn't flicker. Keep the grid exact.
 function steadyBpm(dk, v, id) {
   let s = dk.bpmShown;
-  if (!s || s.id !== id || Math.abs(v - s.avg) > 1.5) s = dk.bpmShown = { id, avg: v, shown: Math.round(v * 10) / 10 };
+  if (!s || s.id !== id || Math.abs(v - s.avg) > 1.5) s = dk.bpmShown = { id, avg: v };
   s.avg += (v - s.avg) * (Math.abs(v - s.avg) > 0.25 ? 0.25 : 0.05);   // a real move follows fast; a wobble doesn't
-  if (Math.abs(s.avg - s.shown) >= 0.075) s.shown = Math.round(s.avg * 10) / 10;
-  return s.shown;
+  return Math.round(s.avg);
 }
 
 // how far from its own tempo a deck plays now (the speed the engine plays it at): "+2.4%"; nothing at its own speed
 const speedChip = dk => {
   if (!dk.info || !dk.playing || Math.abs(dk.rate - 1) < 0.0005) return "";
   const pc = (dk.rate - 1) * 100;
-  return `<small class="dv" title="Playing ${pc > 0 ? "faster" : "slower"} than its own ${dk.info.bpm.toFixed(1)} BPM">${pc > 0 ? "+" : "−"}${Math.abs(pc).toFixed(1)}%</small>`;
+  return `<small class="dv" title="Playing ${pc > 0 ? "faster" : "slower"} than its own ${Math.round(dk.info.bpm)} BPM">${pc > 0 ? "+" : "−"}${Math.abs(pc).toFixed(1)}%</small>`;
 };
 
 // the playhead: a thin red line over the waveform (y … y + h) with a red arrow on its top; when it pulses its top (and
@@ -236,7 +233,7 @@ const currentTheme = () => document.documentElement.dataset.theme || (matchMedia
 
 const excludedNow = u => !!(u && window.LibMarks && LibMarks.isExcluded(u));
 
-// a track list beside the MP3: on unless you turned it off (here or in Settings ▸ AUTO-MODE's Export)
+// a track list beside the MP3: on unless you turned it off (here or in Settings ▸ Auto mode & Mashup ▸ Export)
 function exportTracklist() { try { return localStorage.getItem("djay.exportTracklist") !== "0"; } catch (_) { return true; } }
 function exportFailed(message) {
   X.cancelled = true;

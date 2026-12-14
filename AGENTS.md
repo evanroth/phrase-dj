@@ -5,6 +5,9 @@ this file covers how to build it, run it, check it and debug it. `CLAUDE.md` is 
 
 ## Run it
 
+`make dev` builds and opens Phrase DJ. On main it pulls updates first. `make build` and `app/build.sh` build without
+opening it. All three use `tools/setup.sh` to prepare the Python environments and models before launch.
+
 `tools/dev.sh` (pass app options after it, e.g. `--no-controllers`) runs this folder's Phrase DJ, any worktree, beside
 djay Pro and an installed copy:
 
@@ -19,36 +22,38 @@ analysis (dev.sh warns).
 
 ## Set up by hand
 
-- macOS on Apple Silicon, Xcode (or its command line tools), Python 3, ffmpeg, and djay Pro for its library. A Rust
-  toolchain (rustup) too, for beatgrid, which builds from source.
-- The helper Pythons the server starts (`config.py`: `HELPER_PY`, `STEMS_PY`):
-  ```
-  python3 -m venv phrasing/.venv && phrasing/.venv/bin/pip install -r phrasing/requirements.txt
-  python3 -m venv stems/.venv && stems/.venv/bin/pip install -r stems/requirements.txt
-  ```
-  plus the lines `stems/requirements.txt` says to run by hand: Beat This! and beatgrid, for Phrase DJ's own beat grids
-  (`estimate_worker.py`). `tools/dev.sh` runs them. Without beatgrid, grids are Beat This!'s only, and Settings says so.
+- macOS on Apple Silicon, Xcode (or its command line tools), uv or native Python 3.14, ffmpeg and djay Pro for its library.
+- Run `tools/setup.sh` for just the dependencies. It installs the pinned lists with `--no-deps`. Beatgrid builds
+  from source with Rust (rustup). Without it, grids use Beat This! alone and Settings says so.
 - Stem models go in `stems/models/` (gitignored). `tools/package.sh` lists the ones it needs (`MODELS`). Copy them from
   a packaged app's `Contents/Resources/models`, or download them. `stems/separate.py` says where each one comes from.
 
 ## Build and run
 
 - `app/build.sh` builds `app/build/PhraseDJ.app`. `open app/build/PhraseDJ.app` starts it, and it starts the server
-  (`djay_server.py`) from this folder if one isn't running.
+  (`phrasedj_server.py`) from this folder if one isn't running.
 - A source build is in dev mode: "(dev)" in the window title and a Debug menu.
-- A source build stops any other `djay_server.py` on its port, including a packaged app's. To run beside an installed
+- A source build stops any other `phrasedj_server.py` on its port, including a packaged app's. To run beside an installed
   copy, give it its own port and leave the controllers alone:
-  `PHRASEDJ_SERVER=http://127.0.0.1:8790 app/build/PhraseDJ.app/Contents/MacOS/DJDeck --no-controllers`
+  `PHRASEDJ_SERVER=http://127.0.0.1:8790 app/build/PhraseDJ.app/Contents/MacOS/PhraseDJ --no-controllers`
 - Source and packaged builds share a bundle id (`local.djaypro.djdeck`), so they share settings and permissions.
 - `tools/package.sh` makes the standalone app and DMG in `dist/`. It packages HEAD's server code, so commit first.
   `PHRASEDJ_TEST_BUILD=1` makes a test build with no release tag.
 
 ## Check your change
 
+For beat grids, sections and automatic cues, prioritize accuracy on house, techno, disco, hip-hop and fast drum and
+bass / jungle. Check each style separately. Listen for the first beat of builds, drops and vocal changes, and check
+for half-time grids on fast tracks. Rock and older live recordings are secondary, not the tuning target.
+Keep a fast path for laptops with weaker GPUs. Make heavier analysis optional on faster Macs and compare its
+accuracy and processing time against the fast path.
+
 There's no single test suite. CI (`.github/workflows/ci.yml`) lints, checks every page's scripts, runs the
 self-contained Python checks, and builds the app and runs `mixcheck` and `mapcheck` when it changes. The rest need
 djay's library, venvs or audio, so run the checks for what you touched:
 
+- `make typecheck` (requires uv) checks Python types and deprecated APIs, then builds Swift with full concurrency
+  checks and warnings as errors.
 - Swift: `app/build.sh` must build cleanly. `deckcheck`, `mixcheck`, `mapcheck`, `reccheck` and `livecheck` (built
   beside the app; `swift build --show-bin-path` says where) measure the engine, the mixer, the controller mapping, the
   recorder and real-time stems (a real deck in real time, no window). Each file's header says how to run it.
@@ -68,19 +73,19 @@ djay's library, venvs or audio, so run the checks for what you touched:
   error, FAIL or a frozen window, or makes the audio late. Each line also has the worst render, longest main-thread
   hold-up and peak memory; `--json` saves them to compare two branches. `--only` runs a few.
 - Sound: `tools/audio_report.py` (stems venv) draws WAVs (waveform, spectrogram, level) as a PNG and finds clicks.
-- UI changes: run the app and look. For an agent, without a person: `DJDeck --silent --always-draw --quit-after 30
+- UI changes: run the app and look. For an agent, without a person: `PhraseDJ --silent --always-draw --quit-after 30
   --page "/twodeck?a=<uuid>&selftest=live&theme=light" --shot out.png --shot-after 18` plays to no one, draws though
-  hidden, and quits; a `?selftest=` writes what the page sees to `DJDeck.log` (twodeck.html has them all).
+  hidden, and quits; a `?selftest=` writes what the page sees to `PhraseDJ.log` (twodeck.html has them all).
 - BROADCAST: `--page "/video?selftest=cast&secs=30&then=<a twodeck selftest URL, encoded>"` opens the broadcast
   window and records; add `&radio=127.0.0.1:<port>&rpw=<password>` to stream to a local Icecast or Liquidsoap
-  (Stuy Radio's `dev/sandbox.py` works), `&twkey=rtmp://127.0.0.1/…` for Twitch. `DJDECK_TESTURLS=1` allows other
+  (Stuy Radio's `dev/sandbox.py` works), `&twkey=rtmp://127.0.0.1/…` for Twitch. `PHRASEDJ_TESTURLS=1` allows other
   hosts. Saved keys and passwords aren't touched.
 
 ## Debug
 
 Logs live in `~/Library/Logs`:
 
-- `DJDeck.log` is the app's log, with the page's notes and errors. `DJDeck.1.log` is the one before it.
+- `PhraseDJ.log` is the app's log, with the page's notes and errors. `PhraseDJ.1.log` is the one before it.
 - `PhraseDJ-server.log` is the server's log, time-stamped. `PhraseDJ-server.1.log` is from the previous start.
 - `PhraseDJ/hangs` holds stack samples taken when the main thread stops answering for 2 s.
 - `PhraseDJ/crashes` holds crash reports from sessions that ended without quitting.
@@ -107,7 +112,7 @@ Tools:
 - **The Debug menu** (dev mode) can follow both logs in Terminal, sample the app, dump the server's threads,
   log every main-thread hold-up over 60 ms, and freeze the main thread for 5 s to check the hang watch.
 - `kill -USR1 $(cat ~/Library/Logs/PhraseDJ/server-8777.pid)` dumps every server thread's stack into its log.
-- Safari ▸ Develop ▸ (this Mac) ▸ DJ Deck opens the Web Inspector on the page.
+- Safari ▸ Develop ▸ (this Mac) ▸ Phrase DJ opens the Web Inspector on the page.
 - Dev mode can be set with `--dev` or `PHRASEDJ_DEV=1`, or turned off with `PHRASEDJ_DEV=0`.
 
 ## Conventions

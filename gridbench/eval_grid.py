@@ -17,6 +17,7 @@ Results: work/grid-bench/ (never pushed); a dated snapshot, with how it was meas
 import argparse
 import bisect
 import hashlib
+from importlib import import_module
 import json
 import os
 import sys
@@ -98,7 +99,12 @@ def beatgrid_tool(path, tempo):
 def essentia_tool(path, method):
     """Essentia's RhythmExtractor2013 (AGPL: a reference point only, never shipped). It tracks beats, not bars, so beat 0
     is taken as the downbeat, as Mixxx does."""
-    import essentia.standard as es
+    try:
+        es = import_module("essentia.standard")
+    except ModuleNotFoundError as exc:
+        if exc.name not in ("essentia", "essentia.standard"):
+            raise
+        raise ImportError("Install Essentia in the benchmark environment to use the essentia methods.") from exc
     bpm, ticks, _, _, _ = es.RhythmExtractor2013(method=method)(audio.load(path, 44100))
     return {"beats": [round(float(b), 4) for b in ticks], "firstDownBeatIndex": 0, "beatsPerBar": 4, "bpm": round(float(bpm), 2)}
 
@@ -157,6 +163,8 @@ def run(a):
             t0 = time.time()
             try:
                 r = detect(files[u], a.method, a.device)
+            except ImportError:
+                raise  # Don't mark every song as done when the detector is missing.
             except Exception as e:  # noqa: BLE001
                 r = {"error": f"{type(e).__name__}: {e}"[:300]}
             f.write(json.dumps({"uuid": u, "secs": round(time.time() - t0, 2), **r}) + "\n")

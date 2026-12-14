@@ -388,7 +388,9 @@ public final class DeckEngine: @unchecked Sendable, LivePlayhead {
             AudioUnitGetProperty(au, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, &size)
             bufferFrames = frames
         }
-        deviceWatch = restartOnDeviceChange(engine, label: "deck", bufferFrames: want, device: { [weak self] in self?.outputUID }) { [weak self] e in
+        deviceWatch = restartOnDeviceChange(engine, label: "deck", bufferFrames: want, output: { [weak self] in
+            self.map { ($0.engine, $0.outputUID) }
+        }) { [weak self] e in
             guard let au = e.outputNode.audioUnit else { return }
             var frames: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
             AudioUnitGetProperty(au, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, &size)

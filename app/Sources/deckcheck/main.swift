@@ -1,4 +1,4 @@
-// Measurements for the DJ Deck test build (read-only: it only decodes files and renders audio).
+// Measurements for the Phrase DJ test build (read-only: it only decodes files and renders audio).
 //
 //   deckcheck <track.stem.mp4> <original audio> <grid.json> [--live SECONDS]
 //

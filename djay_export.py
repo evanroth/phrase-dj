@@ -161,7 +161,8 @@ def _meta_file(uuid):
             return None
         src, mtime = hits[0], os.path.getmtime(hits[0])
     if have and st.get("src") == src and st.get("mtime") == mtime:
-        data = open(c, "rb").read()
+        with open(c, "rb") as f:
+            data = f.read()
     else:
         with open(src, "rb") as f:
             data = f.read()

@@ -6,10 +6,12 @@ public struct OutputDevice: Sendable {
     public let id: AudioDeviceID, uid: String, name: String, isBluetooth: Bool
 }
 
-private func prop<T>(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal, _ empty: T) -> T? {
-    var addr = AudioObjectPropertyAddress(mSelector: sel, mScope: scope, mElement: kAudioObjectPropertyElementMain)
-    var v = empty, size = UInt32(MemoryLayout<T>.size)
-    return AudioObjectGetPropertyData(obj, &addr, 0, nil, &size, &v) == noErr ? v : nil
+private func uint32Property(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector) -> UInt32? {
+    var addr = AudioObjectPropertyAddress(mSelector: sel, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var value: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
+    guard AudioObjectGetPropertyData(obj, &addr, 0, nil, &size, &value) == noErr,
+          size == MemoryLayout<UInt32>.size else { return nil }
+    return value
 }
 
 private func string(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector) -> String? {
@@ -31,7 +33,7 @@ public func listOutputDevices() -> [OutputDevice] {
         var ss: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(id, &sa, 0, nil, &ss) == noErr, ss > 0, let uid = string(id, kAudioDevicePropertyDeviceUID),
               !uid.hasPrefix("CADefaultDeviceAggregate") else { return nil }   // (a private device an engine makes for itself)
-        let transport: UInt32 = prop(id, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, 0) ?? 0
+        let transport = uint32Property(id, kAudioDevicePropertyTransportType)
         return OutputDevice(id: id, uid: uid, name: string(id, kAudioObjectPropertyName) ?? uid,
                             isBluetooth: transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE)
     }
@@ -44,7 +46,7 @@ public func defaultOutputDevice(in devs: [OutputDevice]? = nil) -> OutputDevice?
 }
 
 private func defaultOutputID() -> AudioDeviceID? {
-    prop(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, 0)
+    uint32Property(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice)
 }
 
 /// The device an engine plays on now.

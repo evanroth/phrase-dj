@@ -1,6 +1,6 @@
 // Prints the macOS drag pasteboard (what the last drag carried) as JSON. Read-only.
 // djay drags playlists with private types only (com.algoriddim.medialibrary.MediaGroup = "user:<playlist id>"),
-// which browsers ignore, so djay_server.py reads them here instead.
+// which browsers ignore, so phrasedj_server.py reads them here instead.
 ObjC.import("AppKit");
 const pb = $.NSPasteboard.pasteboardWithName($.NSPasteboardNameDrag), out = { changeCount: pb.changeCount, items: [] };
 const items = pb.pasteboardItems;

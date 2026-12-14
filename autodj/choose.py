@@ -197,6 +197,7 @@ def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=fr
     grows as the songs near the current tempo run out, so a long set drifts up rather than stalling."""
     artists_recent = recent
     p = {**planner.DEFAULTS, **(params or {})}
+    bpm_range = p["bpmRange"]
     rnd = h.get("round", 1)
     import mashup   # (here, not at the top: mashup imports this module)
     # never the playing song again, in any version (its acapella, a remix named the same: mashup.same_song)
@@ -227,9 +228,10 @@ def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=fr
         unplayed = dict(others)
     fresh = {u: t for u, t in unplayed.items() if u not in recent}   # (not heard within SONG_GAP either)
     rested = {u: t for u, t in others.items() if u not in recent}
-    near = sum(planner.tempo_mul(t.bpm, current.bpm, p["bpmRange"]) is not None for t in fresh.values())
+    near = sum(planner.tempo_mul(t.bpm, current.bpm, bpm_range) is not None for t in fresh.values())
     p["bpmDrift"] = (0.005 + 0.025 * max(0.0, 1 - near / 12)) * random.random()
-    off = p.get("artistGap") is not None and float(p["artistGap"]) == 0   # (the setting at 0: artists don't count)
+    artist_gap = p.get("artistGap")
+    off = artist_gap is not None and float(artist_gap) == 0   # (the setting at 0: artists don't count)
     now_keys = set() if off else artist_keys(current.artist)
     ok = lambda keys: (lambda t: not same_artist(artist_keys(t.artist), keys))
     rest, near_t, far_t, any_t = ok(set(artists_recent) | now_keys), (1, 1.5, 2), (3, 4), (1, 1.5, 2, 3, 4, 6)
@@ -245,7 +247,7 @@ def choose_next(current, candidates, h, params, key_of=lambda t: None, recent=fr
         heard = pool is not fresh
         for w in widen:
             age_order = (lambda t: -(ago_of[t.uuid] if ago_of[t.uuid] is not None else float("inf"))) if heard else (lambda t: 0)
-            ranked = _rank(current, cands, h, {**p, "bpmRange": p["bpmRange"] * w}, key_of, plans, resolve, age_order)
+            ranked = _rank(current, cands, h, {**p, "bpmRange": bpm_range * w}, key_of, plans, resolve, age_order)
             if heard:   # a song played before: the one heard longest ago (or never), so two songs don't take turns
                 ranked = [((-(ago_of[t.uuid] if ago_of[t.uuid] is not None else float("inf")),) + k, t, pl) for k, t, pl in ranked]
             if ranked:
@@ -292,9 +294,14 @@ def _rank(current, pool, h, p, key_of, plans, resolve=None, age_order=lambda t: 
         mul = planner.tempo_mul(t.bpm, current.bpm, p["bpmRange"])   # half / double tempo too
         if mul is None:
             continue
-        t = resolve(t) if resolve else t
-        if t is None:
-            continue
+        if resolve:
+            t = resolve(t)
+            if t is None:
+                continue
+            # The library tempo is a hint. Match the actual grid before scheduling a transition.
+            mul = planner.tempo_mul(t.bpm, current.bpm, p["bpmRange"])
+            if mul is None:
+                continue
         ratio = t.bpm / (mul * current.bpm)
         # keys: the planner may shift the incoming song (or the outgoing one's music) within the key range
         if u not in plans:

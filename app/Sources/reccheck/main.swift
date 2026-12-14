@@ -21,16 +21,20 @@ defer { try? FileManager.default.removeItem(at: dir) }
 let minutes = Double(CommandLine.arguments.dropFirst().first ?? "") ?? 30
 var bad = 0
 setvbuf(stdout, nil, _IONBF, 0)
+@MainActor
 func check(_ ok: Bool, _ what: String) { print(ok ? "  ok  \(what)" : "  BAD \(what)"); if !ok { bad += 1 } }
 let mixer = Mixer(deckCount: 2)
 let block = 4096
 let L = UnsafeMutablePointer<Float>.allocate(capacity: block), R = UnsafeMutablePointer<Float>.allocate(capacity: block)
 var ph = 0.0
+@MainActor
 func tone() { for i in 0..<block { L[i] = 0.3 * Float(sin(ph)); R[i] = 0.3 * Float(sin(ph * 1.5)); ph += 2 * .pi * 440 / sampleRate; _ = i } }
 func duration(_ u: URL) -> Double {
-    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/local/bin/ffprobe")
-    p.arguments = ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", u.path]
-    let o = Pipe(); p.standardOutput = o; try? p.run(); p.waitUntilExit()
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    p.arguments = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", u.path]
+    let o = Pipe(); p.standardOutput = o
+    do { try p.run() } catch { print("ffprobe: \(error)"); return -1 }
+    p.waitUntilExit()
     return Double(String(data: o.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? -1
 }
 
@@ -57,6 +61,7 @@ do {
 
 // 2. the encoder frozen while audio keeps coming: memory stays flat; let go, it carries on (the audio while it was
 // frozen past the ring dropped); frozen and stopped, stopping still returns within seconds, keeping the set till then
+@MainActor
 func realtime(_ secs: Double, _ each: (Int) -> Void = { _ in }) {
     for i in 0..<Int(secs * sampleRate) / block { tone(); mixer.recRing.write(L, R, block); usleep(UInt32(Double(block) / sampleRate * 1e6)); each(i) }
 }

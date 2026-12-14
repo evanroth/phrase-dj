@@ -1,4 +1,4 @@
-<title>djay Track Viewer</title>
+<title>Phrase DJ</title>
 <link rel="stylesheet" href="/fonts/fonts.css">
 <style>
 /* Layout: a slim sticky bar (name, search, drop hint) over a full-width track page; the whole window is the drop target. */
@@ -95,7 +95,7 @@ iframe { display: block; width: 100%; border: 0; flex: 1 1 auto; min-height: 0; 
 
 <div class="bar">
   <div class="bar-in">
-    <div class="name">djay Track Viewer<small id="count"></small></div>
+    <div class="name">Phrase DJ<small id="count"></small></div>
     <div class="search">
       <input id="q" type="search" placeholder="Or search your library by title or artist" autocomplete="off" aria-label="Search your djay library" aria-controls="results">
       <div class="results" id="results" role="listbox" hidden></div>
@@ -224,7 +224,7 @@ overlay.addEventListener("drop", async e => {
     if (!hits.length) return showMiss({ types, files, data: got }, "Nothing in your djay library matched what was dropped.");
     load(hits[0].uuid, hits);
   } catch (err) {
-    showMiss({ types, files, data: got }, `The lookup failed: ${err.message}. Is djay_server.py still running?`);
+    showMiss({ types, files, data: got }, `The lookup failed: ${err.message}. Is phrasedj_server.py still running?`);
   }
 });
 function showMiss(dump, msg) {

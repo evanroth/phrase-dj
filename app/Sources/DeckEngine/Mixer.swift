@@ -304,7 +304,7 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
     let fxReset = Atomic<Bool>(false)                        // set by load: the audio thread clears the effects
     let srcs: [UnsafeMutablePointer<Float>]                  // source frames for this block, a lane a pair (L 2l, R 2l + 1)
     let lane: [UnsafeMutablePointer<Float>]                  // the lanes stretched this block, then through the strip
-    let grp: [UnsafeMutablePointer<Float>]                   // the stems grouped by the effects they go through
+    let groupL, groupR: UnsafeMutablePointer<Float>          // scratch for each additional effects group
     let volBuf: UnsafeMutablePointer<Float>, sig: UnsafeMutablePointer<Int>
     let retL: UnsafeMutablePointer<Float>, retR: UnsafeMutablePointer<Float>   // the FX return made here (stems routed apart)
     var retValid = false                                     // (audio thread: retL / R hold this block's)
@@ -328,7 +328,8 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
         echoBuf = .allocate(capacity: 5 * echoCap); echoBuf.initialize(repeating: 0, count: 5 * echoCap)
         fx = .allocate(capacity: 5); fx.initialize(repeating: GroupFX(), count: 5)
         let buf = { () -> UnsafeMutablePointer<Float> in let b = UnsafeMutablePointer<Float>.allocate(capacity: 16384); b.initialize(repeating: 0, count: 16384); return b }
-        srcs = (0..<8).map { _ in buf() }; lane = (0..<8).map { _ in buf() }; grp = (0..<8).map { _ in buf() }
+        srcs = (0..<8).map { _ in buf() }; lane = (0..<8).map { _ in buf() }
+        groupL = buf(); groupR = buf()
         volBuf = buf(); sig = .allocate(capacity: 4); sig.initialize(repeating: 0, count: 4); retL = buf(); retR = buf()
         let e = (0..<3).map { _ in FXSlot(sampleRate: sampleRate) }
         effects = e; fxInst = e.map { p in [p] + (1..<4).map { _ in FXSlot(sampleRate: sampleRate, paramsFrom: p) } }
@@ -345,7 +346,8 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
         }
     }
     deinit { handT.deallocate(); handF.deallocate(); stretches.forEach { cstretch_destroy($0) }; echoBuf.deallocate(); fx.deallocate()
-             (srcs + lane + grp).forEach { $0.deallocate() }; volBuf.deallocate(); sig.deallocate(); retL.deallocate(); retR.deallocate()
+             (srcs + lane).forEach { $0.deallocate() }; groupL.deallocate(); groupR.deallocate()
+             volBuf.deallocate(); sig.deallocate(); retL.deallocate(); retR.deallocate()
              chL.deallocate(); chR.deallocate(); preL.deallocate(); preR.deallocate(); jfTail.deallocate(); jfLast.deallocate(); laneSound.deallocate(); laneStrip.deallocate() }
 
     // MARK: main thread
@@ -995,19 +997,21 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
         // the groups through their effects (`fx` false: dry), level and meter, summed into oL / oR
         var peak: Float = 0, absSum: Float = 0
         func run(fx: Bool, meter: Bool, _ oL: UnsafeMutablePointer<Float>, _ oR: UnsafeMutablePointer<Float>) {
-            oL.update(repeating: 0, count: n); oR.update(repeating: 0, count: n)
-            if meter { preL.update(repeating: 0, count: n); preR.update(repeating: 0, count: n) }
+            // The first group owns the output. Only split routing needs a temporary stereo pair.
             for l in 0..<4 {
                 var leader = true; for m in 0..<l where sig[m] == sig[l] { leader = false }
                 guard leader else { continue }
-                let gL = grp[2 * l], gR = grp[2 * l + 1]
+                let gL = l == 0 ? oL : groupL, gR = l == 0 ? oR : groupR
                 gL.update(from: lane[2 * l], count: n); gR.update(from: lane[2 * l + 1], count: n)
                 for m in (l + 1)..<4 where sig[m] == sig[l] { let mL = lane[2 * m], mR = lane[2 * m + 1]; for i in 0..<n { gL[i] += mL[i]; gR[i] += mR[i] } }
                 if fx { for i in 0..<3 where sig[l] & (1 << i) != 0 && !effects[i].postFader { instance(i, l).process(gL, gR, n, beatFrames: bfr, beat: bnow) } }
-                if meter { for i in 0..<n { preL[i] += gL[i]; preR[i] += gR[i] } }
+                if meter {
+                    if l == 0 { preL.update(from: gL, count: n); preR.update(from: gR, count: n) }
+                    else { for i in 0..<n { preL[i] += gL[i]; preR[i] += gR[i] } }
+                }
                 for i in 0..<n { gL[i] *= volBuf[i]; gR[i] *= volBuf[i] }
                 if fx { for i in 0..<3 where sig[l] & (1 << i) != 0 && effects[i].postFader { instance(i, l).process(gL, gR, n, beatFrames: bfr, beat: bnow, fader: volBuf) } }
-                for i in 0..<n { oL[i] += gL[i]; oR[i] += gR[i] }
+                if l != 0 { for i in 0..<n { oL[i] += gL[i]; oR[i] += gR[i] } }
             }
             if meter { for i in 0..<n { let x = preL[i], y = preR[i]; peak = max(peak, max(abs(x), abs(y))); absSum += abs(x) + abs(y) } }
         }
@@ -1251,8 +1255,9 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
                 for l in 0..<8 { srcs[l][off + i] = srcs[l][off + i] * e + jfTail[l]; jfTail[l] *= 0.985 }
                 jfPos += 1; if jfPos >= jfLen { jfLen = 0 }
             }
-            for l in 0..<8 { jfLast[l] = srcs[l][off + i] }
         }
+        // A jump can only cut between chunks. Keep the last sample, including any fade.
+        if count > 0 { for l in 0..<8 { jfLast[l] = srcs[l][off + count - 1] } }
     }
 }
 
@@ -1771,7 +1776,9 @@ public final class Mixer: @unchecked Sendable {
         let t0 = DispatchTime.now()
         engine.prepare(); try engine.start(); rememberOutput(engine)
         engineLog("mixer output started on \(currentDevice(engine)?.name ?? "unknown device") in \(msSince(t0)) ms")
-        deviceWatch = restartOnDeviceChange(engine, label: "mixer", bufferFrames: want, device: { [weak self] in self?.outputUID })
+        deviceWatch = restartOnDeviceChange(engine, label: "mixer", bufferFrames: want, output: { [weak self] in
+            self.map { ($0.engine, $0.outputUID) }
+        })
     }
 
     // ---- an external mixer (a controller with a mixer of its own, as the Rane ONE): each deck unmixed on its own pair
