@@ -1075,7 +1075,7 @@ $("data-show").onclick = () => post({ cmd: "app.reveal", path: SETUP && SETUP.da
 $("lib-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-djay", files: true, prompt: "Use this library", start: SETUP && SETUP.djay.library });
 $("data-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-data", prompt: "Use this folder", start: SETUP && SETUP.data.root });
 // ---- Metadata: DJSON (the repo, where exports go; sharing is future development: the toggle stays off and disabled)
-const DJSON_REPO = "https://github.com/evanroth/djson";
+const DJSON_REPO = "https://github.com/evanroth/phrase-dj/tree/main/djson";
 $("djson-repo").href = DJSON_REPO; $("djson-repo").textContent = DJSON_REPO.replace(/^https:\/\//, "");
 // links to the web (the DJSON repo, evan-roth.com): in the app, the browser opens them (the app's web view opens no new windows)
 document.addEventListener("click", e => {
