@@ -14,7 +14,7 @@ for k in (1, 2):
     pads, padsS = (8, 9) if k == 1 else (10, 11)                          # its pads: ch 8 / 10, with Shift ch 9 / 11
     p = f"deck{k}."
     ctl(p+"play", "PLAY/PAUSE", sec, "note", ch, 0x0B, k, {"action": "play", "mode": "press", "v": -1})
-    ctl(p+"shiftPlay", "SHIFT + PLAY/PAUSE", sec, "note", ch, 0x47, k, {"action": "start"})
+    ctl(p+"shiftPlay", "SHIFT + PLAY/PAUSE", sec, "note", ch, 0x47, k, {"action": "prePlay"})   # (on the next phrase change)
     ctl(p+"cue", "CUE", sec, "note", ch, 0x0C, k, {"action": "cue", "mode": "hold", "v": 1, "off": 0})
     ctl(p+"shiftCue", "SHIFT + CUE", sec, "note", ch, 0x48, k, {"action": "start"})
     ctl(p+"sync", "BEAT SYNC", sec, "note", ch, 0x58, k, {"action": "sync"})
@@ -59,7 +59,8 @@ for k in (1, 2):
     for i in range(8):
         n = i + 1
         ctl(p+f"hotCue{n}", f"HOT CUE pad {n}", ps, "note", pads, 0x00 + i, k, {"action": "hotCue", "mode": "hold", "v": n, "off": -n})
-        ctl(p+f"hotCueClear{n}", f"SHIFT + HOT CUE pad {n} (clear)", ps, "note", padsS, 0x00 + i, k, {"action": "hotCueClear", "v": n})
+        # (on the next phrase change; held, clears it)
+        ctl(p+f"hotCueClear{n}", f"SHIFT + HOT CUE pad {n} (pre-trigger; held: clear)", ps, "note", padsS, 0x00 + i, k, {"action": "preHotCue", "mode": "hold", "v": n, "off": -n})
         ctl(p+f"autoLoop{n}", f"AUTO LOOP pad {n} ({beats[i]:g} beats)", ps, "note", pads, 0x10 + i, k, {"action": "loopSet", "v": beats[i]})
         ctl(p+f"jump{n}", f"BEAT JUMP pad {n} ({jump[i]:+g} beats)", ps, "note", pads, 0x40 + i, k, {"action": "beatJump", "mode": "press", "v": jump[i]})
         ctl(p+f"jumpShift{n}", f"SHIFT + BEAT JUMP pad {n} ({jump[i] / 8:+g} beats)", ps, "note", padsS, 0x40 + i, k, {"action": "beatJump", "mode": "press", "v": jump[i] / 8})

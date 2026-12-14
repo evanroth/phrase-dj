@@ -178,7 +178,19 @@ body:not(.static) .wv canvas { cursor: grab; }
 .play svg { width: 18px; height: 18px; fill: currentColor; }
 .play[aria-pressed="true"] { background: var(--on); border-color: var(--on); }
 .sync[aria-pressed="true"] { background: var(--seq); border-color: var(--seq); color: var(--seq-ink, #fff); }
-.pads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }   /* 1–4 above 5–8, as on DJ hardware */
+.pads { display: grid; grid-template-columns: auto repeat(4, minmax(0, 1fr)); gap: 4px; }   /* 1–4 above 5–8, as on DJ hardware */
+/* AUTO CUES, left of the hot cues from 1's top to 5's bottom: as wide as the FX button and level with it on the left
+   (2px more than the pads' gap: the FX button's), on / off as it is */
+.pads .acue { grid-row: 1 / span 2; width: 24px; margin-right: 2px; padding: 0; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 600 7.5px/1 var(--mono); letter-spacing: 0; color: var(--muted); }
+.pads .acue[aria-pressed="true"] { color: var(--panel); }
+/* a pre-triggered button (Shift + it: waiting for the next phrase change): it blinks on that deck's beats (blinkPre) */
+.deck button { -webkit-user-select: none; user-select: none; }   /* (a Shift-click selects no text) */
+.pretrig.dim { opacity: 0.25; }
+@media (prefers-reduced-motion: reduce) { .pretrig { outline: 2px dashed var(--seq); outline-offset: 2px; } }
+/* an automatic cue (from the song's sections): a dashed line inside its pad */
+.pads.auto .pad:not(.empty)::before { content: ""; position: absolute; inset: 2px; border: 1px dashed currentColor; border-radius: 3px; opacity: 0.7; pointer-events: none; }
+.pads.auto .pad.named { padding-top: 12px; }
+.pads.auto .pad .pl { top: 3px; left: 6px; right: 6px; line-height: 11px; }   /* (its name inside the dashed line) */
 .pad { padding: 0; height: 28px; border-radius: 5px; font: 600 12px var(--mono); color: var(--chip-ink); border: 0; position: relative; }
 .pad.empty { padding: 0; background: var(--grid); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
 .pad.loop::after { content: "↻"; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 10px; opacity: 0.75; }   /* a saved loop */
@@ -203,7 +215,7 @@ body:not(.static) .wv canvas { cursor: grab; }
 .key .ksync { position: absolute; top: 100%; left: 0; right: 0; margin-top: 3px; height: auto; padding: 1px 0; border-radius: 4px; font: 600 9px/1.3 var(--mono); letter-spacing: 0.06em; color: var(--muted); }
 .key .kw { position: relative; display: inline-flex; }
 .key .ksync[aria-pressed="true"] { background: var(--seq); border-color: var(--seq); color: var(--seq-ink, #fff); }
-.stemrow { display: grid; grid-template-columns: repeat(var(--stems, 3), minmax(0, 1fr)); gap: 8px; }
+.stemrow { display: grid; gap: 8px; }
 .stemrow.off { opacity: 0.4; pointer-events: none; }
 /* real-time stems that can't keep up: greyed, but a click still lands (it says why) */
 .stemrow.nolive .stem { opacity: 0.4; }
@@ -255,16 +267,18 @@ body:not(.static) .wv canvas { cursor: grab; }
 .stem button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stem button[aria-pressed="true"] { background: var(--panel); color: var(--ink); border-color: var(--line); }
 .stem button[aria-pressed="false"] { color: var(--muted); background-color: var(--bg); }
-/* a muted stem: an X from corner to corner of its box (not its echo toggle) */
-.stem button:not(.echo)[aria-pressed="false"] { background-image: linear-gradient(to top right, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px)), linear-gradient(to bottom right, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px)); }
-/* each stem's echo-out toggle: a square to the right of its button; filled (as the other toggles) while armed: turning
-   the stem off then echoes it out. No colours in the stem controls. */
-.stem .sb { display: flex; gap: 3px; min-width: 0; }
-.stem .sb > button:first-child { flex: 1 1 auto; min-width: 0; }
-.stem button.echo { flex: none; width: 21px; padding: 0; display: grid; place-items: center; text-decoration: none; justify-content: center; }
-.stem button.echo svg { width: 13px; height: 13px; display: block; }
-.stem button.echo[aria-pressed="false"] { background: var(--panel); color: var(--muted); text-decoration: none; border-color: var(--line); }
-.stem button.echo[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+/* a muted stem: an X from corner to corner of its box */
+.stem button[aria-pressed="false"] { background-image: linear-gradient(to top right, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px)), linear-gradient(to bottom right, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px)); }
+.stem .sb { display: flex; min-width: 0; }
+.stem .sb > button { flex: 1 1 auto; min-width: 0; }
+/* the deck's echo-out toggle, left of the stems: as wide as the FX button and level with it on the left (the stems'
+   gap, less 2px: the FX button's), filled while armed: turning a stem off then echoes it out. No colours in the stem
+   controls. */
+.stemrow { grid-template-columns: auto repeat(var(--stems, 3), minmax(0, 1fr)); }
+.stemrow .secho { width: 24px; margin-right: -2px; padding: 0; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 600 7.5px var(--mono); letter-spacing: 0.02em; color: var(--muted); }
+.stemrow .secho svg { width: 13px; height: 13px; display: block; flex: none; }
+.stemrow .secho[aria-pressed="true"] { color: var(--panel); }
+.four .stemrow .secho { margin-right: 0; }   /* (the stems' gap is the hot cues' and AUTO CUES' there) */
 input[type="range"] { accent-color: var(--ink); margin: 0; }
 .stem input { width: 100%; }
 .pitch { display: flex; flex-direction: column; gap: 4px; align-items: center; align-self: stretch; }   /* (down to the effects' bottom) */
@@ -515,7 +529,8 @@ body.vert.four .dmain { grid-template-columns: minmax(0, 1fr); grid-template-are
 body.vert.four .deck { gap: 6px 10px; }
 body.vert.four .dlow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 6px 10px; }
 body.vert.four .dlow > * { grid-area: auto; }
-body.vert.four .dlow .stemrow { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 3px; }
+body.vert.four .dlow .stemrow { grid-template-columns: auto minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 3px; }
+body.vert.four .dlow .stemrow .secho { grid-row: 1 / span var(--stems, 3); margin-right: 3px; }   /* (the stems one above the other: as tall as them all) */
 body.vert.four .dlow .stem { flex-direction: row; align-items: center; gap: 6px; }
 body.vert.four .dlow .stem .sb { flex: 0 0 55%; }
 body.vert.four .dlow .stem input { flex: 1 1 0; width: auto; min-width: 0; }
@@ -526,7 +541,7 @@ body.vert.four .ch .knob .kl { font-size: 8px; line-height: 1.1; }
 body.vert.four .ch .knobs { gap: 2px; }
 /* off: an X corner to corner, as a stem or an effect that's off (the same everywhere something can be turned off).
    The sync master isn't: a deck synced to it, it's in sync too (its crown; no X) */
-.sync[aria-pressed="false"]:not(.master), .loopc .ln[aria-pressed="false"], .fxmaster[aria-pressed="false"], .fx .fxon[aria-pressed="false"], .stem button.echo[aria-pressed="false"] { background-image: linear-gradient(to top right, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px)), linear-gradient(to bottom right, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px)); background-repeat: no-repeat; color: var(--muted); }
+.sync[aria-pressed="false"]:not(.master), .loopc .ln[aria-pressed="false"], .fxmaster[aria-pressed="false"], .pads .acue[aria-pressed="false"], .fx .fxon[aria-pressed="false"], .stemrow .secho[aria-pressed="false"] { background-image: linear-gradient(to top right, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px)), linear-gradient(to bottom right, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px)); background-repeat: no-repeat; color: var(--muted); }
 </style>
 
 <div class="wrap" id="app">
@@ -540,7 +555,6 @@ body.vert.four .ch .knobs { gap: 2px; }
         <button type="button" id="barsync" aria-pressed="true" aria-label="Bar sync"><span class="fw"><span id="barsync-t">BAR</span><span class="ghost" aria-hidden="true">BEAT</span></span></button>
       </div>
       <span class="sysgrp" role="group" aria-label="Deck display">
-        <button type="button" id="auto-cues" aria-pressed="true" title="Switch all decks between automatic section cues and your saved cues and loops">Auto cues</button>
         <button type="button" id="vstems" aria-pressed="true" title="Stems: a lane per stem group; off, one waveform per deck (V)">Stems</button>
       </span>
       <select id="zoom" aria-label="Waveform view"></select>
@@ -1276,12 +1290,16 @@ function renderFX(k) {
 const newDeck = () => ({ uuid: null, info: null, peaks: null, stems: null, hasStems: false, loading: false, wait: null, level: null,
   t: 0, at: 0, playing: false, rate: 1, shownRate: 1, cue: 0, hot: new Map(), loop: null, loopN: 4, pending: null,
   pitch: 0, range: TEMPO_RANGE, sync: false, key: 0, ksync: false, stem: { V: 1, D: 1, B: 1, OT: 1, BA: 1 }, stemOn: { V: true, D: true, B: true, OT: true, BA: true },
-  echo: { V: false, D: false, B: false, OT: false, BA: false }, fx: newFX(),
+  echo: false, fx: newFX(),
   eq: { hi: 0.5, mid: 0.5, lo: 0.5 }, filter: 0, fader: 1, line: 0.5, vu: 0, vuHold: 0, vuHoldAt: 0, note: "",
   box: null, boxIn: false, secIdx: -1, win: null, hover: null });
 const D = DECKS.map(newDeck);
+// pre-triggers (PRE-TRIGGER, below): each deck's queued presses (id → what), and the timers firing the ones handed over
+const PRE = DECKS.map(() => new Map()), PRET = DECKS.map(() => new Set()), PHR = new WeakMap();
+const SHIFTPAD = DECKS.map(() => new Map());   // (a controller's pads pressed with Shift → its timer, null once held PRE_HOLD)
 try { const l = JSON.parse(localStorage.getItem("djay.lineLevels") || "null"); if (Array.isArray(l)) l.forEach((v, k) => { if (D[k] && typeof v === "number") D[k].line = Math.max(0, Math.min(1, v)); }); } catch (_) {}
-try { const e = JSON.parse(localStorage.getItem("djay.ddEcho") || "null"); if (Array.isArray(e)) e.forEach((x, k) => { if (D[k] && x) Object.assign(D[k].echo, x); }); } catch (_) {}
+// (one echo toggle a deck; kept before as one a stem: armed if any of its stems' was)
+try { const e = JSON.parse(localStorage.getItem("djay.ddEcho") || "null"); if (Array.isArray(e)) e.forEach((x, k) => { if (D[k]) D[k].echo = x === true || !!(x && typeof x === "object" && Object.values(x).some(Boolean)); }); } catch (_) {}
 // (the effects as last left; once, the new defaults over what was kept before them)
 try { if (!localStorage.getItem("djay.ddFX.v2")) { localStorage.removeItem("djay.ddFX"); localStorage.setItem("djay.ddFX.v2", "1"); } } catch (_) {}
 try { const f = JSON.parse(localStorage.getItem("djay.ddFX") || "null"); if (Array.isArray(f)) f.forEach((x, k) => { if (D[k] && Array.isArray(x)) x.forEach((s, i) => { if (D[k].fx[i] && s) Object.assign(D[k].fx[i], s); }); }); } catch (_) {}
@@ -1405,6 +1423,7 @@ function tick(d) {
   meterTick(MX, d.mavg != null ? d.mavg * VU_MIX : null, (d.mpre || 0) >= 1);   // (the main mix: over full scale before its limiter)
   meterTick(HP, d.havg != null ? d.havg * VU_MIX : null, d.vu ? d.vu[3] >= 0.98 : false);   // (the headphones clip hard at 0.98)
   MX.master = d.master;
+  preTick();
 }
 // ---- real-time stems (a song without a STEM file, separated as it plays: the app's LiveStems): how far along, for the
 // deck's line, and their lanes' waveforms as they come
@@ -1566,6 +1585,7 @@ async function loadDeck(k, uuid, opts = {}) {
     pause(k, { instant: true });
   }
   const tok = dk.loadTok = (dk.loadTok || 0) + 1;   // a newer load on this deck takes over (an older one stops where it is)
+  preClear(k);   // (what was queued was for the song before)
   dk.an = null; dk.gridReady = null;
   // sync carries on: this deck syncs again once its new song is in; decks synced to it (the master) stay synced. A
   // synced deck playing while a song goes onto the master takes the crown at the tempo it plays (its speed doesn't
@@ -1662,7 +1682,7 @@ function ejectDeck(k) {
   if (k === LEAD) for (const j of followers()) setSync(j, false);   // (the decks synced to it keep the tempo they have)
   if (dk.sync) setSync(k, false);
   dk.ksync = false;
-  post({ cmd: "dd.eject", deck: k });
+  post({ cmd: "dd.eject", deck: k }); preClear(k);
   Object.assign(dk, songState(), { uuid: null, info: null, loading: false, playing: false, loopInAt: null, note: "" });
   if (k === LEAD) LEAD = -1;
   OVKEY[k] = "";
@@ -1977,28 +1997,24 @@ function moveBox(k, a, done) {
 }
 
 // Automatic jumps are a separate pad bank. Never include them in saved cues or loops.
-let structureOn = true;
-try { structureOn = localStorage.getItem("djay.structureCues") !== "0"; } catch (_) {}
-const cueSwitch = $("auto-cues");
-cueSwitch.setAttribute("aria-pressed", String(structureOn));
-function showAutoCues(on) {
-  if (on === structureOn) return;
-  structureOn = on;
-  cueSwitch.setAttribute("aria-pressed", String(on));
-  for (const k of DECKS) {
-    // Replacing a held pad loses its pointer-up event.
-    const heldPad = D[k].preview?.n ?? D[k].cueLatch;
-    if (heldPad != null) hotCueUp(k, heldPad);
-    PADEDIT[k]?.finish(true);
-    renderPads(k);
-  }
+// Each deck's AUTO CUES switches it alone (off until turned on; kept per deck number)
+const acueKey = k => `djay.autoCues.${k}`;
+const structureOn = DECKS.map(k => { try { return localStorage.getItem(acueKey(k)) === "1"; } catch (_) { return false; } });
+function showAutoCues(k, on) {
+  if (on === structureOn[k]) return;
+  structureOn[k] = on;
+  // Replacing a held pad loses its pointer-up event.
+  const heldPad = D[k].preview?.n ?? D[k].cueLatch;
+  if (heldPad != null) hotCueUp(k, heldPad);
+  PADEDIT[k]?.finish(true);
+  renderPads(k);
 }
-cueSwitch.onclick = () => {
-  showAutoCues(!structureOn);
-  try { localStorage.setItem("djay.structureCues", structureOn ? "1" : "0"); } catch (_) {}
-};
+function toggleAutoCues(k) {
+  showAutoCues(k, !structureOn[k]);
+  try { localStorage.setItem(acueKey(k), structureOn[k] ? "1" : "0"); } catch (_) {}
+}
 addEventListener("storage", e => {
-  if (e.key === "djay.structureCues") showAutoCues(e.newValue !== "0");
+  for (const k of DECKS) if (e.key === acueKey(k)) showAutoCues(k, e.newValue === "1");
 });
 
 // hot cues: the song's (yours, kept in Phrase DJ, or djay's when you've none: the server sends whichever it uses), plus
@@ -2158,8 +2174,8 @@ const applyEQ = k => { const e = D[k].eq; post({ cmd: "dd.eq", deck: k, low: eqG
 function setStem(k, g, v, on) {
   if (liveRefuse(k)) return;
   const dk = D[k], wasOn = dk.stemOn[g]; if (v != null) dk.stem[g] = v; if (on != null) dk.stemOn[g] = on;
-  // turned off with its echo armed, while it plays: it echoes out (the engine cuts it and repeats its last beat, fading)
-  if (wasOn && on === false && dk.echo[g] && dk.playing) post({ cmd: "dd.echoOut", deck: k, group: g });
+  // turned off with the deck's echo armed, while it plays: it echoes out (the engine cuts it and repeats its last beat, fading)
+  if (wasOn && on === false && dk.echo && dk.playing) post({ cmd: "dd.echoOut", deck: k, group: g });
   else post({ cmd: "dd.stem", deck: k, group: g, v: dk.stemOn[g] ? dk.stem[g] : 0 });
   renderStems(k);
 }
@@ -2231,6 +2247,242 @@ function outputsUI() {
   if (!ready && HP.pfl.some(Boolean)) { HP.pfl = DECKS.map(() => false); DECKS.forEach(k => post({ cmd: "dd.cue", deck: k, on: false })); outputsUI(); }
 }
 
+// ---- PRE-TRIGGER, as djay Pro 6's: Shift + a hot cue, a stem, PLAY, FX or the loop waits for the next phrase change
+// and happens on it. Whose phrase: the deck's own while it plays; stopped, the deck it would come in over (the sync
+// master, else another playing deck); nothing playing, it's done at once. The button blinks on that deck's beats until
+// then; Shift + it again drops it, and a plain press does it now (dropping it). One each (a deck's hot cues: one, the
+// last pressed), any number together. Each is what the press would make it (a stem off, the loop on…): one that's so
+// by then is passed over. The phrase lines are the song's (as its waveform draws them; none found, every 8 bars from
+// the first downbeat); on a looping deck, the next one inside its loop, else where the loop comes round.
+// A moment before (PRE_AHEAD of the engine's place), a playing deck's hot cue, loop and stems are handed to the engine
+// at the line's own frame (dd.at: on it exactly, as a beat-locked jump is); PLAY / STOP and FX go by a timer, early by
+// how long the sound takes to come out. Once handed over, they happen.
+const PRE_AHEAD = 0.35;
+// the deck whose phrase a deck's pre-triggers wait for: itself, playing; else the master, else another playing deck
+function preRef(k) {
+  const ok = j => D[j].playing && D[j].info && !D[j].info.noGrid && D[j].info.beats.length > 1;
+  if (ok(k)) return k;
+  if (LEAD >= 0 && LEAD !== k && ok(LEAD)) return LEAD;
+  return DECKS.find(j => j !== k && ok(j)) ?? -1;
+}
+// a song's phrase lines, as beat indices: its phrases (bars from the first downbeat) and its sections' starts
+function phraseBeats(I) {
+  const fd = I.firstDownBeatIndex || 0, bpb = I.beatsPerBar || 4, nb = I.beats.length, c = PHR.get(I);
+  if (c && c.beats === I.beats && c.fd === fd) return c.list;
+  const s = new Set((I.phrases || []).map(b => fd + b * bpb));
+  for (const z of I.sections || []) if (z.start != null) s.add(Math.round(beatIndexAt(I, z.start)));
+  if (!s.size) for (let b = fd; b < nb; b += 8 * bpb) s.add(b);
+  const list = [...s].filter(b => b >= 0 && b < nb).sort((a, b) => a - b);
+  PHR.set(I, { beats: I.beats, fd, list });
+  return list;
+}
+// deck j's next phrase change: its time in the song, the frame the engine acts at, and how long until the engine reaches
+// it (read) and until it's heard (heard), in seconds. Under 50 ms ahead of the engine: too close to land on; the next
+function nextPhrase(j) {
+  const dk = D[j], I = dk.info, rate = Math.max(0.05, dk.rate || 1), lp = dk.loop, now = tNow(j);
+  const h = beatIndexAt(I, now + 0.05 * rate), shown = tShow(j);
+  const b = phraseBeats(I).find(x => x > h && (!lp || h >= lp.b || x < lp.b));
+  if (b != null) { const t = timeAtBeat(I, b); return { t, frame: Math.round(t * SR), read: (t - now) / rate, heard: (t - shown) / rate }; }
+  if (lp && h < lp.b) {   // (looping, no line ahead in it: where it comes round; a frame before its end, which the engine never reaches)
+    const t = timeAtBeat(I, lp.b); return { t, frame: Math.round(t * SR) - 1, read: (t - now) / rate, heard: (t - shown) / rate, wrap: true };
+  }
+  return null;
+}
+const laneName = g => (LANES.find(l => l[0] === g) || [, g])[1];
+const preName = (k, x) => x.kind === "cue" ? `hot cue ${x.n}` : x.kind === "stem" ? `${laneName(x.g)} ${x.on ? "on" : "off"}` : x.kind === "solo" ? `${laneName(x.g)} alone`
+  : x.kind === "loop" ? `loop ${x.on ? "on" : "off"}` : x.kind === "fx" ? `FX ${x.on ? "on" : "off"}` : x.on ? "PLAY" : "STOP";
+// Shift + a button: queued (or, queued already, dropped; a deck's other hot cue or stem alone: in its place). false: nothing plays
+// to wait for, so the press does as it always does
+function preToggle(k, x) {
+  const dk = D[k], m = PRE[k], have = m.get(x.id);
+  if (have) {
+    if (have.done) return true;   // (handed over: it happens)
+    m.delete(x.id);
+    if (x.kind === "cue" ? have.n === x.n : x.kind === "solo" ? have.g === x.g : true) { preMark(k); post({ cmd: "log", msg: `twodeck: deck ${k + 1} pre-trigger dropped: ${preName(k, have)}` }); return true; }
+  }
+  const j = dk.info ? preRef(k) : -1;
+  if (j < 0) return false;
+  m.set(x.id, { ...x, done: false });
+  preMark(k);
+  const np = nextPhrase(j);
+  post({ cmd: "log", msg: `twodeck: deck ${k + 1} pre-trigger: ${preName(k, x)} on ${j === k ? "its" : `deck ${j + 1}'s`} next phrase change${np ? ` (${mmss(np.t)}, in ${np.heard.toFixed(1)} s${np.wrap ? ", where its loop comes round" : ""})` : ""}` });
+  preTick();
+  return true;
+}
+// a plain press on a button with one queued: done now, so the queued one goes
+function preDrop(k, id, n) {
+  const x = PRE[k].get(id);
+  if (x && !x.done && (n == null || x.n === n)) { PRE[k].delete(id); preMark(k); }
+}
+function preClear(k) {
+  PRET[k].forEach(clearTimeout); PRET[k].clear(); PRE[k].clear(); preMark(k);
+  for (const [n, t] of SHIFTPAD[k]) if (t) { clearTimeout(t); SHIFTPAD[k].set(n, null); }   // (a pad held with Shift: its let-go does nothing)
+}
+// each tick: a deck's queued presses handed over once its reference deck's phrase change is near
+function preTick() {
+  for (const k of DECKS) {
+    const m = PRE[k]; if (!m.size) continue;
+    if (!D[k].info) { preClear(k); continue; }
+    if ([...m.values()].every(x => x.done)) continue;
+    const j = preRef(k); if (j < 0) continue;   // (nothing plays now: they wait for something to)
+    const np = nextPhrase(j);
+    if (np && np.read < PRE_AHEAD) preCommit(k, j, np);
+  }
+}
+// `list` done after `ms` (off the queue, their buttons no longer blinking)
+function preLater(k, list, ms, fn) {
+  if (!list.length) return;
+  const id = setTimeout(() => { PRET[k].delete(id); for (const x of list) PRE[k].delete(x.id); fn(); preMark(k); }, Math.max(0, ms));
+  PRET[k].add(id);
+}
+function preCommit(k, j, np) {
+  const dk = D[k], I = dk.info, xs = [...PRE[k].values()].filter(x => !x.done);
+  xs.forEach(x => { x.done = true; });
+  const of = kind => xs.filter(x => x.kind === kind), cueX = of("cue")[0], loopX = of("loop")[0], playX = of("play")[0];
+  const c = cueX && cuesOf(k).get(cueX.n), cueOk = c && !notYet(k, c.time);
+  // the sound's delays (s): out of the engine (what's played now is heard this much later); a deck lined up as it
+  // starts (synced) is heard once its stretcher has filled too
+  const out = Math.max(0, LAG - LAGOUT) + 0.01, full = LAG + 0.01, ms = s => (np.heard - s) * 1000;
+  post({ cmd: "log", msg: `twodeck: deck ${k + 1} pre-trigger: ${xs.map(x => preName(k, x)).join(", ")} handed over for ${j === k ? "its" : `deck ${j + 1}'s`} phrase change at ${mmss(np.t, 2)}${np.wrap ? " (its loop's end)" : ""}, heard in ${Math.round(np.heard * 1000)} ms` });
+  const fxX = of("fx")[0], fx = () => { if (fxX && fxLive(k) !== fxX.on) fxToggle(k); };
+  // the stems' states (a stem alone: each stem's; others queued apart from it, the ones it doesn't set)
+  const soloX = of("solo")[0], stemXs = [...of("stem"), ...of("solo")];
+  const stems = soloX ? [...SOLO_STEMS.map(g => ({ g, on: g === soloX.g })), ...of("stem").filter(x => !SOLO_STEMS.includes(x.g))] : of("stem");
+  if (j !== k) {   // stopped: all of it as the line is heard (its stems, effects and loop set first, then it plays)
+    preLater(k, [...stemXs, ...(fxX ? [fxX] : []), ...(loopX ? [loopX] : [])], ms(out), () => {
+      for (const x of stems) if (dk.stemOn[x.g] !== x.on) setStem(k, x.g, null, x.on);
+      fx();
+      if (loopX && !!dk.loop !== loopX.on) setLoop(k, loopX.on);
+    });
+    preLater(k, [...(cueX ? [cueX] : []), ...(playX ? [playX] : [])], ms(dk.sync ? full : out), () => {
+      if (cueOk) {
+        if (dk.playing) { seekTo(k, c.time); return; }
+        if (c.endTime != null && c.endTime > c.time) loopCue(k, c);
+        else if (dk.loop && (beatIndexAt(I, c.time) < dk.loop.a - 0.01 || beatIndexAt(I, c.time) > dk.loop.b + 0.01)) setLoop(k, false);
+        dk.cueLatch = null;
+        post({ cmd: "dd.seek", deck: k, frame: Math.round(c.time * SR) }); dk.t = c.time;
+        play(k);
+      } else if (playX && playX.on && !dk.playing) play(k);
+      post({ cmd: "log", msg: `twodeck: deck ${k + 1} pre-trigger: ${cueOk ? `from hot cue ${cueX.n}` : "PLAY"} on deck ${j + 1}'s phrase change` });
+    });
+    return;
+  }
+  // playing: its stems, loop and hot cue in the engine, at the line itself (in that order there: the loop a saved loop's
+  // or the line's, before the jump to the cue); the page shows them as they're heard
+  const at = np.frame, acts = [], shows = [];
+  for (const x of stems) {
+    if (dk.stemOn[x.g] === x.on) continue;
+    const v = x.on ? dk.stem[x.g] : 0;
+    acts.push(!x.on && dk.echo ? { at, act: "echo", group: x.g } : { at, act: "stem", group: x.g, v });
+    // (sent again once heard: if a jump pressed meanwhile dropped what was waiting, it happens now; else it's no change)
+    shows.push(() => { dk.stemOn[x.g] = x.on; post({ cmd: "dd.stem", deck: k, group: x.g, v }); renderStems(k); });
+  }
+  let loopTo;   // undefined: as it is; null: off; {a, n}: on there
+  if (cueOk) {
+    const a = beatIndexAt(I, c.time);
+    if (c.endTime != null && c.endTime > c.time) loopTo = { a, n: Math.max(1 / 32, Math.round((beatIndexAt(I, c.endTime) - a) * 32) / 32) };
+    else if (dk.loop && (a < dk.loop.a - 0.01 || a > dk.loop.b + 0.01)) loopTo = null;   // (out of the loop: it ends)
+  }
+  if (loopX && loopTo === undefined && !!dk.loop !== loopX.on) loopTo = loopX.on ? { a: cueOk ? beatIndexAt(I, c.time) : Math.round(beatIndexAt(I, np.t)), n: dk.loopN } : null;
+  if (loopTo !== undefined) {
+    acts.push(loopTo ? { at, act: "loop", start: Math.round(timeAtBeat(I, loopTo.a) * SR), end: Math.round(timeAtBeat(I, loopTo.a + loopTo.n) * SR) } : { at, act: "loopOff" });
+    shows.push(() => {
+      dk.loop = loopTo && { a: loopTo.a, b: loopTo.a + loopTo.n };
+      if (loopTo) { dk.loopN = loopTo.n; if (STATIC()) { dk.box = loopTo.a; dk.boxIn = true; } }
+      renderLoop(k);
+    });
+  }
+  // a beat-locked jump still waiting: before the line, these queue after it; after it, it's taken off for these to go
+  // first and put back after them (a hot cue here goes in its place). (Never taken off and put back when it's due
+  // first: the engine may have just done it)
+  const wait = dk.pending && performance.now() < dk.pending.until ? dk.pending : null, clear = !!(wait && wait.at >= np.t);
+  if (cueOk) {
+    acts.push({ at, act: "jump", to: Math.round(c.time * SR) });
+    dk.pending = { at: np.t, to: c.time, until: performance.now() + 30000 }; dk.cueLatch = null;
+  } else if (clear && acts.length) acts.push({ at: Math.round(wait.at * SR), act: "jump", to: Math.round(wait.to * SR) });
+  if (acts.length) post({ cmd: "dd.at", deck: k, clear, acts });
+  preLater(k, [...stemXs, ...(loopX ? [loopX] : []), ...(cueX ? [cueX] : [])], ms(0), () => shows.forEach(f => f()));
+  if (fxX) preLater(k, [fxX], ms(out), fx);
+  // STOP: its vinyl stop begins as the line is heard (a moment after a deck starting there, which lines up with this one)
+  if (playX) preLater(k, [playX], ms(full - 0.02), () => { if (!playX.on && dk.playing) pause(k); });
+}
+// the blinking: the queued presses' buttons
+function preMark(k) {
+  const el = $(`deck${k}`); if (!el) return;
+  const want = new Set();
+  for (const x of PRE[k].values()) {
+    if (x.kind === "solo") {
+      const ch = SOLO_STEMS.filter(g => !!D[k].stemOn[g] !== (g === x.g));
+      for (const g of ch.length ? ch : [x.g]) { const sb = el.querySelector(`.stem[data-g="${g}"] button`); if (sb) want.add(sb); }
+      continue;
+    }
+    const b = x.kind === "cue" ? el.querySelector(`.pad[data-n="${x.n}"]`) : x.kind === "stem" ? el.querySelector(`.stem[data-g="${x.g}"] button`)
+      : el.querySelector(x.kind === "loop" ? ".ln" : x.kind === "fx" ? ".fxmaster" : ".play");
+    if (b) want.add(b);
+  }
+  el.querySelectorAll(".pretrig").forEach(b => { if (!want.has(b)) b.classList.remove("pretrig", "dim"); });
+  want.forEach(b => b.classList.add("pretrig"));
+}
+// (each frame) on the half beats of the deck they wait for; nothing playing yet, at a steady pace
+function preDim(k, hw) {
+  const j = preRef(k);
+  return (hw || !STILL.matches) && (j >= 0 ? Math.floor(beatIndexAt(D[j].info, tShow(j)) * 2) % 2 === 1 : Math.floor(performance.now() / 300) % 2 === 1);
+}
+function blinkPre() {
+  for (const k of DECKS) {
+    if (!PRE[k].size) continue;
+    const dim = preDim(k);
+    document.querySelectorAll(`#deck${k} .pretrig`).forEach(b => b.classList.toggle("dim", dim));
+  }
+}
+// A controller's Shift: the same. Shift + PLAY, a hot cue pad, a stem (its pad, or a stem button 1-4), LOOP or a channel's
+// FX button; or a control bound to prePlay, preHotCue, preStem, preLoop or preFx (a controller sending its Shift layer
+// as messages of its own: its Shift + PLAY and Shift + pads are, out of the box). Nothing playing to wait for: as
+// without Shift. Shift + a hot cue pad held PRE_HOLD clears it instead (as djay Pro 6's long press with Shift; a press
+// with Shift cleared it before)
+const PRE_HOLD = 600;   // (ms)
+function shiftPad(k, n, down) {
+  const m = SHIFTPAD[k];
+  if (down) {
+    clearTimeout(m.get(n));   // (an earlier press's, its let-go never came)
+    m.set(n, setTimeout(() => {
+      m.set(n, null);
+      if (cuesOf(k).has(n) && !D[k].structureCues) { clearCue(k, n); post({ cmd: "log", msg: `twodeck: deck ${k + 1} hot cue ${n} cleared (Shift held on its pad)` }); }
+    }, PRE_HOLD));
+    return true;
+  }
+  if (!m.has(n)) return false;   // (pressed without Shift)
+  const t = m.get(n); m.delete(n);
+  if (t === null) return true;
+  clearTimeout(t);
+  // (no cue there, or nothing playing to wait for: a tap, as a Shift-click's on screen: an empty pad sets one)
+  if (!cuesOf(k).get(n) || !preToggle(k, { id: "cue", kind: "cue", n })) { hotCue(k, n); hotCueUp(k, n); }
+  return true;
+}
+// a pad pressed without Shift: whatever an earlier press with Shift left (its let-go never came) goes
+function shiftPadOff(k, n) { const m = SHIFTPAD[k]; if (m.has(n)) { clearTimeout(m.get(n)); m.delete(n); } }
+// a controller's pre-trigger of the deck's PLAY (on: play / stop), loop, FX or stem n (1-4 on / off, 5-8 alone); false:
+// nothing to wait for
+function preCtl(k, kind, n) {
+  const dk = D[k];
+  if (kind === "play") return n !== dk.playing && preToggle(k, { id: "play", kind, on: n });
+  if (kind === "loop") return !!dk.info && !(dk.info.noGrid && !dk.loop) && preToggle(k, { id: "loop", kind, on: !dk.loop });
+  if (kind === "fx") return preToggle(k, { id: "fx", kind, on: !fxLive(k) });
+  const g = PAD_STEMS[(n - 1) % 4];
+  if (!(n >= 1 && n <= 8) || !dk.hasStems || dk.liveBad) return false;
+  if (n <= 4) return preToggle(k, { id: `stem:${g}`, kind: "stem", g, on: !dk.stemOn[g] });
+  // 5-8: that stem alone (alone already, and none queued: nothing to wait for)
+  return !(SOLO_STEMS.every(x => !!dk.stemOn[x] === (x === g)) && !PRE[k].has("solo")) && preToggle(k, { id: "solo", kind: "solo", g });
+}
+// (a controller's plain press of a stem: a queued one of it goes; of a stem alone, a queued stem alone)
+const preDropStem = (k, n) => { if (n >= 1 && n <= 4) preDrop(k, `stem:${PAD_STEMS[(n - 1) % 4]}`); else if (n <= 8) preDrop(k, "solo"); };
+// the FX button: as the Rane's paddle (with the Rane); else all of the deck's effects on / off
+function fxToggle(k) {
+  if (CTRL.paddle && k <= 1) { PADDLE[k] = !PADDLE[k]; post({ cmd: "dd.paddle", deck: k, on: PADDLE[k] }); }
+  else { FXOFF[k] = !FXOFF[k]; saveFXOff(); }
+  [0, 1, 2].forEach(i => sendFX(k, i)); renderFX(k);
+}
+
 // ---- building the decks and the mixer
 const ICON = { play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>', pause: '<svg viewBox="0 0 24 24"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>',
   // echo: a sound and its repeats, each smaller and fainter
@@ -2265,9 +2517,9 @@ function buildDeck(k) {
         <span class="key"><button type="button" class="mini kd" title="Key down a semitone (tempo stays)">♭</button><span class="syncw kw"><button type="button" class="mini k0" title="Back to the song's own key">KEY</button><svg class="crown kcrown" viewBox="0 0 16 12" role="img" aria-label="Key sync master" hidden><title>Key sync master: a key-synced deck follows this one's key</title><path d="M1 3.5l3.6 3L8 1l3.4 5.5L15 3.5 13.6 11H2.4z" fill="currentColor"/></svg></span><button type="button" class="mini ku" title="Key up a semitone">♯</button>
           <button type="button" class="ksync" aria-pressed="false" title="Key sync: this deck takes the other deck's key (the same Camelot number), the fewest semitones away, and follows it">KEY SYNC</button></span>
       </div>
-      <div class="pads" role="group" aria-label="Hot cues, deck ${k + 1}"></div>
-      <div class="stemrow" role="group" aria-label="Stems, deck ${k + 1}" style="--stems: ${LANES.length}">${LANES.map(([g, n]) => `<div class="stem" data-g="${g}">
-        <div class="sb"><button type="button" aria-pressed="true" title="${n}: on / off"><span>${n}</span></button><button type="button" class="echo" aria-pressed="false" aria-label="${n} echo out, deck ${k + 1}" title="Echo out: while this is on, turning ${n} off echoes it out (its last beat repeats and fades)">${ICON.echo}</button></div>
+      <div class="pads" role="group" aria-label="Hot cues, deck ${k + 1}"><button type="button" class="acue" aria-pressed="true" title="Auto cues: on, this deck's pads jump to the song's sections; off, your saved cues and loops"><span>AUTO</span><span>CUES</span></button></div>
+      <div class="stemrow" role="group" aria-label="Stems, deck ${k + 1}" style="--stems: ${LANES.length}"><button type="button" class="secho" aria-pressed="false" aria-label="Echo out, deck ${k + 1}" title="Echo out: while this is on, turning a stem off echoes it out (its last beat repeats and fades)">${ICON.echo}<span>ECHO</span></button>${LANES.map(([g, n]) => `<div class="stem" data-g="${g}">
+        <div class="sb"><button type="button" aria-pressed="true" title="${n}: on / off"><span>${n}</span></button></div>
         <input type="range" min="0" max="1" step="0.01" value="1" aria-label="${n} level, deck ${k + 1}"></div>`).join("")}</div>
       <div class="fxwrap"><button type="button" class="fxmaster" aria-pressed="false" aria-label="Effects on, deck ${k + 1}">FX<span class="st" aria-hidden="true">OFF</span></button>
       <div class="fxrow" role="group" aria-label="Effects, deck ${k + 1}">${[0, 1, 2].map(i => `<div class="fx" data-i="${i}">
@@ -2285,29 +2537,36 @@ function buildDeck(k) {
   // Sample the buffer on hover so normal fluctuations don't redraw the deck header.
   const artist = el.querySelector(".tt .a");
   artist.onmouseenter = () => { artist.title = [dk.note, liveTitle(dk)].filter(Boolean).join(" · "); };
-  el.querySelector(".play").onclick = () => {
+  el.querySelector(".play").onclick = e => {
+    if (e.shiftKey && preToggle(k, { id: "play", kind: "play", on: !dk.playing })) return;   // (Shift: on the next phrase change)
+    preDrop(k, "play");
     post({ cmd: "log", msg: `twodeck: deck ${k + 1} PLAY button (shows ${dk.playing ? "playing → pause" : "paused → play"}; loading ${dk.loading}, sync ${dk.sync})` });
     if (dk.preview) play(k); else if (dk.playing) pause(k); else play(k);   // (Play while a hot cue is held: it plays on)
   };
   el.querySelector(".sync").onclick = () => setSync(k, !dk.sync);
+  el.querySelector(".acue").onclick = () => toggleAutoCues(k);
   el.querySelector(".kd").onclick = () => key(k, dk.key - 1);
   el.querySelector(".ku").onclick = () => key(k, dk.key + 1);
   el.querySelector(".k0").onclick = () => key(k, 0);
   el.querySelector(".ksync").onclick = () => setKeySync(k, !dk.ksync);
-  el.querySelector(".ln").onclick = () => setLoop(k, !dk.loop);
+  el.querySelector(".ln").onclick = e => {
+    if (e.shiftKey && dk.info && !(dk.info.noGrid && !dk.loop) && preToggle(k, { id: "loop", kind: "loop", on: !dk.loop })) return;
+    preDrop(k, "loop"); setLoop(k, !dk.loop);
+  };
   el.querySelector(".ldn").onclick = () => loopSize(k, dk.loopN / 2);
   el.querySelector(".lup").onclick = () => loopSize(k, dk.loopN * 2);
+  el.querySelector(".secho").onclick = () => { dk.echo = !dk.echo; saveEcho(); renderStems(k); };
   el.querySelectorAll(".stem").forEach(s => {
     const g = s.dataset.g;
-    s.querySelector("button").onclick = () => setStem(k, g, null, !dk.stemOn[g]);
-    s.querySelector(".echo").onclick = () => { dk.echo[g] = !dk.echo[g]; saveEcho(); renderStems(k); };
+    s.querySelector("button").onclick = e => {
+      if (e.shiftKey && dk.hasStems && !dk.liveBad && preToggle(k, { id: `stem:${g}`, kind: "stem", g, on: !dk.stemOn[g] })) return;
+      preDrop(k, `stem:${g}`); setStem(k, g, null, !dk.stemOn[g]);
+    };
     s.querySelector("input").oninput = e => setStem(k, g, +e.target.value, true);
   });
-  // the FX button: as the Rane's paddle (with the Rane); else all of the deck's effects on / off
-  el.querySelector(".fxmaster").onclick = () => {
-    if (CTRL.paddle && k <= 1) { PADDLE[k] = !PADDLE[k]; post({ cmd: "dd.paddle", deck: k, on: PADDLE[k] }); }
-    else { FXOFF[k] = !FXOFF[k]; saveFXOff(); }
-    [0, 1, 2].forEach(i => sendFX(k, i)); renderFX(k);
+  el.querySelector(".fxmaster").onclick = e => {
+    if (e.shiftKey && preToggle(k, { id: "fx", kind: "fx", on: !fxLive(k) })) return;
+    preDrop(k, "fx"); fxToggle(k);
   };
   // the effects: each slot's menu, on / off, its knob and dry / wet (the engine is told now, so it matches what shows);
   // choosing another effect leaves on / off as it was (an effect that's off stays off until ON is pressed)
@@ -2609,24 +2868,39 @@ function renderTransport(k) {
   if (dk.klock === false && Math.round(keyDrift(k) * 10) !== dk.kd) renderKey(k);   // (key lock off: the key reading follows the speed)
 }
 function renderPads(k) {
-  const auto = structureOn && D[k].info?.structureCues;
+  const auto = structureOn[k] && D[k].info?.structureCues;
   D[k].structureCues = auto?.length ? new Map(auto.map(c => [c.hotcue, c])) : null;
   const el = $(`deck${k}`), pads = el.querySelector(".pads"), cs = cuesOf(k), has = !!D[k].info, mine = !!(D[k].info && D[k].info.cuesMine);
-  pads.innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(n => {
+  const acue = pads.querySelector(".acue");   // (kept through the redraw: it holds its focus)
+  acue.setAttribute("aria-pressed", String(structureOn[k]));
+  pads.classList.toggle("auto", !!auto?.length);
+  pads.replaceChildren(acue);
+  pads.insertAdjacentHTML("beforeend", [1, 2, 3, 4, 5, 6, 7, 8].map(n => {
     const c = cs.get(n), lp = c && c.endTime != null && c.endTime > c.time;
     if (auto?.length && !c) return `<button type="button" class="pad empty" data-n="${n}" disabled title="No section cue">${n}</button>`;
     const hint = auto?.length ? " · Auto cue from song structure" : `${mine ? "" : " (from djay)"} · right-click to rename or clear it`;
     return c ? `<button type="button" class="pad${lp ? " loop" : ""}${c.name ? " named" : ""}" data-n="${n}" style="background:${cueColor(n)}" title="${esc(c.name || (lp ? `Loop ${n}` : `Hot cue ${n}`))} · ${mmss(c.time)}${lp ? `–${mmss(c.endTime)}` : ""}${hint}">${c.name ? `<span class="pl">${esc(c.name)}</span>${n}` : n}</button>`
       : `<button type="button" class="pad empty" data-n="${n}"${has ? "" : " disabled"} title="Set hot cue ${n} here (looping: saves the loop on it). Kept in Phrase DJ; djay's library isn't changed">${n}</button>`;
-  }).join("");
+  }).join(""));
   pads.querySelectorAll(".pad").forEach(b => {
     const n = +b.dataset.n;
-    b.onpointerdown = e => { if (e.button !== 0) return; try { b.setPointerCapture(e.pointerId); } catch (_) {} hotCue(k, n); };
+    b.onpointerdown = e => {
+      if (e.button !== 0) return;
+      if (e.shiftKey && cs.get(n) && preToggle(k, { id: "cue", kind: "cue", n })) return;   // (Shift: on the next phrase change)
+      preDrop(k, "cue", n);
+      try { b.setPointerCapture(e.pointerId); } catch (_) {} hotCue(k, n);
+    };
     b.onpointerup = b.onpointercancel = () => hotCueUp(k, n);
-    b.onkeydown = e => { if (e.key === "Enter" && !e.repeat) { e.preventDefault(); hotCue(k, n); } };   // (the keyboard: Enter holds it)
+    b.onkeydown = e => {   // (the keyboard: Enter holds it; Shift + Enter, on the next phrase change)
+      if (e.key !== "Enter" || e.repeat) return;
+      e.preventDefault();
+      if (e.shiftKey && cs.get(n) && preToggle(k, { id: "cue", kind: "cue", n })) return;
+      preDrop(k, "cue", n); hotCue(k, n);
+    };
     b.onkeyup = e => { if (e.key === "Enter") hotCueUp(k, n); };
     b.oncontextmenu = e => { e.preventDefault(); padMenu(k, n, e); };
   });
+  preMark(k);   // (a queued pad, blinking again)
   const ed = PADEDIT[k];   // (a label being typed: kept through the redraw, on its pad)
   if (ed) { if (cs.has(ed.n)) { pads.appendChild(ed.inp); placePadName(k, ed); ed.inp.focus(); } else ed.finish(false); }
 }
@@ -2708,10 +2982,10 @@ function renderStems(k) {
   const row = el.querySelector(".stemrow");
   row.classList.toggle("off", !dk.hasStems); row.classList.toggle("nolive", !!dk.liveBad);
   if (dk.liveBad) row.title = liveWhy(dk); else row.removeAttribute("title");
+  row.querySelector(".secho").setAttribute("aria-pressed", String(!!dk.echo));
   el.querySelectorAll(".stem").forEach(s => {
     const g = s.dataset.g;
     s.querySelector("button").setAttribute("aria-pressed", String(dk.stemOn[g]));
-    s.querySelector(".echo").setAttribute("aria-pressed", String(!!dk.echo[g]));
     s.querySelector("input").value = String(dk.stem[g]);
   });
 }
@@ -3080,7 +3354,7 @@ function readouts(k) {
   const t = tNow(k), r = dk.playing ? dk.shownRate : drawRate(k);
   const set = (sel, v, html) => { const e = el.querySelector(sel); if (e.dataset.v !== v) { e.dataset.v = v; if (html) e.innerHTML = v; else e.textContent = v; } };
   const section = I?.sections?.find(s => t >= s.start && t < s.end);
-  set(".section-name", I && structureOn && !dk.structureCues ? "Saved cues only" : section?.note || section?.type || "");
+  set(".section-name", I && structureOn[k] && !dk.structureCues ? "Saved cues only" : section?.note || section?.type || "");
   const mul = dk.sync && leadOf(k) >= 0 ? mulOf(k) : 1;
   // (synced: the master's tempo (× half / double), as heard. Its own BPM × its speed isn't, on a grid that drifts:
   // the engine speeds it beat by beat to land on the master's beats, so a live song synced to 117 read 113.5; no grid: –)
@@ -3114,7 +3388,7 @@ function frame(now) {
   MX.vu *= 0.86; drawVU("vuh", HP);
   for (const k of DECKS) readouts(k);
   sendLights(now);   // (the main level is still read: the headphone selftest uses it)
-  blinkFX(); activePulse();
+  blinkFX(); blinkPre(); activePulse();
   if (fs) { const d = performance.now() - ft; fs.n++; fs.sum += d; fs.max = Math.max(fs.max, d); }
 }
 
@@ -3240,8 +3514,21 @@ const ROLL_BEATS = [1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4, 8], LOOP_BEATS = [1 / 
 // djay's values from its Rane mapping. Buttons: 1 dim, 127 lit (KEY: 0 off). Pads: a colour (djay's palette; +64
 // dimmed): hot cues set in their colour, empty dark; roll / loops / beat jumps / stems as djay lights them.
 const PAD_COLORS = [48, 52, 7, 60, 12, 50, 13, 19];
+// a controller's light that shows a pre-triggered press, in the blink's dark half (off then: it blinks as on screen;
+// reduced motion too: a light isn't the screen)
+function preDark(k, a, v) {
+  if (!PRE[k].size || !preDim(k, true)) return false;
+  const sv = (a === "stemButton" || a === "preStem" || (a === "pad" && PM[k] === 3)) && v >= 1 && v <= 8 ? v : 0;
+  const stem = sv && sv <= 4 && PAD_STEMS[sv - 1], alone = sv > 4 && PAD_STEMS[sv - 5];
+  return [...PRE[k].values()].some(x => alone ? x.kind === "solo" && x.g === alone : a === "loop" || a === "preLoop" ? x.kind === "loop" : a === "fxOn" || a === "preFx" ? x.kind === "fx"
+    : a === "play" || a === "prePlay" ? x.kind === "play"
+    : (a === "pad" && PM[k] === 0) || a === "hotCue" || a === "preHotCue" ? x.kind === "cue" && x.n === v
+    : !!stem && x.kind === "stem" && x.g === stem);
+}
 function raneLights(k) {
-  const dk = D[k], { L, on: lit, set } = CtlLights.list(), on = (a, x, off, v) => lit(a, k, x, off, v);
+  const dk = D[k], { L, on: lit0, set: set0 } = CtlLights.list();
+  const set = (a, kk, v, value) => set0(a, kk, v, preDark(kk, a, v) ? 0 : value);
+  const on = (a, x, off, v = 1) => preDark(k, a, v) ? set0(a, k, v, 0) : lit0(a, k, x, off, v);
   const st = dk.stemOn || {};
   on("cue", CUEHOLD[k] || (!dk.playing && !!dk.info));
   on("sync", !!dk.sync);
@@ -3264,18 +3551,25 @@ function raneLights(k) {
       v = i <= 4 ? (st[g] ? 60 : 124) : (solo ? 63 : 127); }
     else if (PM[k] === 4) v = dk.loop && !ROLL[k] && dk.loopN === LOOP_BEATS[i - 1] ? 63 : 67;
     set("pad", k, i, v);
+    // (a MIDI controller's pads bound to hot cues, and to their pre-triggers (its Shift layer): lit when set)
+    const hv = dk.info && hot.has(i) ? PAD_COLORS[i - 1] : 0;
+    set("hotCue", k, i, hv); set("preHotCue", k, i, hv);
   }
+  // a MIDI controller's PLAY (the Rane's and the S3's show the engine's, the Rane's with its motor), and its Shift + PLAY
+  if (CTRL.kind !== "rane" && CTRL.kind !== "s3") { on("play", dk.playing, 1, -1); on("prePlay", dk.playing); }
   for (let j = 0; j < 3; j++) { const f = dk.fx[j]; set("fxArm", k, 3 * k + j, f.on && f.type ? 127 : 0); }   // FX buttons: on
   // the 4 stem buttons along the top (as djay's stems small-pad mode): on / off 60 / 124, alone 63 / 127
+  // (their Shift layer, pre-triggers: a stem on / off as above, a stem alone as above)
   PAD_STEMS.forEach((g, i) => { const solo = SOLO_STEMS.every(x => !!st[x] === (x === g));
-    set("stemButton", k, 1 + i, st[g] ? 60 : 124); set("stemButton", k, 5 + i, solo ? 63 : 127); });
+    set("stemButton", k, 1 + i, st[g] ? 60 : 124); set("stemButton", k, 5 + i, solo ? 63 : 127);
+    set("preStem", k, 1 + i, st[g] ? 60 : 124); set("preStem", k, 5 + i, solo ? 63 : 127); });
   return L;
 }
 function sendLights(now) {   // (from the frame loop: when they change, and once a second anyway: a controller just connected)
   if (!CTRL.name || !window.CtlLights) return;   // (an older server: no controller-lights.js)
   // (the S3: every deck (FOUR DECK's four), and each channel's FX button (on / off) and headphones)
   const s3 = CTRL.kind === "s3", all = (CTRL.kind !== "rane" ? DECKS : DECKS.slice(0, 2)).flatMap(raneLights);   // (the Rane: 2 decks; the S3, any MIDI device: 4)
-  if (s3) for (const k of DECKS) all.push(["fxOn", k, 1, fxLive(k) ? 127 : 1], ["pfl", k, 1, HP.pfl[k] && hpReady() ? 127 : 1]);
+  if (s3) for (const k of DECKS) all.push(["fxOn", k, 1, fxLive(k) && !preDark(k, "fxOn", 1) ? 127 : 1], ["pfl", k, 1, HP.pfl[k] && hpReady() ? 127 : 1]);
   CtlLights.post(all, post, now === true);
 }
 // a roll let go: the loop it held ends, and a playing deck carries on where it would have been (slip)
@@ -3293,7 +3587,7 @@ function __midiAction(d) {
 function hwShow(d) {
   const H = window.HWHighlight, k = d.deck, a = d.a, v = d.v;
   if (!H || k == null || !D[k]) return;
-  if ((a === "pad" && v < 0) || (["cue", "bend", "fxPaddle", "jogBend", "stemButton"].includes(a) && v === 0)) return;   // (a release)
+  if (((a === "pad" || a === "preHotCue") && v < 0) || (["cue", "bend", "fxPaddle", "jogBend", "stemButton"].includes(a) && v === 0)) return;   // (a release)
   const dq = sel => $(`deck${k}`) && $(`deck${k}`).querySelector(sel), cq = sel => $(`ch${k}`) && $(`ch${k}`).querySelector(sel);
   const knobOf = (root, name) => root && root.querySelector(`.knob[aria-label="${name}"]`);
   const fxEl = (kk, i, sel) => $(`deck${kk}`) && $(`deck${kk}`).querySelector(`.fx[data-i="${i}"] ${sel}`);
@@ -3301,6 +3595,8 @@ function hwShow(d) {
   if (loopN) loopN.dataset.hwhLabel = "Loop, beats";
   const pick = {
     play: [dq(".play")], cue: [dq(".play")], start: [dq(".ov")], lastCue: [dq('.pad[data-n="1"]')],
+    prePlay: [dq(".play")], preHotCue: [dq(`.pad[data-n="${Math.abs(v)}"]`)], preLoop: [[loopN], loopN], preFx: [dq(".fxmaster")],
+    preStem: [dq(`.stem[data-g="${PAD_STEMS[(Math.abs(v) - 1) % 4]}"]`) || dq(".stemrow")],
     sync: [dq(".sync")], syncOff: [dq(".sync")], key: [dq(".ksync")],
     pitch: [[dq(".pitch input")], bpm], bend: [[dq(".pitch input")], bpm], jogBend: [[wave], bpm], range: [[dq(".pitch")], dq(".pv")],
     filter: [[knobOf($(`ch${k}`), `Deck ${k + 1} FILTER`)], knobOf($(`ch${k}`), `Deck ${k + 1} FILTER`)],
@@ -3342,16 +3638,20 @@ function hwShow(d) {
 }
 // (what a controller does to a deck that waits while it loads: everything but the library, the pitch fader, the pad
 // mode and the effects; a release too, its press having been held back)
-const LOADWAIT = new Set(["play", "cue", "start", "lastCue", "pad", "loop", "reloop", "loopHalf", "loopDouble", "loopTurn", "loopIn", "loopOut", "bend", "key", "sync", "acapella", "instrumental", "stemButton"]);
+const LOADWAIT = new Set(["play", "cue", "start", "lastCue", "pad", "loop", "reloop", "loopHalf", "loopDouble", "loopTurn", "loopIn", "loopOut", "bend", "key", "sync", "acapella", "instrumental", "stemButton",
+  "prePlay", "preHotCue", "preStem", "preLoop"]);
 function midiAction(d) {
   const k = d.deck, dk = D[k], a = d.a, v = d.v;
   if (k == null || !dk) return;
-  if (dk.loading && LOADWAIT.has(a)) { if (a !== "pad" || v > 0) busy(k); return; }
+  if (dk.loading && LOADWAIT.has(a)) { if ((a !== "pad" && a !== "preHotCue") || v > 0) busy(k); return; }
   switch (a) {
     // (CUE held, playing from the cue point: PLAY keeps it playing once CUE is let go, as on a CDJ; it used to stop it)
     // the Rane's PLAY: v 1 play, 0 stop (as its motor is about to: it starts and stops it itself), -1 toggle. A hot cue
     // or CUE held: PLAY latches it, it plays on when let go, as the deck's own Play button does
     case "play": {
+      // (Shift: on the next phrase change; v as below, -1 either)
+      if (d.shift && preCtl(k, "play", v < 0 ? !dk.playing : v > 0)) break;
+      if (!d.shift) preDrop(k, "play");
       const latch = () => { if (CUEHOLD[k] && dk.playing) { CUEHOLD[k] = null; CUELATCH[k] = true; held(k, false); return true; } if (dk.preview) { play(k); return true; } return false; };
       if (v > 0) { if (!latch() && !dk.playing) play(k); }
       else if (v === 0) { if (dk.playing) pause(k); }
@@ -3392,7 +3692,13 @@ function midiAction(d) {
     // ACAPELLA / INSTRUMENTAL: the vocals alone / everything but; pressed again, every stem back
     case "acapella": stemsTo(k, stemsAre(k, "acapella") ? null : "acapella"); break;
     case "instrumental": stemsTo(k, stemsAre(k, "instrumental") ? null : "instrumental"); break;
-    case "stemButton": stemPress(k, v); break;
+    case "stemButton": if (d.shift && preCtl(k, "stem", v)) break; preDropStem(k, v); stemPress(k, v); break;
+    // (pre-triggers: a controller's Shift layer as messages of its own; nothing playing, done now)
+    case "prePlay": if (!preCtl(k, "play", !dk.playing)) { if (dk.playing) pause(k); else play(k); } break;
+    case "preHotCue": if (v) shiftPad(k, Math.abs(v), v > 0); break;   // (held: v the pad; let go: −v)
+    case "preStem": if (!preCtl(k, "stem", v)) stemPress(k, v); break;
+    case "preLoop": if (!preCtl(k, "loop")) setLoop(k, !dk.loop); break;
+    case "preFx": if (!preCtl(k, "fx")) fxToggle(k); break;
     // the Rane's FX section (FXSEL above): v the button, 0-2 left (deck 1), 3-5 right (deck 2)
     case "fxArm": {
       const kk = v < 3 ? 0 : 1, i = v % 3, f = D[kk] && D[kk].fx[i]; if (!f) break;
@@ -3421,9 +3727,10 @@ function midiAction(d) {
       // switching to Roll: the preview went on, and every PLAY only latched it: the deck couldn't be stopped)
       if (!down && (dk.preview && dk.preview.n === n || dk.cueLatch === n) && PM[k] !== 0) { hotCueUp(k, n); break; }
       if (!down && ROLL[k] && ROLL[k].pad === n && PM[k] !== 1) { rollUp(k); break; }
-      if (PM[k] === 0) {   // hot cues (shift: clear one)
-        if (d.shift) { if (down) clearCue(k, n); }
-        else if (down) hotCue(k, n); else hotCueUp(k, n);
+      if (PM[k] === 0) {   // hot cues (Shift: on the next phrase change; held, clears it)
+        // (a let-go goes where its press went, Shift held or not by then)
+        if (down ? d.shift : SHIFTPAD[k].has(n)) shiftPad(k, n, down);
+        else if (down) { shiftPadOff(k, n); preDrop(k, "cue", n); hotCue(k, n); } else hotCueUp(k, n);
       } else if (PM[k] === 1) {   // roll: a loop of 1/16 … 8 beats while held, then on as if it hadn't
         if (down && dk.info && !ROLL[k] && !noGrid(k, "Rolls are off")) {
           // (a stopped deck: the roll plays while held, from where it stands, then it's stopped there again)
@@ -3435,11 +3742,11 @@ function midiAction(d) {
           ROLL[k].pad = n; dk.loopN = ROLL_BEATS[n - 1]; setLoop(k, true);
         } else if (!down && ROLL[k]) rollUp(k);
       } else if (PM[k] === 2) { if (down && dk.info && !noGrid(k, "Beat jumps are off")) post({ cmd: "dd.beatJump", deck: k, beats: JUMP_BEATS[n - 1] }); }
-      else if (PM[k] === 3) { if (down) stemPress(k, n); }   // stems: 1-4 on / off, 5-8 alone
+      else if (PM[k] === 3) { if (down && !(d.shift && preCtl(k, "stem", n))) { preDropStem(k, n); stemPress(k, n); } }   // stems: 1-4 on / off, 5-8 alone
       else if (PM[k] === 4) { if (down) { dk.loopN = LOOP_BEATS[n - 1]; setLoop(k, true); } }
       break;
     }
-    case "loop": setLoop(k, !dk.loop); break;
+    case "loop": if (d.shift && preCtl(k, "loop")) break; preDrop(k, "loop"); setLoop(k, !dk.loop); break;
     case "reloop": if (dk.loop) seekTo(k, timeAtBeat(dk.info, dk.loop.a)); else setLoop(k, true); break;
     case "loopHalf": loopSize(k, dk.loopN / 2); break;
     case "loopDouble": loopSize(k, dk.loopN * 2); break;
@@ -3454,7 +3761,7 @@ function midiAction(d) {
     case "pfl": setPfl(k, !HP.pfl[k]); break;
     case "hpMix": HP.mix = v; post({ cmd: "dd.cueMix", v }); saveHP(); hpUI(); break;
     case "hpLevel": HP.level = v; post({ cmd: "dd.hpGain", v: hpGain(v) }); saveHP(); hpUI(); break;
-    case "fxOn": FXOFF[k] = !FXOFF[k]; saveFXOff(); [0, 1, 2].forEach(i => sendFX(k, i)); renderFX(k); break;   // (a channel's FX button: its effects on / off)
+    case "fxOn": if (d.shift && preCtl(k, "fx")) break; preDrop(k, "fx"); FXOFF[k] = !FXOFF[k]; saveFXOff(); [0, 1, 2].forEach(i => sendFX(k, i)); renderFX(k); break;   // (a channel's FX button: its effects on / off)
     case "fxSlot": {   // FX select 1-3: that effect of the deck whose FX button was pressed last, on / off
       const f = dk.fx[v]; if (!f) break;
       FXSEL = { k, i: v };
@@ -3480,7 +3787,10 @@ function midiAction(d) {
       setPitch(k, Math.max(-dk.range, Math.min(dk.range, (dk.pitch || 0) + d / b * 100))); renderTransport(k); break;
     }
     case "tempoStep": setPitch(k, Math.max(-dk.range, Math.min(dk.range, (dk.pitch || 0) + v))); renderTransport(k); break;   // (v: ± percent)
-    case "hotCue": if (v > 0) hotCue(k, v); else if (v < 0) hotCueUp(k, -v); break;   // (held: v the cue, let go: −v)
+    case "hotCue":   // (held: v the cue, let go: −v; Shift: as a pad's)
+      if (v > 0) { if (d.shift) shiftPad(k, v, true); else { shiftPadOff(k, v); preDrop(k, "cue", v); hotCue(k, v); } }
+      else if (v < 0 && !shiftPad(k, -v, false)) hotCueUp(k, -v);
+      break;
     case "hotCueClear": clearCue(k, v); break;
     case "loopSet": dk.loopN = v; setLoop(k, true); break;   // (v: beats)
     case "beatLock": $("lock").click(); break;
@@ -3640,13 +3950,14 @@ if (q.get("selftest") === "echo") setTimeout(() => {
   const k = +(q.get("k") || 0), log = m => post({ cmd: "log", msg: `selftest echo: ${m}` }), dk = D[k], v = [], o = window.__adjEvent;   // (&k=1: deck 2)
   window.__adjEvent = (name, d) => { if (name === "tick") v.push([performance.now(), (d.dvu || [])[k] || 0]); return o(name, d); };
   const levels = t0 => { const out = []; for (let s = 0; s < 12; s++) { const w = v.filter(([t]) => t >= t0 + s * 250 && t < t0 + (s + 1) * 250); out.push(w.length ? Math.max(...w.map(x => x[1])).toFixed(2) : "-"); } return out.join(" "); };
-  const row = document.querySelector(`#deck${k} .stem`), b = row.querySelector("button").getBoundingClientRect(), e = row.querySelector(".echo").getBoundingClientRect();
-  log(`stem button ${Math.round(b.width)}×${Math.round(b.height)}, echo ${Math.round(e.width)}×${Math.round(e.height)}, ${Math.round(e.left - b.right)} px to its right`);
+  const b = document.querySelector(`#deck${k} .stem button`).getBoundingClientRect(), e = document.querySelector(`#deck${k} .secho`).getBoundingClientRect();
+  const fxb = document.querySelector(`#deck${k} .fxmaster`).getBoundingClientRect();
+  log(`stem button ${Math.round(b.width)}×${Math.round(b.height)}, echo ${Math.round(e.width)}×${Math.round(e.height)}, ${Math.round(b.left - e.right)} px to its left, ${Math.round(e.left - fxb.left)} px from FX's left`);
   const G = q.get("g") || "V";   // (&g=BA: the bass alone, in 4 stems)
   for (const g of LANES.map(l => l[0]).filter(g => g !== G)) setStem(k, g, null, false);
-  setTimeout(() => { dk.echo[G] = true; renderStems(k); const t0 = performance.now(); setStem(k, G, null, false);
+  setTimeout(() => { dk.echo = true; renderStems(k); const t0 = performance.now(); setStem(k, G, null, false);
     setTimeout(() => { log(`echo armed, ${G} off: ${levels(t0)}`); setStem(k, G, null, true); }, 3100); }, 1000);
-  setTimeout(() => { dk.echo[G] = false; renderStems(k); const t0 = performance.now(); setStem(k, G, null, false);
+  setTimeout(() => { dk.echo = false; renderStems(k); const t0 = performance.now(); setStem(k, G, null, false);
     setTimeout(() => { log(`no echo, ${G} off:   ${levels(t0)}`); window.__adjEvent = o; }, 3100); }, 5600);
 }, 6000);
 // ?selftest=filter&a=…&t=40&play=1: deck 1's level (its meter) with the filter knob at 0, ±0.5, ±0.9 and all the way (±1)
@@ -3726,7 +4037,7 @@ if (q.get("selftest") === "overlayclose" && sessionStorage.getItem("djay.selftes
   post({ cmd: "log", msg: `selftest overlayclose: rebuilt page, deck 1 playing ${D[0].playing} at ${tNow(0).toFixed(2)} s` });
 }, 3000);
 // ?selftest=mutestem&a=…: deck 1's first stem muted (how a muted stem looks, for a screenshot)
-if (q.get("selftest") === "mutestem") setTimeout(() => { const b = document.querySelector("#deck0 .stem button:not(.echo)"); if (b) b.click(); }, 5000);
+if (q.get("selftest") === "mutestem") setTimeout(() => { const b = document.querySelector("#deck0 .stem button"); if (b) b.click(); }, 5000);
 // ?selftest=widest: every deck's readouts filled with the widest they can show; logs any that doesn't fit, and whether
 // each deck's header row does
 if (q.get("selftest") === "widest") setTimeout(() => {
@@ -4076,21 +4387,116 @@ if (q.get("selftest") === "fxpost") setTimeout(() => {
   run("echo", 1, 0); run("flanger", 3, 3000); run("none", 0, 6000);
   setTimeout(() => { fx(0, 0); D[k].fader = 1; applyVol(k); window.__adjEvent = o; post({ cmd: "log", msg: `selftest fxpost: master · ${res.join(" · ")}` }); }, 9000);
 }, 6000);
-// ?selftest=autocues&a=…: compare both pad banks on a song with sections, then restore the original choice.
+// ?selftest=autocues&a=…: compare both pad banks on a song with sections (deck 2's left alone), then restore the
+// original choice.
 if (q.get("selftest") === "autocues") setTimeout(() => {
-  const info = D[0].info, before = localStorage.getItem("djay.structureCues"), saved = JSON.stringify(info?.cues);
-  if (structureOn) cueSwitch.click();
-  const pads = () => $("deck0").querySelector(".pads").innerHTML, original = pads();
-  cueSwitch.click();
+  const info = D[0].info, before = localStorage.getItem(acueKey(0)), other = structureOn[1], saved = JSON.stringify(info?.cues);
+  const sw = $("deck0").querySelector(".acue");
+  if (structureOn[0]) sw.click();
+  // (inline styles left out: a theme outlines a pad the colour of its block, and a redraw takes that off)
+  const pads = () => $("deck0").querySelector(".pads").innerHTML.replace(/ style="[^"]*"| data-er-ol="1"/g, ""), original = pads();
+  sw.click();
   const ok = info?.structureCues?.length && info.structureCues.every(c =>
-    $("deck0").querySelector(`.pad[data-n="${c.hotcue}"] .pl`)?.textContent === c.name);
+    $("deck0").querySelector(`.pad[data-n="${c.hotcue}"] .pl`)?.textContent === c.name) && structureOn[1] === other;
   setTimeout(() => {
-    cueSwitch.click();
+    sw.click();
     const restored = original === pads() && saved === JSON.stringify(info?.cues);
-    if (before !== "0") cueSwitch.click();
-    if (before == null) localStorage.removeItem("djay.structureCues");
-    post({ cmd: "log", msg: `selftest autocues: ${ok && restored ? "OK" : "FAIL"} · ${info?.structureCues?.length} auto cues, saved pads restored: ${restored}` });
+    if (before === "1") sw.click();
+    if (before == null) localStorage.removeItem(acueKey(0));
+    post({ cmd: "log", msg: `selftest autocues: ${ok && restored ? "OK" : "FAIL"} · ${info?.structureCues?.length} auto cues, saved pads restored: ${restored}, deck 2 untouched: ${structureOn[1] === other}` });
   }, 5000);
+}, 6000);
+// ?selftest=pretrigger&a=…&b=…&play=1: deck 1 plays, put 3 s before one of its phrase lines; Shift-clicks queue its
+// vocals off and its loop on, and deck 2's PLAY (deck 2 stopped: on deck 1's line), and FX (twice: queued, then
+// dropped). They should blink, nothing change before the line, and all of it happen on it: deck 2's start measured
+// against deck 1's line (how far each has played since, heard). Everything put back after
+if (q.get("selftest") === "pretrigger") setTimeout(async () => {
+  const log = m => post({ cmd: "log", msg: `selftest pretrigger: ${m}` }), wait = ms => new Promise(r => setTimeout(r, ms));
+  const shift = el => el.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+  const a = D[0], b = D[1];
+  if (!a.info || !a.playing || !b.info || b.playing) { log(`FAIL · needs deck 1 playing and deck 2 loaded, stopped (deck 1 playing ${a.playing}, deck 2 ${b.info ? "loaded" : "empty"})`); return; }
+  const line = phraseBeats(a.info).map(x => timeAtBeat(a.info, x)).find(t => t > Math.max(10, tNow(0) + 4));
+  if (line == null) { log("FAIL · no phrase line ahead"); return; }
+  post({ cmd: "dd.seek", deck: 0, frame: Math.round((line - 3) * SR), instant: true });
+  await wait(800);
+  const vb = a.hasStems ? $("deck0").querySelector(".stem button") : null, g = vb && vb.closest(".stem").dataset.g;
+  const ln = $("deck0").querySelector(".ln"), pl = $("deck1").querySelector(".play"), fxb = $("deck0").querySelector(".fxmaster");
+  const b0 = b.t, fxWas = fxLive(0);
+  if (vb) shift(vb);
+  shift(ln); shift(pl); shift(fxb); shift(fxb);
+  await wait(30);
+  const np = nextPhrase(0), lineT = np.t;
+  const queued = [vb, ln, pl].filter(Boolean).every(e => e.classList.contains("pretrig")) && !fxb.classList.contains("pretrig");
+  let dim = false, early = true;
+  const iv = setInterval(() => {
+    if (ln.classList.contains("dim")) dim = true;
+    if (tShow(0) < lineT - 0.06 && ((vb && !a.stemOn[g]) || a.loop || b.playing)) early = false;
+  }, 20);
+  await wait(np.heard * 1000 + 1500);
+  clearInterval(iv);
+  // deck 2's start against deck 1's line: deck 1 heard e0 s of its song since the line, deck 2 e1 since its start
+  const e0 = (tShow(0) - lineT) / (a.rate || 1), e1 = (tShow(1) - b0) / (b.rate || 1), off = Math.round((e0 - e1) * 1000);
+  const lb = beatIndexAt(a.info, lineT), loopOk = !!a.loop && Math.abs(a.loop.a - lb) < 0.01;
+  const left = document.querySelectorAll(".pretrig").length, vOk = !vb || !a.stemOn[g];
+  const ok = queued && early && vOk && loopOk && b.playing && Math.abs(off) < 40 && !left && fxLive(0) === fxWas;
+  log(`${ok ? "OK" : "FAIL"} · queued and blinking ${queued}/${dim} · nothing before the line ${early} · after it: ${vb ? `${g} off ${vOk}, ` : ""}loop ${a.loop ? `from beat ${a.loop.a.toFixed(2)} (the line's ${lb.toFixed(2)})` : "off"}, deck 2 playing ${b.playing}, its start ${off >= 0 ? "+" : ""}${off} ms from deck 1's line${b.sync ? " (synced: lined up as it starts)" : ""}${vinyl().start > 0.01 ? " (a vinyl start: half of it late)" : ""} · FX dropped ${fxLive(0) === fxWas} · still blinking ${left}`);
+  if (vb) setStem(0, g, null, true);
+  setLoop(0, false); pause(1, { instant: true });
+  // then a hot cue queued on deck 1 looping 4 beats inside a phrase: its phrase change is where the loop comes round,
+  // and it should leave the loop there, for the cue (heard from the cue: how far it's played since, against the loop's end)
+  await wait(600);
+  const c = [...cuesOf(0).values()].find(x => x.endTime == null && Math.abs(x.time - lineT) > 8);
+  if (!c) { log("hot cue from a loop: skipped (no hot cue away from the line)"); return; }
+  const la = Math.floor(beatIndexAt(a.info, tNow(0))) + 2, le = timeAtBeat(a.info, la + 4);
+  a.loopN = 4; a.loop = { a: la, b: la + 4 };
+  post({ cmd: "dd.loop", deck: 0, start: Math.round(timeAtBeat(a.info, la) * SR), end: Math.round(le * SR) }); renderLoop(0);
+  await wait(400);
+  const pad = $("deck0").querySelector(`.pad[data-n="${c.hotcue}"]`);
+  pad.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, shiftKey: true, button: 0 }));
+  pad.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0 }));
+  const n2 = nextPhrase(0), waited = !!pad.classList.contains("pretrig"), endAt = performance.now() + n2.heard * 1000;
+  await wait(n2.heard * 1000 + 1200);
+  const since = (tShow(0) - c.time) / (a.rate || 1), off2 = Math.round(((performance.now() - endAt) / 1000 - since) * 1000);
+  log(`${n2.wrap && waited && !a.loop && Math.abs(off2) < 60 ? "OK" : "FAIL"} · hot cue ${c.hotcue} from a 4-beat loop: waited for its end ${!!n2.wrap}/${waited}, out of the loop ${!a.loop}, heard from the cue ${off2 >= 0 ? "+" : ""}${off2} ms from the loop's end (~tick accuracy)`);
+  pause(0, { instant: true });
+  // then from a controller (its Shift as d.shift; a Shift layer of its own as preStem, preLoop, preHotCue): deck 2's
+  // PLAY, deck 1's vocals off (the Rane's Shift + stem button), the drums alone (Shift + stems pad 8: they win) and its
+  // loop, 4 s before a line; their lights dark in the blink's dark halves; a hot cue pad held with Shift (one with no
+  // cue: nothing to clear) queues nothing; all of it on the line
+  await wait(600);
+  const line3 = phraseBeats(a.info).map(x => timeAtBeat(a.info, x)).find(t => t > Math.max(10, tNow(0) + 6));
+  if (line3 == null) { log("from a controller: skipped (no phrase line ahead)"); return; }
+  post({ cmd: "dd.seek", deck: 0, frame: Math.round((line3 - 4) * SR), instant: true }); play(0);
+  await wait(600);
+  const M = (deck, act, v, shiftOn = false) => __midiAction({ deck, a: act, v, shift: shiftOn }), V = PAD_STEMS[0], Dr = PAD_STEMS[3], st = a.hasStems && !a.liveBad;
+  M(1, "play", -1, true); M(0, "preLoop", 1);
+  if (st) { M(0, "preStem", 1); const pm = PM[0]; PM[0] = 3; M(0, "pad", 8, true); M(0, "pad", -8, true); PM[0] = pm; }
+  const alone = () => SOLO_STEMS.every(x => !!a.stemOn[x] === (x === Dr));
+  const empty = [1, 2, 3, 4, 5, 6, 7, 8].find(n => !cuesOf(0).has(n));
+  if (empty) { M(0, "preHotCue", empty); await wait(PRE_HOLD + 150); M(0, "preHotCue", -empty); }
+  // the Rane's way: Shift + a hot cue pad as "pad", Shift held at its press and let-go: queued; again, Shift let go
+  // first: dropped (and no timer left: whatever happens, a test clears no hot cue)
+  const pm0 = PM[0], cn = [...cuesOf(0).keys()][0];
+  let rane = null;
+  if (cn) {
+    PM[0] = 0;
+    M(0, "pad", cn, true); M(0, "pad", -cn, true); const qd = PRE[0].has("cue");
+    M(0, "pad", cn, true); M(0, "pad", -cn, false);
+    rane = qd && !PRE[0].has("cue") && !SHIFTPAD[0].size;
+    for (const t of SHIFTPAD[0].values()) clearTimeout(t);
+    SHIFTPAD[0].clear(); PM[0] = pm0;
+  }
+  const n3 = nextPhrase(0), q3 = PRE[1].has("play") && PRE[0].has("loop") && (!st || (PRE[0].has(`stem:${V}`) && PRE[0].has("solo"))) && !PRE[0].has("cue");
+  let dark = 0, lit = 0, early3 = true;
+  const iv3 = setInterval(() => {
+    const x = PRE[1].get("play"); if (x && !x.done) { if (preDark(1, "play", -1)) dark++; else lit++; }
+    if (tShow(0) < n3.t - 0.06 && (b.playing || a.loop || (st && (!a.stemOn[V] || alone())))) early3 = false;
+  }, 25);
+  await wait(n3.heard * 1000 + 1200); clearInterval(iv3);
+  const ok3 = q3 && rane !== false && dark > 0 && lit > 0 && early3 && b.playing && !!a.loop && (!st || alone());
+  log(`${ok3 ? "OK" : "FAIL"} · from a controller: queued ${q3} (Shift held on an empty pad: nothing), the Rane's Shift + pad queued and dropped ${rane ?? "(no hot cue: skipped)"}, its light dark ${dark} / lit ${lit} times, nothing before the line ${early3}, after: deck 2 playing ${b.playing}, loop ${!!a.loop}${st ? `, ${Dr} alone ${alone()}` : ""}`);
+  if (st) for (const x of SOLO_STEMS) setStem(0, x, null, true);
+  setLoop(0, false); pause(0, { instant: true }); pause(1, { instant: true });
 }, 6000);
 // ?selftest=hotcue&a=…: deck 1 stopped; hot cue 2 held 1.5 s and let go (it should play while held, then stop back at the
 // cue); then held again with Play pressed during it, and let go (it should play on)

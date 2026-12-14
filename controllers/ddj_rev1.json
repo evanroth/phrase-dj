@@ -33,7 +33,7 @@
    "deck": 1,
    "kind": "button",
    "bind": {
-    "action": "start"
+    "action": "prePlay"
    }
   },
   {
@@ -532,7 +532,7 @@
   },
   {
    "id": "deck1.hotCueClear1",
-   "label": "SHIFT + HOT CUE pad 1 (clear)",
+   "label": "SHIFT + HOT CUE pad 1 (pre-trigger; held: clear)",
    "section": "Pads, deck 1",
    "msg": "note",
    "ch": 9,
@@ -540,8 +540,10 @@
    "deck": 1,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 1
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 1,
+    "off": -1
    }
   },
   {
@@ -649,7 +651,7 @@
   },
   {
    "id": "deck1.hotCueClear2",
-   "label": "SHIFT + HOT CUE pad 2 (clear)",
+   "label": "SHIFT + HOT CUE pad 2 (pre-trigger; held: clear)",
    "section": "Pads, deck 1",
    "msg": "note",
    "ch": 9,
@@ -657,8 +659,10 @@
    "deck": 1,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 2
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 2,
+    "off": -2
    }
   },
   {
@@ -766,7 +770,7 @@
   },
   {
    "id": "deck1.hotCueClear3",
-   "label": "SHIFT + HOT CUE pad 3 (clear)",
+   "label": "SHIFT + HOT CUE pad 3 (pre-trigger; held: clear)",
    "section": "Pads, deck 1",
    "msg": "note",
    "ch": 9,
@@ -774,8 +778,10 @@
    "deck": 1,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 3
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 3,
+    "off": -3
    }
   },
   {
@@ -883,7 +889,7 @@
   },
   {
    "id": "deck1.hotCueClear4",
-   "label": "SHIFT + HOT CUE pad 4 (clear)",
+   "label": "SHIFT + HOT CUE pad 4 (pre-trigger; held: clear)",
    "section": "Pads, deck 1",
    "msg": "note",
    "ch": 9,
@@ -891,8 +897,10 @@
    "deck": 1,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 4
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 4,
+    "off": -4
    }
   },
   {
@@ -1000,7 +1008,7 @@
   },
   {
    "id": "deck1.hotCueClear5",
-   "label": "SHIFT + HOT CUE pad 5 (clear)",
+   "label": "SHIFT + HOT CUE pad 5 (pre-trigger; held: clear)",
    "section": "Pads, deck 1",
    "msg": "note",
    "ch": 9,
@@ -1008,8 +1016,10 @@
    "deck": 1,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 5
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 5,
+    "off": -5
    }
   },
   {
@@ -1117,7 +1127,7 @@
   },
   {
    "id": "deck1.hotCueClear6",
-   "label": "SHIFT + HOT CUE pad 6 (clear)",
+   "label": "SHIFT + HOT CUE pad 6 (pre-trigger; held: clear)",
    "section": "Pads, deck 1",
    "msg": "note",
    "ch": 9,
@@ -1125,8 +1135,10 @@
    "deck": 1,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 6
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 6,
+    "off": -6
    }
   },
   {
@@ -1234,7 +1246,7 @@
   },
   {
    "id": "deck1.hotCueClear7",
-   "label": "SHIFT + HOT CUE pad 7 (clear)",
+   "label": "SHIFT + HOT CUE pad 7 (pre-trigger; held: clear)",
    "section": "Pads, deck 1",
    "msg": "note",
    "ch": 9,
@@ -1242,8 +1254,10 @@
    "deck": 1,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 7
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 7,
+    "off": -7
    }
   },
   {
@@ -1351,7 +1365,7 @@
   },
   {
    "id": "deck1.hotCueClear8",
-   "label": "SHIFT + HOT CUE pad 8 (clear)",
+   "label": "SHIFT + HOT CUE pad 8 (pre-trigger; held: clear)",
    "section": "Pads, deck 1",
    "msg": "note",
    "ch": 9,
@@ -1359,8 +1373,10 @@
    "deck": 1,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 8
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 8,
+    "off": -8
    }
   },
   {
@@ -1617,7 +1633,7 @@
    "deck": 2,
    "kind": "button",
    "bind": {
-    "action": "start"
+    "action": "prePlay"
    }
   },
   {
@@ -2116,7 +2132,7 @@
   },
   {
    "id": "deck2.hotCueClear1",
-   "label": "SHIFT + HOT CUE pad 1 (clear)",
+   "label": "SHIFT + HOT CUE pad 1 (pre-trigger; held: clear)",
    "section": "Pads, deck 2",
    "msg": "note",
    "ch": 11,
@@ -2124,8 +2140,10 @@
    "deck": 2,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 1
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 1,
+    "off": -1
    }
   },
   {
@@ -2233,7 +2251,7 @@
   },
   {
    "id": "deck2.hotCueClear2",
-   "label": "SHIFT + HOT CUE pad 2 (clear)",
+   "label": "SHIFT + HOT CUE pad 2 (pre-trigger; held: clear)",
    "section": "Pads, deck 2",
    "msg": "note",
    "ch": 11,
@@ -2241,8 +2259,10 @@
    "deck": 2,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 2
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 2,
+    "off": -2
    }
   },
   {
@@ -2350,7 +2370,7 @@
   },
   {
    "id": "deck2.hotCueClear3",
-   "label": "SHIFT + HOT CUE pad 3 (clear)",
+   "label": "SHIFT + HOT CUE pad 3 (pre-trigger; held: clear)",
    "section": "Pads, deck 2",
    "msg": "note",
    "ch": 11,
@@ -2358,8 +2378,10 @@
    "deck": 2,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 3
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 3,
+    "off": -3
    }
   },
   {
@@ -2467,7 +2489,7 @@
   },
   {
    "id": "deck2.hotCueClear4",
-   "label": "SHIFT + HOT CUE pad 4 (clear)",
+   "label": "SHIFT + HOT CUE pad 4 (pre-trigger; held: clear)",
    "section": "Pads, deck 2",
    "msg": "note",
    "ch": 11,
@@ -2475,8 +2497,10 @@
    "deck": 2,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 4
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 4,
+    "off": -4
    }
   },
   {
@@ -2584,7 +2608,7 @@
   },
   {
    "id": "deck2.hotCueClear5",
-   "label": "SHIFT + HOT CUE pad 5 (clear)",
+   "label": "SHIFT + HOT CUE pad 5 (pre-trigger; held: clear)",
    "section": "Pads, deck 2",
    "msg": "note",
    "ch": 11,
@@ -2592,8 +2616,10 @@
    "deck": 2,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 5
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 5,
+    "off": -5
    }
   },
   {
@@ -2701,7 +2727,7 @@
   },
   {
    "id": "deck2.hotCueClear6",
-   "label": "SHIFT + HOT CUE pad 6 (clear)",
+   "label": "SHIFT + HOT CUE pad 6 (pre-trigger; held: clear)",
    "section": "Pads, deck 2",
    "msg": "note",
    "ch": 11,
@@ -2709,8 +2735,10 @@
    "deck": 2,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 6
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 6,
+    "off": -6
    }
   },
   {
@@ -2818,7 +2846,7 @@
   },
   {
    "id": "deck2.hotCueClear7",
-   "label": "SHIFT + HOT CUE pad 7 (clear)",
+   "label": "SHIFT + HOT CUE pad 7 (pre-trigger; held: clear)",
    "section": "Pads, deck 2",
    "msg": "note",
    "ch": 11,
@@ -2826,8 +2854,10 @@
    "deck": 2,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 7
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 7,
+    "off": -7
    }
   },
   {
@@ -2935,7 +2965,7 @@
   },
   {
    "id": "deck2.hotCueClear8",
-   "label": "SHIFT + HOT CUE pad 8 (clear)",
+   "label": "SHIFT + HOT CUE pad 8 (pre-trigger; held: clear)",
    "section": "Pads, deck 2",
    "msg": "note",
    "ch": 11,
@@ -2943,8 +2973,10 @@
    "deck": 2,
    "kind": "button",
    "bind": {
-    "action": "hotCueClear",
-    "v": 8
+    "action": "preHotCue",
+    "mode": "hold",
+    "v": 8,
+    "off": -8
    }
   },
   {
