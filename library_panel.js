@@ -553,7 +553,7 @@ if (window.LibMarks) LibMarks.fileOf = u => ((LIB.items || []).find(i => i.uuid 
 if (window.LibMarks) LibMarks.onPlaylists(id => loadPlaylists().then(() => { if (showsChange(id)) loadList(true); }));
 // ---- songs being analysed (Analyse in a song's menu, or a song djay hasn't analysed loaded on a deck): a bar where
 // the BPM is, filling by the time it should take; "waiting" for the ones behind it. The list again when the queue is
-// done: the new tempos and keys (marked ~)
+// done: the new tempos and keys
 const AN = { q: new Map(), frac: 0, timer: 0 };   // q: uuid -> "running" | "waiting"
 function anCells(u) {
   const st = AN.q.get(u); if (!st) return "";
@@ -707,15 +707,16 @@ function renderLib() {
   const bars = (LM ? LM.bar() : "") + hideBar(), slot = $("lbar");
   if (slot) slot.innerHTML = `<span class="lsep s1"></span>${bars}<span class="lsep s2"></span><span class="lsep s3"></span>`;
   lt.innerHTML = (slot ? "" : bars) + `<table><thead><tr>${LM ? LM.head() : "<th></th>"}${COLS.map(([by, l]) => `<th${so.by === by ? ` aria-sort="${so.dir > 0 ? "ascending" : "descending"}"` : ""}><button type="button" data-by="${by}">${l}${so.by === by ? (so.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}
-    <th><span style="display:block;padding:6px 8px">Data</span></th>${h.lastHead}</tr></thead><tbody>${
+    ${LIB.pl === CHECK ? '<th><span class="th">Beat grid</span></th>' : ""}<th><span style="display:block;padding:6px 8px">Data</span></th>${h.lastHead}</tr></thead><tbody>${
     shown.length ? shown.map((it, si) => (divAt.get(si) || []).map(divRow).join("") + (sdiv(it.uuid) ? sdivRow(it) : (() => {
       const k = keyOf(it.key), d = refBpm && it.bpm ? (it.bpm / refBpm - 1) * 100 : null, cur = h.isCurrent(it.uuid);
-      return `<tr class="row${cur ? " cur" : ""}" draggable="true" data-u="${esc(it.uuid)}"><td class="lmc">${LM ? LM.cell(it.uuid, it) : ""}</td><td class="n num">${it.n ?? ""}</td><td title="${esc(it.check ? `${it.title}: ${it.check.why}` : it.title)}">${artCell(it.uuid)}${it.check ? `<span class="tag">${esc(it.check.label)}</span> ` : ""}${mineCell(it, "title", it.title || "–")}</td><td title="${esc(mineTip(it, "artist", it.artist))}">${mineCell(it, "artist", it.artist || "")}</td>
-        ${anCells(it.uuid) || `<td class="n"${it.estimated ? ' title="Phrase DJ\'s own grid, worked out from the audio"' : ""}>${bpmCell(it)}${d != null ? ` <span class="tag">${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%</span>` : ""}</td><td class="n"${mine(it, "key") ? ' title="Yours: set by hand in PHRASE EDITOR (Phrase DJ only)"' : it.keyEstimated ? ' title="Phrase\'s estimate: djay hasn\'t analysed this song"' : ""}>${k ? `${it.keyEstimated ? "~" : ""}${mine(it, "key") ? `<span class="mine">${esc(k.name)}</span>` : esc(k.name)} <span class="tag">${k.camelot}</span>` : "–"}</td>`}
+      return `<tr class="row${cur ? " cur" : ""}" draggable="true" data-u="${esc(it.uuid)}"><td class="lmc">${LM ? LM.cell(it.uuid, it) : ""}</td><td class="n num">${it.n ?? ""}</td><td title="${esc(mineTip(it, "title", it.title))}">${artCell(it.uuid)}${mineCell(it, "title", it.title || "–")}</td><td title="${esc(mineTip(it, "artist", it.artist))}">${mineCell(it, "artist", it.artist || "")}</td>
+        ${anCells(it.uuid) || `<td class="n"${it.estimated ? ' title="Phrase DJ\'s own grid, worked out from the audio"' : ""}>${bpmCell(it)}${d != null ? ` <span class="tag">${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%</span>` : ""}</td><td class="n"${mine(it, "key") ? ' title="Yours: set by hand in PHRASE EDITOR (Phrase DJ only)"' : it.keyEstimated ? ' title="Phrase\'s estimate: djay hasn\'t analysed this song"' : ""}>${k ? `${mine(it, "key") ? `<span class="mine">${esc(k.name)}</span>` : esc(k.name)} <span class="tag">${k.camelot}</span>` : "–"}</td>`}
         <td class="stars${mine(it, "rating") ? " mine" : ""}"${mine(it, "rating") ? ` title="${esc(mineTip(it, "rating"))}"` : ""}>${starsCell(it)}</td>
+        ${LIB.pl === CHECK ? `<td class="grid-review" title="${esc(it.check?.why || "")}">${esc(it.check?.label || "–")}</td>` : ""}
         <td class="datac">${dataIcons(it)}</td>
         ${h.lastCell(it)}</tr>`;
-    })())).join("") + (divAt.get(shown.length) || []).map(divRow).join("") : `<tr><td colspan="9" class="empty">${f ? "No match" : HIDE.ids.size && items.length ? "Every song here is in the playlists you're hiding" : "This playlist is empty"}</td></tr>`}</tbody></table>`;
+    })())).join("") + (divAt.get(shown.length) || []).map(divRow).join("") : `<tr><td colspan="99" class="empty">${f ? "No match" : HIDE.ids.size && items.length ? "Every song here is in the playlists you're hiding" : "This playlist is empty"}</td></tr>`}</tbody></table>`;
   wireHideBar(); wireStems();
   if (!lt.dataset.artWired) {   // no album art: a blank square in its place, so the titles stay lined up
     lt.dataset.artWired = "1";
@@ -790,7 +791,7 @@ function wireStems() {
   lt.addEventListener("click", e => { const b = btn(e); if (!b) return; e.stopPropagation(); b.disabled = true; separateStems([b.dataset.stem]); }, true);
   for (const t of ["dblclick", "pointerdown"]) lt.addEventListener(t, e => { if (btn(e)) e.stopPropagation(); }, true);
 }
-const bpmCell = it => it.bpm ? (+it.bpm).toFixed(1) : "–";
+const bpmCell = it => it.bpm ? Math.round(it.bpm) : "–";
 const HEART = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 4.6a3 3 0 0 1 6 1.6C14 10 8 13.5 8 13.5z" stroke-linejoin="round"/></svg>';
 // the login and the sync: read now, then again while something's happening (a login in the browser: every 1.5 s; a
 // sync: every 2 s; not logged in with the tab up: every 4 s, for a set up or login done in Settings)

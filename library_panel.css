@@ -151,6 +151,7 @@ body.libmini .lh .libt { padding: 6px 18px; font-size: 12.5px; }
 .lt td.n { font: 12.5px var(--mono); font-variant-numeric: tabular-nums; }
 .lt td.num { color: var(--muted); text-align: right; width: 1%; white-space: nowrap; max-width: none; }
 .lt td.lmc { width: 1%; padding-right: 0; }
+.lt td.grid-review { width: 1%; max-width: none; font-size: 12px; color: var(--ink-2); }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .lt td.ld { width: 76px; max-width: none; text-align: right; }
 .lt td.ld button { padding: 2px 9px; font: 600 11.5px var(--mono); }

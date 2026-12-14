@@ -134,6 +134,8 @@ body:not(.static) .wv canvas { cursor: grab; }
 .tt { min-width: 0; flex: 1; }
 .tt .t { font: 700 16px/1.25 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tt .a { color: var(--ink-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt .section-name { color: var(--ink); }
+.tt .section-name:not(:empty) + .an:not(:empty)::before { content: " · "; color: var(--muted); }
 .tt .a .note { color: var(--play); }
 .tt .a .note:empty { display: none; }
 .tt .a .note:not(:empty)::before { content: " · "; color: var(--muted); }
@@ -153,7 +155,7 @@ body:not(.static) .wv canvas { cursor: grab; }
 .rd .v { font: 700 19px/1.15 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* fixed widths: a longer key, tempo or time never pushes its neighbours along */
 .rd .v.bpm { position: relative; }
-.rd .v.bpm .bn { display: inline-block; width: 3.4em; }
+.rd .v.bpm .bn { display: inline-block; width: 2.2em; }
 /* the change from the song's own tempo (as under the tempo fader), beside the BPM: a fixed width, so the key and time
    never move as it changes */
 .rd .v.bpm small.bpc { display: inline-block; min-width: 7ch; text-align: right; }
@@ -414,7 +416,7 @@ input[type="range"] { accent-color: var(--ink); margin: 0; }
 @keyframes recblink { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .rec[aria-pressed="true"] .dot { animation: none; } }
 .recgrp { display: inline-flex; gap: 4px; }
-.sysbar .ss-slot { flex: 0 0 26%; min-width: 0; max-width: 26%; overflow: hidden; }   /* (a fixed width: what the chip says never moves the rest) */
+.sysbar .ss-slot { flex: 0 1 26%; min-width: 0; max-width: 26%; overflow: hidden; }   /* (a fixed width: what the chip says never moves the rest) */
 /* ---- vertical waveforms (TWO DECK; the top bar's two waveform buttons): the decks' waveforms side by side between the
    decks, the song coming up from the bottom to the playhead across the middle, as tall as the decks; each channel's
    strip (level, EQ, filter, meter, fader) in its deck, on the side nearest the waveforms, level with the hot cues, the
@@ -537,6 +539,7 @@ body.vert.four .ch .knobs { gap: 2px; }
         <select id="lock-n" aria-label="Beat lock grid, in beats" title="Grid size in beats"><option value="1">1</option><option value="4">4</option><option value="8">8</option><option value="16">16</option><option value="32">32</option></select>
         <button type="button" id="barsync" aria-pressed="true" aria-label="Bar sync"><span class="fw"><span id="barsync-t">BAR</span><span class="ghost" aria-hidden="true">BEAT</span></span></button>
       </div>
+      <button type="button" id="auto-cues" aria-pressed="false" title="Switch all decks between automatic section cues and your saved cues and loops">Auto cues</button>
       <button type="button" id="vstems" aria-pressed="false" title="Stems: a lane per stem group; off, one waveform per deck (V)">Stems</button>
       <select id="zoom" aria-label="Waveform view"></select>
       <span class="sysgrp orient" role="group" aria-label="Waveform direction"><button type="button" class="dice" id="o-h" aria-pressed="true" aria-label="Horizontal waveforms" title="Horizontal waveforms: across the top, one above the other"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5v2M7 4.5v6M10 5.5v4M13 4v7M16 6v3M19 5v5M4 15.5v2M7 13.5v6M10 14.5v4M13 13v7M16 15v3M19 14v5"/></svg></button><button type="button" class="dice" id="o-v" aria-pressed="false" aria-label="Vertical waveforms" title="Vertical waveforms: side by side between the decks, as tall as they are; each channel's EQ, filter, meter and fader move into its deck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6.5 4h2M4.5 7h6M5.5 10h4M4 13h7M6 16h3M5 19h5M15.5 4h2M13.5 7h6M14.5 10h4M13 13h7M15 16h3M14 19h5"/></svg></button></span>
@@ -1974,13 +1977,26 @@ function moveBox(k, a, done) {
 // Automatic jumps are a separate pad bank. Never include them in saved cues or loops.
 let structureOn = false;
 try { structureOn = localStorage.getItem("djay.structureCues") === "1"; } catch (_) {}
-addEventListener("storage", e => {
-  if (e.key !== "djay.structureCues") return;
-  structureOn = e.newValue === "1";
+const cueSwitch = $("auto-cues");
+cueSwitch.setAttribute("aria-pressed", String(structureOn));
+function showAutoCues(on) {
+  if (on === structureOn) return;
+  structureOn = on;
+  cueSwitch.setAttribute("aria-pressed", String(on));
   for (const k of DECKS) {
+    // Replacing a held pad loses its pointer-up event.
+    const heldPad = D[k].preview?.n ?? D[k].cueLatch;
+    if (heldPad != null) hotCueUp(k, heldPad);
     PADEDIT[k]?.finish(true);
     renderPads(k);
   }
+}
+cueSwitch.onclick = () => {
+  showAutoCues(!structureOn);
+  try { localStorage.setItem("djay.structureCues", structureOn ? "1" : "0"); } catch (_) {}
+};
+addEventListener("storage", e => {
+  if (e.key === "djay.structureCues") showAutoCues(e.newValue === "1");
 });
 
 // hot cues: the song's (yours, kept in Phrase DJ, or djay's when you've none: the server sends whichever it uses), plus
@@ -2223,7 +2239,7 @@ function buildDeck(k) {
   const el = $(`deck${k}`);
   el.innerHTML = `
     <div class="dhead"><span class="dnum">${k + 1}</span><img class="dart" alt="" aria-hidden="true" hidden>
-      <div class="tt"><div class="t">Drop a song here</div><div class="a"><span class="an"></span><span class="note"></span></div>
+      <div class="tt"><div class="t">Drop a song here</div><div class="a"><strong class="section-name"></strong><span class="an"></span><span class="note"></span></div>
         <div class="anz" hidden><span class="anl">Analysing</span><span class="anbar" role="progressbar" aria-label="Analysing the song" aria-valuemin="0" aria-valuemax="100"><b></b></span><button type="button" class="anskip" title="Play it now, with no beat grid (SYNC, loops and beat jumps off); its analysis carries on, and the deck takes its beat grid when it's stopped">Load without analysis</button></div></div>
       <div class="reads">
         <div class="rd" title="Tempo now (the song's own × its speed), and how far from the song's own tempo"><span class="l">BPM</span><span class="v bpm"><span class="bn">–</span><small class="bpc"></small></span></div>
@@ -2542,10 +2558,10 @@ function renderHead(k) {
 const keyDrift = k => { const dk = D[k]; return dk.klock === false ? 12 * Math.log2(dk.sync && leadOf(k) >= 0 ? matchRate(k) : pitchRate(k)) : 0; };
 function renderKey(k) {
   const el = $(`deck${k}`), dk = D[k], I = dk.info, dr = keyDrift(k); dk.kd = Math.round(dr * 10);
-  const est = I && I.keyIndex == null && I.keyEstimate != null;   // (Phrase's estimate: shown, marked, and nothing syncs or matches on it)
+  const est = I && I.keyIndex == null && I.keyEstimate != null;   // (Phrase's estimate: shown, but nothing syncs or matches on it)
   const ki = I ? keyShift(est ? I.keyEstimate : I.keyIndex, dk.key + Math.round(dr)) : null, kk = keyOf(ki);
   const tot = dk.key + dr, tag = dr && Math.abs(tot) >= 0.05 ? ` ${tot > 0 ? "+" : "−"}${Math.abs(tot).toFixed(1)}` : dk.key ? ` ${semis(dk.key)}` : "";
-  el.querySelector(".keyv").innerHTML = kk ? `${est ? "~" : ""}${esc(kk.name)}<small>${kk.camelot}${tag}</small>` : "–";
+  el.querySelector(".keyv").innerHTML = kk ? `${esc(kk.name)}<small>${kk.camelot}${tag}</small>` : "–";
   el.querySelector(".k0").setAttribute("aria-pressed", String(!!dk.key));
   const ks = el.querySelector(".ksync"); ks.setAttribute("aria-pressed", String(!!dk.ksync));
   if (FOUR) ks.title = dk.ksync ? `Key sync: in deck ${dk.kref + 1}'s key (the same Camelot number), following it. Press to go back to the song's own key`
@@ -2611,7 +2627,7 @@ function renderPads(k) {
 }
 // right-click a set pad: rename it or clear it (no menu on this page: cleared, as before)
 function padMenu(k, n, e) {
-  if (D[k].structureCues) { toast("Turn off Settings ▸ Auto cues to edit your saved cues"); return; }
+  if (D[k].structureCues) { toast("Turn off Auto cues to edit your saved cues"); return; }
   if (!window.LibMarks) { clearCue(k, n); return; }
   const c = cuesOf(k).get(n); if (!c) return;
   LibMarks.menu([[c.name ? `Rename “${c.name}”…` : `Name hot cue ${n}…`, () => renameCue(k, n)], [`Clear hot cue ${n}`, () => clearCue(k, n)]], e.clientX, e.clientY);
@@ -3047,26 +3063,25 @@ function drawVU(id, obj) {
   }
   if (hold >= 0) { const y = h - obj.vuHold * M * seg; ctx.fillStyle = obj.vuHold > 0.9 ? cols[2] : css("--ink-2"); ctx.fillRect(0, Math.max(top, y), w, 2); }
 }
-// a tempo readout that doesn't flicker: smoothed (slowly through small wobbles, fast through a real move), and the shown
-// number only moves once the smoothed tempo is 3/4 of a step (0.075 BPM) away from it; a big change (a new song, a
-// tempo fader pulled) shows at once
+// Smooth small changes before rounding so the readout doesn't flicker. Keep the grid exact.
 function steadyBpm(dk, v, id) {
   let s = dk.bpmShown;
-  if (!s || s.id !== id || Math.abs(v - s.avg) > 1.5) s = dk.bpmShown = { id, avg: v, shown: Math.round(v * 10) / 10 };
+  if (!s || s.id !== id || Math.abs(v - s.avg) > 1.5) s = dk.bpmShown = { id, avg: v };
   s.avg += (v - s.avg) * (Math.abs(v - s.avg) > 0.25 ? 0.25 : 0.05);   // a real move follows fast; a wobble doesn't
-  if (Math.abs(s.avg - s.shown) >= 0.075) s.shown = Math.round(s.avg * 10) / 10;
-  return s.shown;
+  return Math.round(s.avg);
 }
 function readouts(k) {
   const el = $(`deck${k}`), dk = D[k], I = dk.info;
   const t = tNow(k), r = dk.playing ? dk.shownRate : drawRate(k);
   const set = (sel, v, html) => { const e = el.querySelector(sel); if (e.dataset.v !== v) { e.dataset.v = v; if (html) e.innerHTML = v; else e.textContent = v; } };
+  const section = I?.sections?.find(s => t >= s.start && t < s.end);
+  set(".section-name", I && structureOn && !dk.structureCues ? "Saved cues only" : section?.note || section?.type || "");
   const mul = dk.sync && leadOf(k) >= 0 ? mulOf(k) : 1;
   // (synced: the master's tempo (× half / double), as heard. Its own BPM × its speed isn't, on a grid that drifts:
   // the engine speeds it beat by beat to land on the master's beats, so a live song synced to 117 read 113.5; no grid: –)
   const lead = dk.sync ? leadOf(k) : -1, LI = lead >= 0 && D[lead].info;
   const heard = !(I && I.bpm) ? 0 : LI ? LI.bpm * (D[lead].playing ? D[lead].shownRate : drawRate(lead)) * mul : I.bpm * r;
-  set(".bpm", heard ? `<span class="bn">${steadyBpm(dk, heard, dk.uuid).toFixed(1)}</span><small class="bpc">${pitchText(pitchShown(k))}</small>` : `<span class="bn">–</span><small class="bpc"></small>`, true);   // (no song: the same width)
+  set(".bpm", heard ? `<span class="bn">${steadyBpm(dk, heard, dk.uuid)}</span><small class="bpc">${pitchText(pitchShown(k))}</small>` : `<span class="bn">–</span><small class="bpc"></small>`, true);   // (no song: the same width)
   set(".rd:first-child .l", I ? `BPM${mul !== 1 ? `<span class="mul" title="Synced at ${mul === 2 ? "double" : "half"} time: ${mul === 2 ? "two of its beats to one" : "one of its beats to two"} of deck ${LEAD + 1}'s">${mul === 2 ? "×2" : "½"}</span>` : ""}` : "BPM", true);   // (synced at double / half time: the badge beside the label, where it fits)
   const kc = el.querySelector(".kcrown"), kmaster = !!(I && DECKS.some(j => j !== k && D[j].ksync && D[j].kref === k));
   if (kc.hasAttribute("hidden") === kmaster) kc.toggleAttribute("hidden", !kmaster);
@@ -3714,7 +3729,7 @@ if (q.get("selftest") === "widest") setTimeout(() => {
   for (const k of DECKS) {
     const el = $(`deck${k}`), put = (sel, h) => { const e = el.querySelector(sel); e.innerHTML = h; return e; };
     const fit = (name, e) => `${name} ${e.scrollWidth}/${e.clientWidth}${e.scrollWidth > e.clientWidth + 1 ? " CUT" : ""}`;
-    const bl = put(".rd:first-child .l", `BPM<span class="mul">×2</span>`), b = put(".bpm", `<span class="bn">188.8</span><small class="bpc">−50.00%</small>`), ky = put(".keyv", "F♯m<small>11A −12</small>"), tm = put(".time", "−19:59.9");
+    const bl = put(".rd:first-child .l", `BPM<span class="mul">×2</span>`), b = put(".bpm", `<span class="bn">188</span><small class="bpc">−50.00%</small>`), ky = put(".keyv", "F♯m<small>11A −12</small>"), tm = put(".time", "−19:59.9");
     put(".tt .t", "Doesn’t Just Happen (Extended Club Version)"); put(".tt .an", "James Blake & Dave");
     const hd = el.querySelector(".dhead"), mul = bl.querySelector(".mul").getBoundingClientRect(), tt = el.querySelector(".tt").getBoundingClientRect();
     out.push(`deck ${k + 1}: ${fit("bpm", b)} · ${fit("bpm label", bl)} · ${fit("key", ky)} · ${fit("time", tm)} · ${fit("header", hd)}${mul.left < tt.right ? " · ×2 OVER THE TITLE" : ""}`);
@@ -4055,6 +4070,22 @@ if (q.get("selftest") === "fxpost") setTimeout(() => {
   [1, 2].forEach(slot => post({ cmd: "dd.fx", deck: k, slot, type: 0, p1: 0.5, p2: 0.5, mix: 0 }));   // (the test's engine only: nothing saved)
   run("echo", 1, 0); run("flanger", 3, 3000); run("none", 0, 6000);
   setTimeout(() => { fx(0, 0); D[k].fader = 1; applyVol(k); window.__adjEvent = o; post({ cmd: "log", msg: `selftest fxpost: master · ${res.join(" · ")}` }); }, 9000);
+}, 6000);
+// ?selftest=autocues&a=…: compare both pad banks on a song with sections, then restore the original choice.
+if (q.get("selftest") === "autocues") setTimeout(() => {
+  const info = D[0].info, before = localStorage.getItem("djay.structureCues"), saved = JSON.stringify(info?.cues);
+  if (structureOn) cueSwitch.click();
+  const pads = () => $("deck0").querySelector(".pads").innerHTML, original = pads();
+  cueSwitch.click();
+  const ok = info?.structureCues?.length && info.structureCues.every(c =>
+    $("deck0").querySelector(`.pad[data-n="${c.hotcue}"] .pl`)?.textContent === c.name);
+  setTimeout(() => {
+    cueSwitch.click();
+    const restored = original === pads() && saved === JSON.stringify(info?.cues);
+    if (before === "1") cueSwitch.click();
+    if (before == null) localStorage.removeItem("djay.structureCues");
+    post({ cmd: "log", msg: `selftest autocues: ${ok && restored ? "OK" : "FAIL"} · ${info?.structureCues?.length} auto cues, saved pads restored: ${restored}` });
+  }, 5000);
 }, 6000);
 // ?selftest=hotcue&a=…: deck 1 stopped; hot cue 2 held 1.5 s and let go (it should play while held, then stop back at the
 // cue); then held again with Play pressed during it, and let go (it should play on)

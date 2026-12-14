@@ -257,7 +257,7 @@
   // ---- Analyse (a song's menu): the songs djay hasn't analysed get Phrase's beat grid and key, worked out from the
   // audio (the estimate PHRASE EDITOR's button makes; djay's takes over if djay analyses the song later), one at a time
   // in the background, waiting while music plays. Songs with djay's analysis keep it. The page hears
-  // "phrasedj:analysing" (a library shows a bar, then the new tempos and keys, marked ~)
+  // "phrasedj:analysing" (a library shows a bar, then the new tempos and keys)
   M.analyse = (uuids, say = M.toast) => fetch("/api/analyse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uuids }) })
     .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.status); return j; }))
     .then(r => {

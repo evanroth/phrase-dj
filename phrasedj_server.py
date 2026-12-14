@@ -2100,20 +2100,19 @@ def grid_check_of(t, edit=None):
         return None
     if t.get("estimated"):
         share = t.get("phaseShare") or 0
-        fix = ("Fix it by hand in PHRASE EDITOR's Grid mode (or, if you use djay, add it there and load it on a deck)" if t.get("own")
-               else "Load it on a deck in djay: that's likely quicker than fixing it by hand")
         if t.get("picked") == "beatgrid":
             flagged = "; ".join(t.get("review") or [])
             if t.get("phaseShare") is not None:   # (the hybrid: beatgrid's grid, checked against Beat This!'s)
                 return {"level": 2, "label": "Likely right", "why": "About 6 in 7 estimates like this had the same downbeats as djay."
                         + (f" beatgrid says: {flagged}." if flagged else "")}
-            return {"level": 1, "label": "Unsure", "why": f"beatgrid says: {flagged}." if flagged else
+            return {"level": 1, "label": "Uncertain", "why": f"beatgrid says: {flagged}." if flagged else
                     "beatgrid's grid, with no second opinion to check it against (Settings ▸ Library ▸ Grid estimates: Best checks it)."}
         odds = ("1 in 5", "1 in 3", "2 in 3") if t.get("picked") else ("1 in 5", "1 in 3", "3 in 4")
         if share < .5:
-            c = {"level": 0, "label": "Likely wrong", "why": f"About {odds[0]} estimates like this had the same downbeats as djay. {fix}."}
+            c = {"level": 0, "label": "Check downbeat", "why": "In Phrase editor, check that beat 1 lands on the first beat of each bar. "
+                 f"Only about {odds[0]} similar grids matched djay’s downbeats."}
         elif share < .7:
-            c = {"level": 1, "label": "Unsure", "why": f"About {odds[1]} estimates like this had the same downbeats as djay."}
+            c = {"level": 1, "label": "Uncertain", "why": f"About {odds[1]} estimates like this had the same downbeats as djay."}
         else:
             c = {"level": 2, "label": "Likely right", "why": f"About {odds[2]} estimates like this had the same downbeats as djay."}
         return c

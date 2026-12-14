@@ -40,6 +40,7 @@ TESTS = [
     ("filter", "/twodeck?selftest=filter&a={a}&t=40&play=1", 25),
     ("fx", "/twodeck?selftest=fx&a={a}&play=1", 45),
     ("fxpost", "/twodeck?selftest=fxpost&a={a}&play=1", 25),
+    ("autocues", "/twodeck?selftest=autocues&a={a}", 15),
     ("hotcue", "/twodeck?selftest=hotcue&a={a}", 25),
     ("drag", "/twodeck?selftest=drag&b={b}&playb=1", 20),
     ("loop", "/twodeck?selftest=loop&a={a}&wave=scroll&n=16", 45),

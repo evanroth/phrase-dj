@@ -646,7 +646,7 @@ async function prepareNext() {
   S.plan = r.plan; S.hurry = false; S.forceNext = null; $("next").classList.remove("hurry");
   { const pl = r.plan, t = pl.tempo || {}, ks = pl.key || {};
     log(`next: ${songLog(D[o].info)} · in at bar ${pl.startOBar + 1} of ${cur.info.title} for ${pl.lengthBars} bars` +
-        `${pl.mul !== 1 ? ` at ${pl.mul === 2 ? "double" : "half"} time` : ""} · ${t.fromBPM ? t.fromBPM.toFixed(1) : "?"} → ${t.toBPM ? t.toBPM.toFixed(1) : "?"} BPM` +
+        `${pl.mul !== 1 ? ` at ${pl.mul === 2 ? "double" : "half"} time` : ""} · ${t.fromBPM ? Math.round(t.fromBPM) : "?"} → ${t.toBPM ? Math.round(t.toBPM) : "?"} BPM` +
         ` · ${pl.fallback ? "clean swap" : `style ${pl.style}`}${ks.in ? ` · key ${ks.in > 0 ? "+" : ""}${ks.in}` : ""}`); }
   sdReplan();
   if (r.plan.fallback) note(`No musical way into ${D[o].info.title} from here: a clean swap on the next line`);
@@ -1505,7 +1505,7 @@ function logTrack(t, info, shift) {
   if (!X.on || !info) return;
   const key = keyOf(keyShift(info.keyIndex, shift));
   X.list.push(`${mmss(t, 0).padStart(5, "0")}  ${info.artist ? `${info.artist} – ` : ""}${info.title}` +
-    `  (${info.bpm.toFixed(1)} BPM${key ? `, ${key.name} ${key.camelot}` : ""}${shift ? `, key ${semis(shift)}` : ""})`);
+    `  (${Math.round(info.bpm)} BPM${key ? `, ${key.name} ${key.camelot}` : ""}${shift ? `, key ${semis(shift)}` : ""})`);
 }
 function beginExport(playlist) {
   const now = new Date(), stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
@@ -1629,7 +1629,7 @@ function renderLib(k) {
   ul.innerHTML = shown.map(it => {
     const ready = it.playable, key = keyOf(it.key), d = ref && it.bpm ? (it.bpm / ref - 1) * 100 : null;
     const cls = [ready ? "" : "off", it.uuid === playingU ? "cur" : it.uuid === incomingU ? "inc" : "", dk.next && it.uuid === dk.next.uuid ? "up" : ""].filter(Boolean).join(" ");
-    const meta = ready ? `<b>${it.bpm ? (+it.bpm).toFixed(1) : "–"}</b>${d != null ? ` <span class="${Math.abs(d) > PARAMS.bpmRange * 100 ? "far" : ""}">${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%</span>` : ""}<br>${key ? key.camelot : ""}`
+    const meta = ready ? `<b>${it.bpm ? Math.round(it.bpm) : "–"}</b>${d != null ? ` <span class="${Math.abs(d) > PARAMS.bpmRange * 100 ? "far" : ""}">${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%</span>` : ""}<br>${key ? key.camelot : ""}`
       : "audio unavailable";
     return `<li class="${cls}${LM && LM.isExcluded(it.uuid) ? " lm-off" : ""}">${LM ? LM.cell(it.uuid, it) : ""}<button type="button" data-u="${esc(it.uuid)}"${ready ? "" : ` aria-disabled="true" title="Download this song or reconnect its drive"`}>` +
       `<span class="t">${esc(it.title || "–")}</span><span class="m">${meta}</span><span class="a">${esc(it.artist || "")}</span></button></li>`;
@@ -1893,13 +1893,13 @@ function renderKey(k) {
   const el = $(`deck${k}`), dk = D[k], I = dk.info, kb = el.querySelector(".key");
   if (!I) { kb.innerHTML = "–"; kb.parentElement.title = ""; return; }
   const sh = I ? shiftAt(k, beatIndexAt(I, dk.t)) : { music: 0, vocals: 0 };
-  // (Phrase DJ's estimate when djay has no key: shown with ~, and never shifted to fit: phrasedj_server.no_est_shift)
+  // (Phrase DJ's estimate when djay has no key: never shifted to fit: phrasedj_server.no_est_shift)
   const est = I.keyIndex == null && I.keyEstimate != null, ki = est ? I.keyEstimate : I.keyIndex;
   const orig = keyOf(ki), now = keyOf(keyShift(ki, sh.vocals));
   if (!orig) { kb.innerHTML = "–"; kb.parentElement.title = "No key detected"; return; }
   const moved = sh.music || sh.vocals, split = sh.music !== sh.vocals;
   const tag = !moved ? "" : split ? ` · music ${semis(sh.music)}` : ` · ${semis(sh.music)}`;
-  const html = `${est ? "~" : ""}${esc(now.name)}<small>${now.camelot}${tag}</small>`;
+  const html = `${esc(now.name)}<small>${now.camelot}${tag}</small>`;
   if (kb.innerHTML !== html) kb.innerHTML = html;
   kb.parentElement.title = est && !moved ? `${orig.name} (${orig.camelot}), Phrase DJ's estimate from the audio: songs are picked to fit it, but none is retuned to it. Set the key by hand in PHRASE EDITOR`
     : !moved ? `${orig.name} (${orig.camelot}), the song's own key`
@@ -1926,7 +1926,7 @@ function updateHeaders() {
       const x = Math.floor(beatIndexAt(I, dk.t)), bl = (timeAtBeat(I, x + 4) - timeAtBeat(I, x - 4)) / 8;   // over 8 beats
       bpm = steadyBpm(dk, dk.playing && bl > 0 ? 60 / bl * dk.rate : I.bpm, dk.uuid);
     }
-    const tv = I ? `${bpm.toFixed(1)}<small>BPM</small>` : "–";
+    const tv = I ? `${bpm}<small>BPM</small>` : "–";
     const te = el.querySelector(".tempo"); if (te.innerHTML !== tv) te.innerHTML = tv;
     { const tl = el.querySelector(".tempo").previousElementSibling, lv = `Tempo${I ? speedChip(dk) : ""}`; if (tl && tl.innerHTML !== lv) tl.innerHTML = lv; }   // (how far from its own tempo: beside the label, where it fits)
     renderKey(k);
@@ -3095,7 +3095,7 @@ if (q.get("selftest") === "half") {
     const m = S.master, o = 1 - m, I = D[m].info; if (!I || !D[m].playing) return;
     if (!S.plan && !S.preparing && !D[o].playing && !D[o].next) {
       const it = (LIB.items[o] || []).find(x => x.playable && x.bpm && !tried.has(x.uuid) && x.uuid !== D[m].uuid && [0.5, 2].some(k => Math.abs(x.bpm / (k * I.bpm) - 1) <= 0.05));
-      if (it) { tried.add(it.uuid); pickNext(o, it); log(`next ${it.title} (${(+it.bpm).toFixed(1)} BPM, now ${I.bpm.toFixed(1)})`); }
+      if (it) { tried.add(it.uuid); pickNext(o, it); log(`next ${it.title} (${Math.round(it.bpm)} BPM, now ${Math.round(I.bpm)})`); }
     }
     const pl = S.plan;
     if (pl && pl !== seen) { seen = pl; xs = []; log(`planned ×${mulOf(pl)}: ${(pl.timeline || []).slice(0, 3).join(" · ")}`); }
