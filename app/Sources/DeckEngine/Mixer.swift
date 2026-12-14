@@ -16,6 +16,8 @@ public enum Action: Sendable {
     case echoOut(Group, delayFrames: Int, feedback: Float, repeats: Int = 8)  // the group cuts here; its last `delayFrames` repeat and fade, gone after `repeats`
     /// The 4-stem view: bass (0) or other (1) alone cuts here and echoes out (inside the other + bass group).
     case partEcho(Int, delayFrames: Int, feedback: Float, repeats: Int = 8)
+    /// The 4-stem view: bass's (0) or other's (1) own level from here (as `setParts`; it glides over 10 ms).
+    case part(Int, Float)
     /// A filter sweep on a group (12 dB/oct, exponential in frequency over `frames`). `bypassAtEnd`: the filter
     /// switches off when the sweep is done (a sweep in, ending open); otherwise it holds there (a sweep out).
     case sweep(Group, highPass: Bool, from: Float, to: Float, frames: Int, bypassAtEnd: Bool)
@@ -1138,6 +1140,7 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
             e.pointee.echoFade = Float(pow(0.01, 1.0 / Double(max(1, reps) * e.pointee.echoDelay)))
             echoLoudestBeat(3 + max(0, min(1, part)), e.pointee.echoDelay)
             if part == 0 { setParts(bass: 0) } else { setParts(other: 0) }
+        case let .part(part, v): if part == 0 { setParts(bass: v) } else { setParts(other: v) }
         case let .key(part, st): setKey(part, st)
         case let .sweep(g, hp, from, to, frames, bypass):
             fx[g.rawValue].filter.start(highPass: hp, from: from, to: to, frames: frames, bypassAtEnd: bypass)

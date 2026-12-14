@@ -276,7 +276,7 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
   <div class="layout">
   <nav class="toc" aria-label="Settings sections">
     <div class="grp">Audio</div><a href="#sound">Sound</a><a href="#stems">Stems</a>
-    <div class="grp">Decks</div><a href="#decks">Two &amp; four decks</a><a href="#auto-cues">Auto cues</a><a href="#play">Play &amp; pause</a><a href="#keyboard">Keyboard</a><a href="#controllers">Controllers</a><a href="#mapping">Controller mapping</a>
+    <div class="grp">Decks</div><a href="#decks">Two &amp; four decks</a><a href="#play">Play &amp; pause</a><a href="#keyboard">Keyboard</a><a href="#controllers">Controllers</a><a href="#mapping">Controller mapping</a>
     <div class="grp">Mixing</div><a href="#auto">Auto mode &amp; Mashup</a>
     <div class="grp">Appearance</div><a href="#display">Display &amp; themes</a>
     <div class="grp">Data</div><a href="#library">Library</a><a href="#metadata">Metadata</a>
@@ -391,17 +391,6 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <label class="lab" for="xf-s3">Kontrol S3 crossfader</label>
         <div class="ctl"><input type="range" id="xf-s3" min="0" max="10" step="1"><output id="xf-s3-v"></output></div>
         <div class="help">The Traktor Kontrol S3's crossfader in two- and four-deck modes (in place of the curve above while the S3 is connected). The sharpest by default, for scratching. Auto mode's scratch deck uses the setting above.</div>
-      </div>
-    </section>
-    <section id="auto-cues" aria-labelledby="h-auto-cues">
-      <h2 id="h-auto-cues">Auto cues</h2>
-      <div class="row">
-        <span class="lab" id="l-structure">Auto cues from song structure</span>
-        <div class="seg" role="radiogroup" aria-labelledby="l-structure">
-          <input type="radio" name="structure" id="sc1" value="1"><label for="sc1">On</label>
-          <input type="radio" name="structure" id="sc0" value="0"><label for="sc0">Off</label>
-        </div>
-        <div class="help">Use the hot cue pads to jump to as many as eight song sections. The Auto cues button beside Stems does the same thing. Your saved cues and loops stay intact. Turn this off to use or edit them again. Songs without sections keep their usual pads.</div>
       </div>
     </section>
     <section id="play" aria-labelledby="h-play">
@@ -1075,7 +1064,7 @@ $("data-show").onclick = () => post({ cmd: "app.reveal", path: SETUP && SETUP.da
 $("lib-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-djay", files: true, prompt: "Use this library", start: SETUP && SETUP.djay.library });
 $("data-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-data", prompt: "Use this folder", start: SETUP && SETUP.data.root });
 // ---- Metadata: DJSON (the repo, where exports go; sharing is future development: the toggle stays off and disabled)
-const DJSON_REPO = "https://github.com/evanroth/djson";
+const DJSON_REPO = "https://github.com/evanroth/phrase-dj/tree/main/djson";
 $("djson-repo").href = DJSON_REPO; $("djson-repo").textContent = DJSON_REPO.replace(/^https:\/\//, "");
 // links to the web (the DJSON repo, evan-roth.com): in the app, the browser opens them (the app's web view opens no new windows)
 document.addEventListener("click", e => {
@@ -1401,7 +1390,6 @@ const toggle = (name, key, then, defaultOn = true) => {
 };
 toggle("gain", "djay.autoGainOn", on => post({ cmd: "autogain", on }));
 toggle("bars", "djay.barSyncOn");
-toggle("structure", "djay.structureCues");
 addEventListener("storage", e => { if (e.key === "djay.barSyncOn") $(`bs${e.newValue === "0" ? 0 : 1}`).checked = true; });   // (the BAR / BEAT button in two- and four-deck modes)
 // the scratch: its feel (s: tight 0.005 … loose 0.06; 0.03) and speed (25 … 100%; 50%), read by two- / four-deck mode as it opens
 { const SOFT = [0.005, 0.008, 0.012, 0.016, 0.02, 0.025, 0.03, 0.036, 0.043, 0.05, 0.06];
@@ -1591,6 +1579,8 @@ const VOPTS = {
   beatJump: [-32, -16, -8, -4, -2, -1, 1, 2, 4, 8, 16, 32].map(b => [b, `${b < 0 ? "Back" : "On"} ${Math.abs(b)} beat${Math.abs(b) === 1 ? "" : "s"}`]),
   hotCue: [1, 2, 3, 4, 5, 6, 7, 8].map(i => [i, `Hot cue ${i}`]),
   hotCueClear: [1, 2, 3, 4, 5, 6, 7, 8].map(i => [i, `Hot cue ${i}`]),
+  preHotCue: [1, 2, 3, 4, 5, 6, 7, 8].map(i => [i, `Hot cue ${i}`]),
+  preStem: ["Vocals", "Other", "Bass", "Drums"].flatMap((n, i) => [[i + 1, `${n} on / off`]]).concat(["Vocals", "Other", "Bass", "Drums"].map((n, i) => [i + 5, `${n} alone`])),
   loopSet: [[0.25, "¼ beat"], [0.5, "½ beat"], [1, "1 beat"], [2, "2 beats"], [4, "4 beats"], [8, "8 beats"], [16, "16 beats"], [32, "32 beats"]],
   tempoTurn: [[0.1, "0.1% a click"], [0.5, "0.5% a click"], [1, "1% a click"]],
   bpmTurn: [[0.1, "0.1 BPM a click"], [0.5, "0.5 BPM a click"], [1, "1 BPM a click"]],

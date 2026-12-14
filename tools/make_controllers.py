@@ -24,10 +24,24 @@ import djay_midi_import as dj  # noqa: E402
 MIXXX_COMMIT = "f8d7c4e818dd15cf1724c92d12c130ad147f2658"
 JOG = {"jog", "jogScratch", "jogNudge", "jogSearch"}
 MIXER = {"fader", "xf", "eqHi", "eqMid", "eqLo", "trim", "pfl", "hpMix", "hpLevel", "filter"}
-PADS = {"hotCue", "hotCueClear", "pad", "loopSet", "stemButton"}
+PADS = {"hotCue", "hotCueClear", "preHotCue", "pad", "loopSet", "stemButton"}
 LIBRARY = {"browse", "load", "back", "libToggle"}
 FX = {"fxArm", "fxOn", "fxSlot", "fxParam", "fxDepth", "fxBeats"}
-HOLD_NEG = {"hotCue", "pad"}
+HOLD_NEG = {"hotCue", "pad", "preHotCue"}
+
+
+def pre_triggers(controls):
+    """Shift + PLAY and Shift + a hot cue pad (each a message of its own: a Pioneer's Shift layer, a Hercules'): their
+    pre-triggers, on the next phrase change (twodeck.html: prePlay; preHotCue, which clears the hot cue held, as the
+    pad's clear did at once). Decks 1 and 2's; djay's reverse play and Hercules' stutter play gone (Phrase DJ has neither)."""
+    for c in controls:
+        b = c["bind"]
+        if c["msg"] != "note" or c["deck"] > 2:
+            continue
+        if b.get("action") == "hotCueClear":
+            c["bind"] = {"action": "preHotCue", "mode": "hold", "v": b["v"], "off": -b["v"]}
+        elif b.get("action") in ("", "play") and re.search(r"shift", c["label"], re.I) and re.search(r"\bplay\b", c["label"], re.I):
+            c["bind"] = {"action": "prePlay", "mode": "press"}
 
 # Mixxx's controls (group key, without the deck) → (action, v, mode); the ones run by a script are guessed by name below
 MIXXX_KEYS = {
@@ -337,6 +351,7 @@ def build(spec, mixxx_dir, report):
             elif lt:
                 c["lightOn"], c["lightOff"] = lt[0] or 127, lt[1]
         controls.append(c)
+    pre_triggers(controls)
     # fixes, then what neither says
     byid = {c["id"]: c for c in controls}
     for kid, fix in over.items():

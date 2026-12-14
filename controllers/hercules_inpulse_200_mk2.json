@@ -1545,9 +1545,10 @@
    "value": "unit",
    "deck": 1,
    "bind": {
-    "action": "hotCueClear",
+    "action": "preHotCue",
+    "mode": "hold",
     "v": 1,
-    "mode": "press"
+    "off": -1
    },
    "light": true,
    "lightOn": 127,
@@ -1564,9 +1565,10 @@
    "value": "unit",
    "deck": 1,
    "bind": {
-    "action": "hotCueClear",
+    "action": "preHotCue",
+    "mode": "hold",
     "v": 2,
-    "mode": "press"
+    "off": -2
    },
    "light": true,
    "lightOn": 127,
@@ -1583,9 +1585,10 @@
    "value": "unit",
    "deck": 1,
    "bind": {
-    "action": "hotCueClear",
+    "action": "preHotCue",
+    "mode": "hold",
     "v": 3,
-    "mode": "press"
+    "off": -3
    },
    "light": true,
    "lightOn": 127,
@@ -1602,9 +1605,10 @@
    "value": "unit",
    "deck": 1,
    "bind": {
-    "action": "hotCueClear",
+    "action": "preHotCue",
+    "mode": "hold",
     "v": 4,
-    "mode": "press"
+    "off": -4
    },
    "light": true,
    "lightOn": 127,
@@ -2125,9 +2129,10 @@
    "value": "unit",
    "deck": 2,
    "bind": {
-    "action": "hotCueClear",
+    "action": "preHotCue",
+    "mode": "hold",
     "v": 1,
-    "mode": "press"
+    "off": -1
    },
    "light": true,
    "lightOn": 127,
@@ -2144,9 +2149,10 @@
    "value": "unit",
    "deck": 2,
    "bind": {
-    "action": "hotCueClear",
+    "action": "preHotCue",
+    "mode": "hold",
     "v": 2,
-    "mode": "press"
+    "off": -2
    },
    "light": true,
    "lightOn": 127,
@@ -2163,9 +2169,10 @@
    "value": "unit",
    "deck": 2,
    "bind": {
-    "action": "hotCueClear",
+    "action": "preHotCue",
+    "mode": "hold",
     "v": 3,
-    "mode": "press"
+    "off": -3
    },
    "light": true,
    "lightOn": 127,
@@ -2182,9 +2189,10 @@
    "value": "unit",
    "deck": 2,
    "bind": {
-    "action": "hotCueClear",
+    "action": "preHotCue",
+    "mode": "hold",
     "v": 4,
-    "mode": "press"
+    "off": -4
    },
    "light": true,
    "lightOn": 127,

@@ -14,6 +14,9 @@
 //                                           later a jog wheel)
 //   dd.jumpAt {deck, at, to}                jump when the deck reaches frame `at` (a beat-locked jump; replaces a waiting one)
 //   dd.cancelJump {deck}                    drop a waiting jump
+//   dd.at {deck, clear, acts: [{at, act, …}]} actions at frames of the deck's audio, in frame order (a pre-trigger:
+//                                           Shift + a button, at the phrase line). act: stem {group, v} · echo {group}
+//                                           · loop {start, end} · loopOff · jump {to}. clear: drop what waits first
 //   dd.beatJump {deck, beats}               jump by whole beats from where the deck is (keeps the beat's phase)
 //   dd.loop {deck, start, end} / {deck, off} loop between two frames / stop looping
 //   dd.vol {deck, v}                        channel level (fader × crossfader), linear
@@ -202,6 +205,32 @@ extension AppDelegate {
                       off * dk.beatLength(atFrame: Double(to)) / sampleRate * 1000, off >= 0 ? "into" : "before")
             }
         case "dd.cancelJump": dk.clearScheduled()
+        case "dd.at":
+            // (the page sends them in frame order, a beat-locked jump still waiting among them: the queue fires in order)
+            guard let acts = m["acts"] as? [[String: Any]] else { return }
+            if m["clear"] as? Bool == true { dk.clearScheduled() }
+            var kinds: [String] = []
+            for x in acts {
+                guard let at = (x["at"] as? NSNumber)?.intValue, let act = x["act"] as? String else { continue }
+                let n = { (k: String) in (x[k] as? NSNumber)?.doubleValue }, g = x["group"] as? String ?? ""
+                let group: Group? = ["V": .vocals, "D": .drums, "B": .otherBass][g]
+                var a: Action?
+                switch act {
+                case "stem":
+                    let v = Float(n("v") ?? 1)
+                    a = g == "BA" ? .part(0, v) : g == "OT" ? .part(1, v) : group.map { .gain($0, v, rampFrames: 441) }
+                case "echo":   // (as dd.echoOut: one beat repeats, fading over ~2 bars; the beat where it cuts)
+                    let beat = max(512, Int(dk.beatLength(atFrame: Double(at)).rounded()))
+                    a = g == "BA" || g == "OT" ? .partEcho(g == "BA" ? 0 : 1, delayFrames: beat, feedback: 0.55, repeats: 8)
+                        : group.map { .echoOut($0, delayFrames: beat, feedback: 0.55, repeats: 8) }
+                case "loop": if let s = n("start"), let e = n("end"), e > s { a = .loop(start: Int(s), end: Int(e)) }
+                case "loopOff": a = .loopOff
+                case "jump": if let to = n("to") { a = .jump(to: Int(to)) }
+                default: break
+                }
+                if let a, dk.schedule(a, atFrame: at) { kinds.append(act + (g.isEmpty ? "" : " " + g)) }
+            }
+            djLog("dd.at deck %d: %@ at frame %d (now %d)", d + 1, kinds.joined(separator: ", "), (acts.first?["at"] as? NSNumber)?.intValue ?? 0, dk.position)
         case "dd.beatJump":
             guard let n = num("beats") else { return }
             // playing: from a frame a moment ahead (~50 ms), so the jump lands exactly n beats on, whatever the timing

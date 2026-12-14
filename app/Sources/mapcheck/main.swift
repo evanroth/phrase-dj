@@ -72,7 +72,9 @@ struct Legacy {
             case 12: if on { page("padMode", k, 3) }
             case 13: if on { page("padMode", k, 4) }
             case 9: if on { page("slip", k) }
-            case 100...107: if on { page("stemButton", k, Double(d1 - 99)) }
+            case 100...103: if on { page("stemButton", k, Double(d1 - 99)) }
+            // (with Shift: that stem alone until 2026-12-14; now its on / off on the next phrase change)
+            case 104...107: if on { page("preStem", k, Double(d1 - 103)) }
             case 108: break
             case 40: if on { page("paramDown", k) }
             case 41: if on { page("paramUp", k) }
@@ -198,11 +200,11 @@ do {
 } catch { print("overrides: \(error)"); bad += 1 }
 // 5. lights: each lit control shows the state of what it's bound to (a pad bound to SYNC: SYNC's)
 do {
-    let states = [MappingEngine.lightKey("sync", 0, 1): 127, MappingEngine.lightKey("pad", 0, 1): 48, MappingEngine.lightKey("stemButton", 1, 5): 63]
+    let states = [MappingEngine.lightKey("sync", 0, 1): 127, MappingEngine.lightKey("pad", 0, 1): 48, MappingEngine.lightKey("preStem", 1, 1): 60]   // (deck 2's Shift + vocals: its pre-trigger)
     let d = Dictionary(engine.lights(states).map { ("\($0.ch)/\($0.note)", $0.value) }, uniquingKeysWith: { a, _ in a })
     let lit = engine.lights([:]).count
-    if d["0/2"] != .some(127) || d["4/20"] != .some(48) || d["5/104"] != .some(63) || d["4/28"] != nil || d["0/3"] != .some(nil) || lit != 104 {
-        bad += 1; print("LIGHTS WRONG: \(lit) lit controls; sync \(String(describing: d["0/2"])), pad 1 \(String(describing: d["4/20"]))")
+    if d["0/2"] != .some(127) || d["4/20"] != .some(48) || d["5/104"] != .some(60) || d["4/28"] != nil || d["0/3"] != .some(nil) || lit != 104 {
+        bad += 1; print("LIGHTS WRONG: \(lit) lit controls; sync \(String(describing: d["0/2"])), pad 1 \(String(describing: d["4/20"])), Shift + stem 1 \(String(describing: d["5/104"]))")
     }
     let m = try MappingEngine(profile: try Data(contentsOf: profileURL), overrides: Data(#"{"controls": {"deck1.pad1": {"action": "sync"}}}"#.utf8))
     let d2 = Dictionary(m.lights(states).map { ("\($0.ch)/\($0.note)", $0.value) }, uniquingKeysWith: { a, _ in a })
@@ -338,7 +340,8 @@ do {
         want(r.handle(0x90 | ch, 0x0C, 127, shift: false) == .events([E(a: "cue", deck: d, v: 1)]) && r.handle(0x90 | ch, 0x0C, 0, shift: false) == .events([E(a: "cue", deck: d, v: 0)]), "deck \(d + 1) CUE held")
         want(r.handle(0x90 | ch, 0x58, 127, shift: false) == .events([E(a: "sync", deck: d, v: 1)]) && r.handle(0x90 | ch, 0x5C, 127, shift: false) == .events([E(a: "syncOff", deck: d, v: 1)]), "deck \(d + 1) SYNC, SHIFT + SYNC")
         want(r.handle(0x90 | pads, 0x02, 127, shift: false) == .events([E(a: "hotCue", deck: d, v: 3)]), "deck \(d + 1) hot cue 3")
-        want(r.handle(0x90 | (pads + 1), 0x02, 127, shift: false) == .events([E(a: "hotCueClear", deck: d, v: 3)]), "deck \(d + 1) SHIFT + hot cue 3 clears it")
+        want(r.handle(0x90 | (pads + 1), 0x02, 127, shift: false) == .events([E(a: "preHotCue", deck: d, v: 3)]) && r.handle(0x90 | (pads + 1), 0x02, 0, shift: false) == .events([E(a: "preHotCue", deck: d, v: -3)]), "deck \(d + 1) SHIFT + hot cue 3: its pre-trigger, held (held long, it clears it)")
+        want(r.handle(0x90 | ch, 0x47, 127, shift: false) == .events([E(a: "prePlay", deck: d, v: 1)]), "deck \(d + 1) SHIFT + PLAY: on the next phrase change")
         want(r.handle(0x90 | pads, 0x45, 127, shift: false) == .events([E(a: "beatJump", deck: d, v: 4)]), "deck \(d + 1) beat jump pad 6: 4 on")
         want(r.handle(0x90 | pads, 0x73, 127, shift: false) == .events([E(a: "stemButton", deck: d, v: 4)]), "deck \(d + 1) stems pad 4: drums")
         want(r.handle(0x90 | ch, 0x6F, 127, shift: false) == .events([E(a: "padMode", deck: d, v: 3)]), "deck \(d + 1) stems pad mode")
@@ -385,7 +388,8 @@ do {
         want(x.handle(0x90 | ch, 0x0C, 127, shift: false) == .events([E(a: "cue", deck: d, v: 1)]) && x.handle(0x80 | ch, 0x0C, 0, shift: false) == .events([E(a: "cue", deck: d, v: 0)]), "FLX4 deck \(d + 1) CUE held")
         want(x.handle(0x90 | ch, 0x11, 127, shift: false) == .events([E(a: "loopOut", deck: d, v: 1)]), "FLX4 deck \(d + 1) LOOP OUT")
         want(x.handle(0x90 | pads, 0x00, 127, shift: false) == .events([E(a: "hotCue", deck: d, v: 1)]) && x.handle(0x90 | pads, 0x00, 0, shift: false) == .events([E(a: "hotCue", deck: d, v: -1)]), "FLX4 deck \(d + 1) hot cue 1 held")
-        want(x.handle(0x90 | (pads + 1), 0x07, 127, shift: false) == .events([E(a: "hotCueClear", deck: d, v: 8)]), "FLX4 deck \(d + 1) SHIFT + pad 8 clears hot cue 8")
+        want(x.handle(0x90 | (pads + 1), 0x07, 127, shift: false) == .events([E(a: "preHotCue", deck: d, v: 8)]) && x.handle(0x90 | (pads + 1), 0x07, 0, shift: false) == .events([E(a: "preHotCue", deck: d, v: -8)]), "FLX4 deck \(d + 1) SHIFT + pad 8: hot cue 8's pre-trigger, held (held long, it clears it)")
+        want(x.handle(0x90 | ch, 0x0E, 127, shift: false) == .events([E(a: "prePlay", deck: d, v: 1)]), "FLX4 deck \(d + 1) SHIFT + PLAY: on the next phrase change")
         want(x.handle(0x90 | pads, 0x61, 127, shift: false) == .events([E(a: "loopSet", deck: d, v: 0.5)]), "FLX4 deck \(d + 1) beat loop pad 2: ½ beat")
         want(x.handle(0x90 | pads, 0x43, 127, shift: false) == .events([E(a: "stemButton", deck: d, v: 4)]), "FLX4 deck \(d + 1) keyboard pad 4: drums")
         want(x.handle(0x90 | ch, 0x6D, 127, shift: false) == .events([E(a: "padMode", deck: d, v: 4)]), "FLX4 deck \(d + 1) SHIFT + BEAT JUMP: beat loops")
