@@ -46,7 +46,7 @@ def compact(d):
         "structure": a.get("songStructure"),
         "grid": {k: g.get(k) for k in ("bpm", "analyzedBPM", "bpmConfidence", "beatsPerBar",
                                        "firstDownBeatIndex", "djayFirstDownBeatIndex", "beats", "alternateBeats", "model",
-                                       "djayEdits", "djayAutoFirstDownBeatIndex", "gridEdit", "editedBeatsPerBar", "estimate")},
+                                       "djayEdits", "djayAutoFirstDownBeatIndex", "gridEdit", "editedBeatsPerBar", "estimate", "djay6")},
         "transients": a.get("transients", []),
         "activation": {"fps": act.get("fps"),
                        "v": [round(x * 100) for x in act.get("values", [])]},
