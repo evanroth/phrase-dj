@@ -188,7 +188,7 @@ import os
         for i in 0..<MIDIGetNumberOfDestinations() { let e = MIDIGetDestination(i); dsts[name(e), default: []].append(e) }
         for i in 0..<MIDIGetNumberOfSources() {
             let e = MIDIGetSource(i), n = name(e)
-            guard !n.isEmpty, n != Self.raneName, n != KontrolS3.productName, !n.hasPrefix("IAC Driver"), !isBus(e) else { continue }
+            guard !n.isEmpty, n != Self.raneName, n != KontrolS3.productName, n != DjayLearn.device, !n.hasPrefix("IAC Driver"), !isBus(e) else { continue }
             var off: Int32 = 0; MIDIObjectGetIntegerProperty(e, kMIDIPropertyOffline, &off)
             guard off == 0 else { continue }
             let k = count[n, default: 0]; count[n] = k + 1

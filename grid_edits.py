@@ -14,6 +14,7 @@ import os
 import config
 import djay_grid
 import djay_hints
+import djay_seen
 import phrase_grids
 
 VERSION = 2
@@ -188,11 +189,12 @@ def base_estimate(uuid, grid, edit=None):
     src = grid_source(bool(grid.get("beats")), edit, bool(est), six)
     if src == "djay6":
         fd, bpb = six["firstDownBeatIndex"], six["beatsPerBar"]
+        seen = six["how"] == "seen"   # (djay's grid as djay draws it: djay_seen)
         grid.update(beats=six["beats"], firstDownBeatIndex=fd, beatsPerBar=bpb, bpm=six["bpm"], analyzedBPM=six["bpm"],
-                    bpmConfidence=None, alternateBeats=[], isStraightGrid=six["how"] == "rebuilt", model="djay 6",
-                    downbeats=six["beats"][fd::bpb], djayAutoFirstDownBeatIndex=fd, djayEdits={"applied": [], "ignored": []},
-                    djay6=djay_hints.summary(six),
-                    **({"estimate": {k: est.get(k) for k in phrase_grids.SUMMARY}} if est and six["how"] != "rebuilt" else {}))
+                    bpmConfidence=None, alternateBeats=[], isStraightGrid=six["how"] == "rebuilt" or bool(seen and six.get("steady")),
+                    model="djay 6", downbeats=six["beats"][fd::bpb], djayAutoFirstDownBeatIndex=fd, djayEdits={"applied": [], "ignored": []},
+                    djay6=djay_seen.summary(six) if seen else djay_hints.summary(six),
+                    **({"estimate": {k: est.get(k) for k in phrase_grids.SUMMARY}} if est and six["how"] not in phrase_grids.EXACT else {}))
         grid.pop("bpmChangeTimes", None)
         grid.pop("prevalentBPMs", None)
     elif src == "phrase" and est:

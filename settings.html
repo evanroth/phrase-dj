@@ -682,6 +682,15 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="ctl"><button type="button" id="resync">Resync with djay Pro</button><span id="resync-note" class="unit" role="status"></span></div>
         <div class="help">Picks up what you've changed in djay Pro since: playlists, new songs, beat grids, BPM and key analysis, hot cues. The songs you have open reload their grids the next time they load.</div>
       </div>
+      <div class="row djay-only" id="lib-learn" hidden>
+        <span class="lab">djay Pro 6's grids</span>
+        <div class="ctl lib-paths">
+          <div><button type="button" id="learn-map">Save the mapping for djay…</button></div>
+          <div><select id="learn-pl" aria-label="The playlist selected in djay"></select> <button type="button" id="learn-go" disabled>Learn grids from djay</button> <button type="button" id="learn-stop" hidden>Stop</button> <label><input type="checkbox" id="learn-again"> Again</label></div>
+          <div id="learn-note" class="unit" role="status"></div>
+        </div>
+        <div class="help">djay Pro 6 doesn't let other apps read its beat grids, but it draws them. Phrase DJ can learn them by watching djay: it loads each song of a playlist in djay, moves through it paused (no sound), and reads the beat and bar lines off djay's waveform, in 10 to 20 seconds a song. Once: <b>Save the mapping for djay</b>; djay opens it, and in djay's Settings ▸ MIDI Devices choose it for <b>Phrase DJ Remote</b> (it can only load songs and move through them: it can't play). Then each time: in djay, show one deck with its scrolling waveform in view and select the playlist's first song; choose the same playlist here and press <b>Learn grids from djay</b>. Leave djay's window alone while it runs (it may be covered); it waits while music plays. Phrase DJ needs Screen Recording (System Settings ▸ Privacy &amp; Security) to see djay's window. Songs with djay 5's grid keep it and are skipped, as are songs learned before (unless <b>Again</b>: after djay re-analyses them, say). Nothing in djay's library is changed.</div>
+      </div>
       <div class="row djay-only" id="lib-writes">
         <label for="lib-write">Write hot cues to djay Pro</label>
         <div class="ctl"><input type="checkbox" id="lib-write"><span id="lib-write-note" class="unit" role="status"></span></div>
@@ -1523,6 +1532,53 @@ window.__adjEvent = (name, d) => {
   else if (name === "outputError") $("out-note").textContent = d.message;
   else if (name === "chosenFolder") libChosen(d);
 };
+// ---- Learn grids from djay (the app: DjayLearn.swift; the server: /api/djay-learn): which songs of a djay playlist
+// need learning, start and stop, and the app's progress ("djayLearn" events)
+if (!NATIVE) $("lib-learn").remove();   // (it drives djay from the app)
+else {
+  const note = $("learn-note"), pl = $("learn-pl");
+  let running = false, counts = null;
+  const fill = () => {
+    if (pl.options.length > 1) return;
+    const djayPl = PLAYLISTS.filter(p => !p.virtual);
+    pl.innerHTML = `<option value="">The playlist selected in djay…</option>` + djayPl.map(p => `<option value="${esc(p.id)}">${esc(plGroup(p) ? `${plGroup(p)} › ` : "")}${esc(plName(p))}</option>`).join("");
+    pl.value = localStorage.getItem("djay.learnPlaylist") || "";
+    if (pl.value) pick();
+  };
+  const again = () => $("learn-again").checked;
+  const ui = () => { $("learn-go").disabled = running || !counts || !(again() ? counts.toLearn + counts.seen : counts.toLearn); $("learn-stop").hidden = !running; pl.disabled = $("learn-again").disabled = running; };
+  $("learn-again").onchange = ui;
+  async function pick() {
+    counts = null; ui();
+    if (!pl.value) { note.textContent = ""; return; }
+    localStorage.setItem("djay.learnPlaylist", pl.value);
+    try {
+      const r = await fetch(`/api/djay-learn?playlist=${encodeURIComponent(pl.value)}`, { cache: "no-store" });
+      if (r.status === 404) { note.textContent = "That isn't one of djay Pro's playlists."; return; }
+      counts = await r.json();
+      if (!running) note.textContent = counts.toLearn ? `${counts.toLearn} of its ${counts.songs.length} songs to learn${counts.djay5 ? ` (${counts.djay5} have djay 5's grid` : ""}${counts.seen ? `${counts.djay5 ? ", " : " ("}${counts.seen} learned before` : ""}${counts.djay5 || counts.seen ? ")" : ""}.`
+        : `Nothing to learn: its ${counts.songs.length} songs have djay 5's grid or were learned before.`;
+    } catch (e) { note.textContent = e.message; }
+    ui();
+  }
+  pl.onchange = pick;
+  $("learn-map").onclick = () => post({ cmd: "djayLearn.mapping" });
+  $("learn-go").onclick = () => { if (counts) { running = true; ui(); post({ cmd: "djayLearn.start", playlist: pl.value, songs: counts.songs.length + 2, again: again() }); } };
+  $("learn-stop").onclick = () => { post({ cmd: "djayLearn.stop" }); note.textContent = "Stopping after this song…"; };
+  const prevEvent = window.__adjEvent;
+  window.__adjEvent = (name, d) => {
+    if (name !== "djayLearn") return prevEvent ? prevEvent(name, d) : undefined;
+    running = d.state === "running" || d.state === "paused";
+    if (d.msg) {
+      const n = d.learned || d.skipped || d.missed ? ` ${d.learned || 0} learned so far${d.last && d.last.title ? ` (last: ${d.last.title}: ${d.last.about})` : ""}.` : "";
+      note.textContent = d.msg + (running ? n : "");
+    }
+    if (!running && (d.state === "done" || d.state === "stopped")) pick();
+    ui();
+  };
+  const wait = setInterval(() => { if (PLAYLISTS && PLAYLISTS.length) { clearInterval(wait); fill(); } }, 300);
+  post({ cmd: "djayLearn.state" });
+}
 if (NATIVE) {
   $("out-main").onchange = e => post({ cmd: "audio.setOutput", main: e.target.value });
   $("out-cue").onchange = e => post({ cmd: "audio.setOutput", cue: e.target.value });

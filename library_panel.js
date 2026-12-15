@@ -766,7 +766,8 @@ const STEMS_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1
 function dataIcons(it) {
   const s = it.stem, st = s === "done" ? ["on", "Stems saved (a STEM file)"] : s === "running" ? ["run", `Stems being made${it.pct != null ? ` (${Math.round(it.pct)}%)` : ""}`]
     : s === "queued" ? ["run", "Stems queued"] : s === "error" ? ["bad", "Stems failed: click to try again"] : ["off", "No saved stems (real-time while it plays): click to separate and save them (Best)"];
-  const dj = it.grid6 === "rebuilt" || it.grid6 === "pinned" ? ["on", `djay Pro 6's beat grid, worked out from what djay 6 keeps readable: ${it.grid6About}`]
+  const dj = it.grid6 === "seen" ? ["on", `djay Pro 6's beat grid, as djay draws it (learned by watching djay): ${it.grid6About}`]
+    : it.grid6 === "rebuilt" || it.grid6 === "pinned" ? ["on", `djay Pro 6's beat grid, worked out from what djay 6 keeps readable: ${it.grid6About}`]
     : it.djay ? ["on", "djay Pro has analysed it: its BPM, beat grid and key"]
     : it.grid6 ? ["off", `Phrase DJ's own estimate, with djay Pro 6's help: ${it.grid6About}`]
     : it.djay6 ? ["off", `djay Pro 6 has analysed it: its BPM and key are here, but djay 6 keeps its beat grid in a form other apps can't read, so ${it.estimated ? "the grid is Phrase DJ's own estimate" : "it has no grid until Phrase DJ works one out"}`]

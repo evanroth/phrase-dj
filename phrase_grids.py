@@ -3,8 +3,10 @@ you asked (estimate_worker.py works it out from the audio; never djay's files). 
 is used: by default, only for a song with no djay grid (Settings ▸ Library can prefer it). Standard library only.
 
 The same file keeps the song's djay 6 grid, as "djay6" (djay_hints.py: worked out from what djay Pro 6 keeps readable,
-by the server whenever that changes; set_djay6). It lives here so everything that reads grids, the Auto-DJ helper too,
-sees it change with the file. A file can hold only that, with no estimate."""
+by the server whenever that changes; set_djay6), and as "djaySeen" (djay_seen.py: djay's grid as djay draws it, learned
+by watching djay; set_seen). The seen one is djay's own, so it's the song's djay 6 grid wherever there's one. They live
+here so everything that reads grids, the Auto-DJ helper too, sees them change with the file. A file can hold only
+those, with no estimate."""
 import datetime
 import json
 import os
@@ -48,32 +50,49 @@ def load(uuid):
     return e if has_estimate(e) else None
 
 
-def load_djay6(uuid):
-    """(the song's djay 6 grid, its estimate): either can be None. The grid only while it still fits the estimate it was
-    worked out on (djay_hints.usable)."""
+EXACT = ("rebuilt", "seen")   # (djay 6 grids that are djay's own, not Phrase DJ's estimate moved onto djay's points)
+
+
+def djay6_of(e):
+    """A file's djay 6 grid: the one seen in djay (djay_seen) if there's one, else djay_hints' while it still fits the
+    estimate it was worked out on. None: neither."""
     import djay_hints
-    e = read(uuid)
-    raw = e if has_estimate(e) else None
+    import djay_seen
+    seen = (e or {}).get("djaySeen")
+    if djay_seen.usable(seen):
+        return seen
     six = (e or {}).get("djay6")
-    return (six if djay_hints.usable(six, raw) else None), raw
+    return six if djay_hints.usable(six, e if has_estimate(e) else None) else None
 
 
-def set_djay6(uuid, block, title=None, artist=None):
-    """Save the song's djay 6 grid beside its estimate (None: remove it; a file left with nothing goes)."""
+def load_djay6(uuid):
+    """(the song's djay 6 grid, its estimate): either can be None (djay6_of)."""
+    e = read(uuid)
+    return djay6_of(e), (e if has_estimate(e) else None)
+
+
+def set_djay6(uuid, block, title=None, artist=None, key="djay6"):
+    """Save the song's djay 6 grid beside its estimate (None: remove it; a file left with nothing goes). key: "djay6"
+    (djay_hints') or "djaySeen" (set_seen)."""
     with _LOCK:
         e = read(uuid)
         if block is None:
-            if not e or "djay6" not in e:
+            if not e or key not in e:
                 return
-            e.pop("djay6")
-            if not has_estimate(e):
+            e.pop(key)
+            if not has_estimate(e) and not any(k in e for k in ("djay6", "djaySeen")):
                 os.remove(_path(uuid))
                 return
         else:
             e = e or {"version": VERSION, "uuid": uuid, "title": title, "artist": artist,
                       "created": datetime.datetime.now().isoformat(timespec="seconds")}
-            e["djay6"] = block
+            e[key] = block
         _write(uuid, e)
+
+
+def set_seen(uuid, block, title=None, artist=None):
+    """Save the song's grid as seen in djay (djay_seen.solve), or remove it (None)."""
+    set_djay6(uuid, block, title, artist, key="djaySeen")
 
 
 def _write(uuid, e):
@@ -108,11 +127,13 @@ def _scan(part):
             import djay_hints
             e = read(u)
             raw = e if has_estimate(e) else None
+            import djay_seen
             six = (e or {}).get("djay6")
             state = {"has": bool(six), "version": (six or {}).get("version"), "sig": (six or {}).get("sig"),
                      "rawSig": (six or {}).get("rawSig"), "raw": djay_hints.raw_sig(raw)}
+            use = djay6_of(e)
             hit = _SUMMARIES[u] = ((st.st_mtime_ns, st.st_size), {k: raw.get(k) for k in SUMMARY} if raw else None,
-                                   djay_hints.summary(six) if djay_hints.usable(six, raw) else None, state)
+                                   (djay_seen.summary(use) if use and use["how"] == "seen" else djay_hints.summary(use)), state)
         if hit[part]:
             out[u] = dict(hit[part])
     for u in set(_SUMMARIES) - {n[:-5] for n in names}:   # (files gone)
@@ -138,9 +159,10 @@ def djay6_state():
 
 
 def save(uuid, est, title=None, artist=None):
-    """Save the song's estimate. Its djay 6 grid stays (worked out on the old estimate, it's set aside by load_djay6 until
-    the server works it out again)."""
+    """Save the song's estimate. Its djay 6 grids stay (djay_hints', worked out on the old estimate, is set aside by
+    load_djay6 until the server works it out again)."""
     with _LOCK:
-        six = (read(uuid) or {}).get("djay6")
+        old = read(uuid) or {}
         _write(uuid, {"version": VERSION, "uuid": uuid, "title": title, "artist": artist,
-                      "created": datetime.datetime.now().isoformat(timespec="seconds"), **est, **({"djay6": six} if six else {})})
+                      "created": datetime.datetime.now().isoformat(timespec="seconds"), **est,
+                      **{k: old[k] for k in ("djay6", "djaySeen") if old.get(k)}})

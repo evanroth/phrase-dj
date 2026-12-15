@@ -42,6 +42,7 @@ from build_viz import render, render_empty
 from tsaf import decode
 import djay_grid  # noqa: E402
 import djay_hints
+import djay_seen
 import grid_edits
 import song_edits
 import own_songs
@@ -165,8 +166,8 @@ class Library:
             self.tracks.append({
                 "uuid": key, "title": title, "artist": artist,
                 "bpm": grid_edits.edited_bpm(bpm0, grids.get(key) or {}),
-                "bpm0": bpm0, "estimated": (bool(est) and not est.get("trusted")) or (bool(six) and six["how"] != "rebuilt"),   # (trusted: imported from a DJ app)
-                "grid6": six and six["how"], "grid6About": six and six["about"],   # (djay 6's grid: rebuilt, or the estimate pinned or voted)
+                "bpm0": bpm0, "estimated": (bool(est) and not est.get("trusted")) or (bool(six) and six["how"] not in phrase_grids.EXACT),   # (trusted: imported from a DJ app)
+                "grid6": six and six["how"], "grid6About": six and six["about"],   # (djay 6's grid: seen in djay, rebuilt, or the estimate pinned or voted)
                 "djay": bool(analyzed.get(key, (None, None))[0]) and key not in unreadable,   # (djay has analysed it: its BPM, grid and key)
                 "djay6": key in unreadable,   # (djay 6 has analysed it: its BPM and key are here, its grid isn't)
                 "key": djay_key if djay_key is not None else (est or {}).get("key"),
@@ -1497,6 +1498,101 @@ def djay6_sync_soon():
     threading.Thread(target=run, name="djay6-sync", daemon=True).start()
 
 
+# ---- djay 6's grid, seen in djay (djay_seen.py): the app (DjayLearn.swift) drives djay and reads its waveform
+
+def learn_songs(pid):
+    """A djay playlist's (or folder's) songs for Settings ▸ Library's "Learn grids from djay": each one's uuid, title,
+    artist and whether to learn it: not one with a djay 5 grid (that one stays: djay 6 mostly shows it too), nor one
+    already learned."""
+    with LOCK:
+        LIB.refresh()
+        p = LIB.playlist(pid)
+        by_id = LIB.by_id
+    if not p:
+        return None
+    seen = {u for u, e in phrase_grids.djay6_summaries().items() if e["how"] == "seen"}
+    songs = []
+    for u in p["tracks"]:
+        t = by_id.get(u)
+        if t:
+            songs.append({"uuid": u, "title": t.get("title"), "artist": t.get("artist"), "djay5": bool(t.get("djay")),
+                          "seen": u in seen, "learn": not t.get("djay") and u not in seen})
+    return {"id": pid, "name": p.get("name"), "songs": songs, "toLearn": sum(s["learn"] for s in songs),
+            "seen": sum(s["seen"] for s in songs), "djay5": sum(s["djay5"] for s in songs)}
+
+
+def learn_identify(pid, title, artist, force=False, yardstick=False):
+    """The song djay shows ({uuid, title, learn}), from its title and artist as read off djay's screen, among the
+    playlist's songs (then the whole library). learn: no djay 5 grid and not learned yet (force: learn it again).
+    yardstick (testing: PhraseDJ --djay-learn … yardstick): songs with djay 5's grid too, to score the learner against
+    it; their learned grid is kept but never used (djay 5's comes first)."""
+    d = learn_songs(pid) if pid else None
+    songs = (d or {}).get("songs") or []
+    u = djay_seen.identify(title, artist, songs)
+    if not u:
+        with LOCK:
+            pool = [{"uuid": t["uuid"], "title": t.get("title"), "artist": t.get("artist")} for t in LIB.tracks]
+        u = djay_seen.identify(title, artist, pool)
+    if not u:
+        return {"uuid": None}
+    with LOCK:
+        t = LIB.by_id.get(u) or {}
+    s = next((x for x in songs if x["uuid"] == u), None)
+    six = (phrase_grids.djay6_summaries().get(u) or {})
+    djay5, seen = bool(t.get("djay")), six.get("how") == "seen"
+    return {"uuid": u, "title": t.get("title"), "artist": t.get("artist"), "inPlaylist": s is not None,
+            "djay5": djay5, "seen": seen, "learn": (yardstick or not djay5) and (force or not seen)}
+
+
+def learn_song(r):
+    """One song's readings from the app: kept (djay_seen.save_readings), worked out, and saved as its djay 6 grid.
+    Returns what the page shows."""
+    u = str(r.get("uuid") or "")
+    with LOCK:
+        t = LIB.by_id.get(u)
+    if not t:
+        raise ValueError("that song isn't in your library")
+    if not isinstance(r.get("shots"), list) or not r.get("clock0"):
+        raise ValueError("no readings")
+    r["learned"] = djay_seen.stamp()
+    r.pop("songZoom", None)
+    djay_seen.save_readings(r)
+    block = djay_seen.solve(r, djay_seen.session_zoom(r.get("session")))
+    if block and block.get("zoomFrom") == "song":   # (a steady song fits djay's zoom itself: the session's others use it)
+        r["songZoom"] = block["zoom"] / 1000
+        djay_seen.save_readings(r)
+    phrase_grids.set_seen(u, block, t.get("title"), t.get("artist"))
+    what = djay_seen.describe(block) if block else "djay shows no beat grid for it"
+    print(f"djay 6 grid: {t.get('artist')} - {t.get('title')} ({u[:8]}): {what}", file=sys.stderr, flush=True)
+    with LOCK:
+        LIB.dirty = True
+    return {"uuid": u, "title": t.get("title"), "ok": bool(block), "about": what, **(djay_seen.summary(block) or {})}
+
+
+def learn_finish(session):
+    """The session's songs worked out again with its zoom, now that every song is in (a song learned early had only its
+    own seek 0/1 pair, or the few songs before it). Returns how many changed."""
+    zoom = djay_seen.session_zoom(session)
+    changed = 0
+    for r in djay_seen.all_readings():
+        if r.get("session") != session or not zoom:
+            continue
+        old = (phrase_grids.read(r["uuid"]) or {}).get("djaySeen")
+        block = djay_seen.solve(r, zoom)
+        if block and old and block["beats"] == old.get("beats"):
+            continue
+        with LOCK:
+            t = LIB.by_id.get(r["uuid"]) or {}
+        phrase_grids.set_seen(r["uuid"], block, t.get("title"), t.get("artist"))
+        changed += 1
+    if changed:
+        print(f"djay 6 grids seen in djay: {changed} worked out again with the session's zoom ({zoom * 1000:.4f} ms per pixel)",
+              file=sys.stderr, flush=True)
+        with LOCK:
+            LIB.dirty = True
+    return changed
+
+
 def _no_djay_grid(uuid):
     return not ((dx.analysis(uuid, full=False) or {}).get("beatGrid") or {}).get("beats")
 
@@ -1516,8 +1612,8 @@ def estimate_candidates():
         analysed = set()
     algo = config.grids()["algorithm"]
     made = {u for u, e in phrase_grids.summaries().items() if e.get("trusted") or e.get("algorithm") == algo}
-    if config.grids().get("useDjay", True):   # (djay 6's grid, rebuilt: no estimate needed)
-        made |= {u for u, e in phrase_grids.djay6_summaries().items() if e["how"] == "rebuilt"}
+    if config.grids().get("useDjay", True):   # (djay 6's own grid, seen or rebuilt: no estimate needed)
+        made |= {u for u, e in phrase_grids.djay6_summaries().items() if e["how"] in phrase_grids.EXACT}
     with LOCK:
         rows = [t for t in LIB.tracks if t["uuid"] not in analysed and t["uuid"] not in made]
     return [t["uuid"] for t in rows if _est_file(t)]
@@ -1531,7 +1627,7 @@ def estimate_request(uuids, urgent=False):
     with LOCK:
         by_id = LIB.by_id
     added = dict.fromkeys(uuids)
-    rebuilt = {u for u, e in phrase_grids.djay6_summaries().items() if e["how"] == "rebuilt"}
+    rebuilt = {u for u, e in phrase_grids.djay6_summaries().items() if e["how"] in phrase_grids.EXACT}
     for u in added:
         t = by_id.get(u)
         if not t:
@@ -1574,7 +1670,7 @@ def analyse_request(uuids, urgent=False):
     with LOCK:
         by_id = LIB.by_id
     made = phrase_grids.summaries()
-    rebuilt = {u for u, e in phrase_grids.djay6_summaries().items() if e["how"] == "rebuilt"}   # (djay 6's grid: no estimate needed)
+    rebuilt = {u for u, e in phrase_grids.djay6_summaries().items() if e["how"] in phrase_grids.EXACT}   # (djay 6's own grid: no estimate needed)
     out = {"queued": 0, "hasGrid": 0, "estimated": 0, "noFile": 0, "gone": 0}
     need = []
     for u in dict.fromkeys(u for u in uuids if isinstance(u, str)):
@@ -2239,7 +2335,7 @@ def grid_check_of(t, edit=None):
     if edit.get("confirmed"):
         return None
     six = t.get("grid6")   # (djay 6's grid: djay_hints)
-    if six == "rebuilt":   # (djay 6's own grid, from its Magic Cues and BPM)
+    if six in phrase_grids.EXACT:   # (djay 6's own grid: seen in djay, or rebuilt from its Magic Cues and BPM)
         return None
     if six in ("pinned", "voted"):
         return {"level": 2, "label": "Likely right", "why": f"djay 6 set beat 1: {t.get('grid6About')}."}
@@ -3253,7 +3349,7 @@ def setup_status():
                      "running": djay_cues.djay_running(), "defaultLibrary": config.DJAY_LIBRARY, "defaultMetadata": config.DJAY_METADATA,
                      "noGrid": sum(t["uuid"] not in analysed_ids and not t.get("estimated") and not t.get("grid6") for t in LIB.tracks) if in_use else 0,
                      "djay6": djay6_in_use(), "djay6Only": sum(1 for t in LIB.tracks if t.get("djay6")) if in_use else 0,
-                     "djay6Grids": sum(1 for t in LIB.tracks if t.get("grid6") in ("rebuilt", "pinned")) if in_use else 0,
+                     "djay6Grids": sum(1 for t in LIB.tracks if t.get("grid6") in ("seen", "rebuilt", "pinned")) if in_use else 0,
                      "tracks": len(LIB.tracks) if in_use else 0, "playlists": len(LIB.playlists) if in_use else 0},
             "data": {"root": root, "default": config.DEFAULT_DATA_ROOT, "exists": os.path.isdir(root), "writable": _writable(root),
                      "free": free, "driveReady": config.drive_ready(), "inUse": os.path.realpath(root) == os.path.realpath(config.STEMS_ROOT)},
@@ -3778,6 +3874,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(dragged_playlist()))
         if u.path == "/api/playlists":
             return self.send(200, json.dumps(playlists_summary()))
+        if u.path == "/api/djay-learn":   # ?playlist=<djay playlist or folder id>: its songs, which to learn
+            d = learn_songs(q.get("playlist", [""])[0].upper())
+            return self.send(200 if d else 404, json.dumps(d or {"error": "no such playlist in djay"}))
         if u.path == "/api/sidebar":
             return self.send(200, json.dumps(sidebar_summary()))
         if u.path == "/api/history":
@@ -4013,6 +4112,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, json.dumps({"error": str(e)}))
             except Exception as e:  # noqa: BLE001 - a plist we can't read
                 return self.send(400, json.dumps({"error": f"couldn't read it: {e}"}))
+        if path.startswith("/api/djay-learn/"):   # Settings ▸ Library ▸ Learn grids from djay (the app: DjayLearn.swift)
+            try:
+                body = self.json_body()
+                if path == "/api/djay-learn/identify":   # {playlist, title, artist[, force, yardstick]}
+                    return self.send(200, json.dumps(learn_identify(str(body.get("playlist") or ""), str(body.get("title") or ""),
+                                                                    str(body.get("artist") or ""), bool(body.get("force")),
+                                                                    bool(body.get("yardstick")))))
+                if path == "/api/djay-learn/song":   # one song's readings (djay_seen)
+                    return self.send(200, json.dumps(learn_song(body)))
+                if path == "/api/djay-learn/finish":   # {session}
+                    return self.send(200, json.dumps({"changed": learn_finish(str(body.get("session") or ""))}))
+                return self.send(404, json.dumps({"error": "no such request"}))
+            except (ValueError, TypeError, KeyError, OSError) as e:
+                return self.send(400, json.dumps({"error": str(e)}))
         if path == "/api/onelibrary/export":   # {root, ids: sidebar playlists and folders}
             try:
                 body = self.json_body()

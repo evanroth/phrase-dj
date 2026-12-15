@@ -2585,7 +2585,7 @@ const geSorted = e => { const o = {}; for (const k of Object.keys(e).sort()) o[k
 function geStatus(msg, warn) { $("ge-status").textContent = msg || ""; $("ge-status").classList.toggle("warn", !!warn); }
 function geLabel() {
   const ge = G.gridEdit;
-  $("ge-src").textContent = ge ? (ge.baseChanged ? "your edit, djay's changed" : ge.confirmed ? "your edit, confirmed" : "your edit") : G.djayFirstDownBeatIndex != null ? "your downbeat" : SIX ? (SIX.how === "rebuilt" ? "djay 6" : "djay 6 + estimate") : G.estimate ? "estimate" : IMPORTED ? "imported" : "djay";
+  $("ge-src").textContent = ge ? (ge.baseChanged ? "your edit, djay's changed" : ge.confirmed ? "your edit, confirmed" : "your edit") : G.djayFirstDownBeatIndex != null ? "your downbeat" : SIX ? (SIX.how === "seen" ? "djay 6 (seen)" : SIX.how === "rebuilt" ? "djay 6" : "djay 6 + estimate") : G.estimate ? "estimate" : IMPORTED ? "imported" : "djay";
 }
 function geInitial() {
   if (G.gridEdit) return geSorted(G.gridEdit.edit || {});

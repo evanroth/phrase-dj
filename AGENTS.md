@@ -56,7 +56,10 @@ djay's library, venvs or audio, so run the checks for what you touched:
   checks and warnings as errors.
 - Swift: `app/build.sh` must build cleanly. `deckcheck`, `mixcheck`, `mapcheck`, `reccheck` and `livecheck` (built
   beside the app; `swift build --show-bin-path` says where) measure the engine, the mixer, the controller mapping, the
-  recorder and real-time stems (a real deck in real time, no window). Each file's header says how to run it.
+  recorder and real-time stems (a real deck in real time, no window). `seencheck` reads djay's waveform off saved
+  captures of its window (Learn grids from djay). Each file's header says how to run it.
+- Learn grids from djay, live: with its mapping open in djay and a song of a djay playlist selected there,
+  `PhraseDJ --no-controllers --silent --djay-learn <playlist id> <n>` learns n songs from it; "djay learn:" lines in the log.
 - Python: `tools/check_*.py`. Each says at the top what it checks and whether it needs `phrasing/.venv`.
   `tools/check_live_stems.py` checks the real-time separator alone (`stems/LIVE.md`). `tools/check_estimates.py`
   covers which grid a song gets (djay's or Phrase DJ's own, Settings ▸ Library).
