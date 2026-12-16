@@ -3041,27 +3041,39 @@ function startStems(extra) {
 // ---- DJSON (Settings ▸ Metadata; djson/SPEC.md): export this song's data as a file, or load one as proposals you
 // accept claim by claim (a grid becomes your grid edit, sections your section edit). Nothing changes unless you accept
 const DJ = { src: null, found: null };   // src: what's loaded, {path} (the app's file chooser) or {doc} (a browser's file input);
-// found: the song's own DJSON file (beside it, as <song file>.djson), when it differs from what the song has here
+// found: the song's own DJSON file (beside it, as <song file>.djson), when it differs from what the song has here; or,
+// with Settings ▸ Metadata ▸ Share meta data on, the song in the DJSON database ({db, doc, url}) when that differs
 function djFound() {
   fetch(`/api/djson/${encodeURIComponent(D.uuid)}/found`).then(r => r.ok ? r.json() : null).then(j => {
-    DJ.found = j && j.path && (j.error || (j.differs || []).length) ? j : null;
+    DJ.found = j && (j.path || j.db) && (j.error || (j.differs || []).length) ? j : null;
     const b = $("dj-open");
     b.classList.toggle("dj-has", !!DJ.found);
-    b.setAttribute("aria-label", DJ.found ? "DJSON: this song's DJSON file differs from what it has here" : "DJSON");
+    b.setAttribute("aria-label", !DJ.found ? "DJSON" : DJ.found.db ? "DJSON: the DJSON database has something different for this song" : "DJSON: this song's DJSON file differs from what it has here");
   }).catch(() => {});
 }
+const djDiffers = f => f.differs.map(k => (DJ_NAMES[k] || k).toLowerCase()).join(", ");
+// ?selftest=djson (in the app): what the DJSON button found for this song (its file, or the DJSON database), opened for
+// review; the log says what the panel shows
+if (new URLSearchParams(location.search).get("selftest") === "djson") setTimeout(() => {
+  const log = m => { try { window.webkit.messageHandlers.engine.postMessage({ cmd: "log", msg: "selftest djson: " + m }); } catch (_) {} };
+  const f = DJ.found;
+  log(f ? `found ${f.db ? "in the database" : "a file"}: differs ${djDiffers(f)}` : "nothing found");
+  if (!f) return;
+  djPreview(f.db ? { doc: f.doc, db: f } : { path: f.path });
+  setTimeout(() => log(`panel: ${$("dj-panel").innerText.replace(/\s+/g, " ").slice(0, 400)}`), 4000);
+}, 6000);
 const DJ_NAMES = { beatgrid: "Beat grid", key: "Key", sections: "Sections", events: "Musical events", cues: "Cue points" };
 const djPost = (what, body) => fetch(`/api/djson/${encodeURIComponent(D.uuid)}/${what}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })
   .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.status); return j; }));
 function djMenu() {
   const m = $("ctxmenu"), r = $("dj-open").getBoundingClientRect();
   m.innerHTML = `<div class="hd">DJSON</div>
-    ${DJ.found ? `<button type="button" role="menuitem" data-a="found" title="${esc(DJ.found.path)}">${DJ.found.error ? "This song's DJSON file doesn't fit it: see why…" : `This song's DJSON file has different ${DJ.found.differs.map(k => (DJ_NAMES[k] || k).toLowerCase()).join(", ")}: Review…`}</button>` : ""}
+    ${DJ.found ? `<button type="button" role="menuitem" data-a="found" title="${esc(DJ.found.db ? DJ.found.url : DJ.found.path)}">${DJ.found.db ? `The DJSON database has different ${djDiffers(DJ.found)}: Review…` : DJ.found.error ? "This song's DJSON file doesn't fit it: see why…" : `This song's DJSON file has different ${djDiffers(DJ.found)}: Review…`}</button>` : ""}
     <button type="button" role="menuitem" data-a="export" ${DRIVE_OK ? "" : "disabled"} title="Save this song's beat grid, key, sections, events and cues beside the song, as its file name + .djson">Export DJSON</button>
     <button type="button" role="menuitem" data-a="load" title="Compare a DJSON file with this song, and accept what you want from it">Load DJSON…</button>
     ${DRIVE_OK ? "" : `<div class="hd" style="text-transform:none;letter-spacing:0">__DRIVE__ isn't connected</div>`}`;
   placeMenu(r.left, r.bottom + 4);
-  m.querySelectorAll("button[data-a]").forEach(b => b.onclick = () => { hideMenu(); if (b.dataset.a === "export") djExport(); else if (b.dataset.a === "found") djPreview({ path: DJ.found.path }); else djLoad(); });
+  m.querySelectorAll("button[data-a]").forEach(b => b.onclick = () => { hideMenu(); if (b.dataset.a === "export") djExport(); else if (b.dataset.a === "found") djPreview(DJ.found.db ? { doc: DJ.found.doc, db: DJ.found } : { path: DJ.found.path }); else djLoad(); });
   (m.querySelector("button:not([disabled])") || m).focus();
 }
 function djPanel(html) {
@@ -3076,7 +3088,7 @@ function djExport() {
   djPanel(`<p class="dj-msg" role="status">Exporting: reading the audio for its fingerprint…</p>`);
   djPost("export").then(j => {
     djFound();
-    const p = djPanel(`<p class="dj-msg" role="status">Saved this song's ${j.claims.map(c => (DJ_NAMES[c] || c).toLowerCase()).join(", ")}${j.hashed ? "" : " (with no audio fingerprint: the audio couldn't be read)"}. ${j.beside ? " It's beside the song, named after it, so they move together." : ` It's in META-DATA/djson: ${esc(j.why)}.`} Nothing is shared.</p>
+    const p = djPanel(`<p class="dj-msg" role="status">Saved this song's ${j.claims.map(c => (DJ_NAMES[c] || c).toLowerCase()).join(", ")}${j.hashed ? "" : " (with no audio fingerprint: the audio couldn't be read)"}. ${j.beside ? " It's beside the song, named after it, so they move together." : ` It's in META-DATA/djson: ${esc(j.why)}.`} ${!j.share ? "Nothing is shared." : j.shared.length ? `Its ${j.shared.map(c => (DJ_NAMES[c] || c).toLowerCase()).join(", ")} are being shared with the DJSON database (Settings ▸ Metadata).` : `Not shared with the DJSON database: ${esc(j.notShared)}.`}</p>
       <p class="dj-path">${esc(j.path)}</p><div class="dj-btns"><button type="button" data-a="show"${NATIVE ? "" : " hidden"}>Show in Finder</button></div>`);
     p.querySelector('[data-a="show"]').onclick = () => window.webkit.messageHandlers.engine.postMessage({ cmd: "app.reveal", path: j.path });
   }).catch(e => djPanel(`<p class="dj-msg bad" role="alert">Couldn't export: ${esc(e.message)}</p>`));
@@ -3096,7 +3108,7 @@ function djLoad() {
 function djPreview(src) {
   DJ.src = src;
   djPanel(`<p class="dj-msg" role="status">Checking it against this song's audio…</p>`);
-  djPost("preview", src).then(djShow).catch(e => djPanel(`<p class="dj-msg bad" role="alert">Couldn't read it: ${esc(e.message)}</p>`));
+  djPost("preview", { doc: src.doc, path: src.path }).then(djShow).catch(e => djPanel(`<p class="dj-msg bad" role="alert">Couldn't read it: ${esc(e.message)}</p>`));
 }
 function djShow(r) {
   if (r.error) { djPanel(`<p class="dj-msg bad" role="alert">${esc(r.error)}</p>`); return; }
@@ -3104,15 +3116,16 @@ function djShow(r) {
   const rows = r.claims.map(c => `<div class="dj-row${c.same ? " same" : ""}"><div><b>${esc(DJ_NAMES[c.type] || c.type)}</b> <span class="dj-by">${esc(c.by)}</span></div>
     <div class="dj-d">${esc(c.text)}${c.note ? `<div class="dj-note">${esc(c.note)}</div>` : ""}</div>
     ${c.canAccept ? `<button type="button" data-k="${esc(c.type)}"${DRIVE_OK ? "" : " disabled"}>Accept</button>` : `<span class="dj-st">${c.same ? "✓" : ""}</span>`}</div>`).join("");
-  const p = djPanel(`<p class="dj-msg">${r.match === "exact" ? "Made on this exact audio." : `Couldn't confirm it was made on this song's audio (${esc(r.matchNote)}): check it before accepting.`}
+  const db = DJ.src && DJ.src.db, ST = { unverified: "unverified: one source so far", supported: "supported by several sources", disputed: "disputed: the sources disagree" };
+  const p = djPanel(`${db ? `<p class="dj-msg">From the DJSON database (beta), pooled from what DJs share: ${esc(Object.entries(db.status || {}).map(([k, v]) => `${(DJ_NAMES[k] || k).toLowerCase()} ${ST[v] || v || ""}`).join(", "))}.</p>` : ""}<p class="dj-msg">${r.match === "exact" ? "Made on this exact audio." : `Couldn't confirm it was made on this song's audio (${esc(r.matchNote)}): check it before accepting.`}
     ${differs ? " Nothing changes unless you accept it." : " It matches what this song has."}</p>${rows || `<p class="dj-msg">It has nothing Phrase DJ reads.</p>`}`);
   p.querySelectorAll("button[data-k]").forEach(b => b.onclick = () => djAccept(b.dataset.k, b));
 }
 function djAccept(kind, b) {
   b.disabled = true; b.textContent = "Saving…";
-  djPost("accept", { ...DJ.src, claims: [kind] }).then(j => {
+  djPost("accept", { doc: DJ.src.doc, path: DJ.src.path, claims: [kind] }).then(j => {
     if (!(j.accepted || []).includes(kind)) throw new Error("it couldn't be applied");
-    try { sessionStorage.setItem(RESUME_KEY, JSON.stringify({ t: AUD.t, msg: `Accepted the DJSON file's ${(DJ_NAMES[kind] || kind).toLowerCase()}.` })); } catch (_) {}
+    try { sessionStorage.setItem(RESUME_KEY, JSON.stringify({ t: AUD.t, msg: `Accepted the DJSON ${DJ.src.db ? "database" : "file"}'s ${(DJ_NAMES[kind] || kind).toLowerCase()}.` })); } catch (_) {}
     location.reload();
   }).catch(e => { b.disabled = false; b.textContent = "Accept"; const n = b.parentElement.querySelector(".dj-d"); if (n) n.insertAdjacentHTML("beforeend", `<div class="dj-note" role="alert">Couldn't accept: ${esc(e.message)}</div>`); });
 }
