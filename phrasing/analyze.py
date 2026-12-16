@@ -68,6 +68,40 @@ def load_edits(uuid, t):
         return None
 
 
+def load_djay_sections(uuid, t):
+    """djay Pro 6's sections as djay draws them (learned by watching djay: djay_seen.sections, kept in phrase-grids), in
+    load_edits' form: a song's sections wherever you haven't made your own. Each start on its nearest beat; djay's Trim
+    (silence at either end) becomes a trimmed start or end. None: none, or none that fit the grid."""
+    import bisect
+    import phrase_grids
+    block = phrase_grids.sections(uuid)
+    beats, bpb, fd, nbars = t["beats"], t["beatsPerBar"], t["firstDownBeatIndex"], len(t["barStarts"])
+    if not block or not block.get("sections") or len(beats) < 2:
+        return None
+    zs = block["sections"]
+
+    def gb_at(x):
+        j = bisect.bisect_left(beats, x)
+        return min((k for k in (j - 1, j) if 0 <= k < len(beats)), key=lambda k: abs(beats[k] - x))
+    secs, end_gb = [], None
+    for i, z in enumerate(zs):
+        if z.get("name") == "Trim":
+            if i == len(zs) - 1 and secs:
+                end_gb = gb_at(z["start"])
+            continue
+        gb = 0 if not secs and z["start"] <= beats[0] else gb_at(z["start"])
+        if secs and gb <= secs[-1]["gb"]:
+            continue
+        named = label.cue_section(z.get("name") or "")
+        kind = {"type": named[0], "note": named[1]} if named else {"role": z.get("name") or ""}
+        secs.append({**kind, "startBar": (gb - fd) // bpb + 1, "startBeat": (gb - fd) % bpb + 1, "gb": gb})
+    if not secs:
+        return None
+    if end_gb is not None and (end_gb <= secs[-1]["gb"] or end_gb >= fd + nbars * bpb):
+        end_gb = None
+    return secs, end_gb
+
+
 def section_label(z, vocals=None):
     """Type and note of a saved section. Files from before types (letter + free-text role) are mapped."""
     if z.get("type") in config.SECTION_TYPES:
@@ -251,15 +285,16 @@ def analyze(uuid, use_audio=True, use_edits=True, use_cue_labels=True, **seg_kw)
 
     sections = []
     loaded = load_edits(uuid, t) if use_edits else None
+    djay6 = not loaded and use_edits and bool(loaded := load_djay_sections(uuid, t))   # (none of yours: djay 6's)
     edits, end_gb = loaded if loaded else (None, None)
     colors = {}
     try:   # your section edits hold their colors; a song without edits may have colors from the dice (other modes)
-        path = os.path.join(EDITS, f"{uuid}.json") if edits else os.path.join(config.COLORS_DIR, f"{uuid}.json")
+        path = os.path.join(EDITS, f"{uuid}.json") if edits and not djay6 else os.path.join(config.COLORS_DIR, f"{uuid}.json")
         with open(path) as f:
             colors = json.load(f).get("colors") or {}
     except (OSError, ValueError):
         colors = {}
-    if edits:  # your sections win; a cut may fall on any beat. Stats use the bars each section covers.
+    if edits:  # your sections win (else djay 6's); a cut may fall on any beat. Stats use the bars each section covers.
         # a trimmed end acts like one more cut after the last section
         if end_gb is not None:
             eb = (end_gb - fd) // bpb + 1
@@ -299,7 +334,8 @@ def analyze(uuid, use_audio=True, use_edits=True, use_cue_labels=True, **seg_kw)
     return {
         "uuid": uuid, "title": t["title"], "artist": t["artist"], "bpm": t["bpm"],
         "source": source, "audioFile": path, "bars": len(starts),
-        "edited": bool(edits), "autoSections": auto_sections,
+        "edited": bool(edits) and not djay6, "sectionsFrom": "djay6" if djay6 else "edits" if edits else "auto",
+        "autoSections": auto_sections,
         "cueLabels": [{"bar": b + 1, "type": m[0], "note": m[1], "cue": m[2]} for b, m in sorted(marks.items())], "beatsPerBar": bpb, "colors": colors,
         "end": None if end_gb is None else {"bar": (end_gb - fd) // bpb + 1, "beat": (end_gb - fd) % bpb + 1},
         "trackEnd": round(ends[-1], 3),

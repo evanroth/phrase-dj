@@ -87,6 +87,15 @@ ok("... its tempo range said", g and g["bpmRange"][0] < 110 and g["bpmRange"][1]
 g_gap = Z.solve(readings(bend, 1, 180.0, step=WIDTH * ZOOM * 1.6), ZOOM)
 ok("shots with gaps between them: the gaps filled, beat count right", g_gap and abs(len(g_gap["beats"]) - len(bend)) <= 1)
 
+# ---- a line halfway between two beats (djay draws one now and then, near a song's end): not a beat
+for name, beats, fd, length in (("steady", steady, 2, D), ("bending", bend, 1, 180.0)):
+    r = readings(beats, fd, length)
+    last = r["shots"][-1]
+    xs = sorted(x for x, _ in last["lines"])
+    last["lines"].append([(xs[-3] + xs[-2]) / 2, False])
+    g = Z.solve(r, ZOOM)
+    ok(f"a stray line between two beats ({name}): left out", g and abs(len(g["beats"]) - len(beats)) <= 1 and worst_ms(g["beats"], beats) < 8)
+
 # ---- djay moves beat 1 once (a downbeat marker)
 shifted = Z.solve(readings(steady, 0, D, bar_at=lambda i: (i if i < 260 else i - 2) % 4 == 0), ZOOM)
 ok("beat 1 moving within the song is noticed", shifted and shifted["barShifts"] == 1)
@@ -125,6 +134,48 @@ songs.append({"uuid": "8", "title": "Oud", "artist": "Someone Else"})
 ok("a title partly in Arabic, that part read as Latin garbage", Z.identify("Ouda = öugc", "Hamid El Shari = Josll aol", songs) == "7")
 ok("... with its artist not read", Z.identify("Ouda = öugc", "", songs) == "7")
 ok("nothing like it: none", Z.identify("Something Else Entirely", "Nobody", songs) is None)
+
+# ---- djay 6's sections, off the bar under djay's overview (span: the song, 2561 px here for 160 s)
+ok("a section's name: whole", Z.section_name("Chorus") == "Chorus")
+ok("... cut short, its last letter misread", [Z.section_name(x) for x in ("Instrumenta", "Ins", "Chorr", "Drol", "Buildi", "Pre-chorus")]
+   == ["Instrumental", "Instrumental", "Chorus", "Drop", "Buildup", "Pre-Chorus"])
+ok("... not a name", Z.section_name("1") is None and Z.section_name("Trin") == "Trim")
+beats160 = [0.5 * k for k in range(321)]   # (120 BPM; each section starts on a beat)
+X0, X1 = 23, 2584
+px = lambda t: round(X0 + t / 160 * (X1 - X0))
+bar = {"span": [X0, X1], "texts": [[px(10), "Intro"], [px(40), "Vers"], [px(70), "Chorr"]],
+       "segments": [[X0, px(1.9), [32, 34, 35]], [px(2.0), px(30) - 3, [14, 33, 53]], [px(30), px(60) - 3, [14, 37, 32]],
+                    [px(60), px(80) - 3, [45, 25, 32]], [px(80), px(100) - 3, [45, 25, 32]],
+                    [px(100), px(150) - 3, [30, 26, 54]], [px(150), X1, [14, 33, 53]]]}
+sec = Z.sections(bar, 160.0, beats160)
+names = [z["name"] for z in (sec or {}).get("sections", [])]
+ok("the sections: names read, else by colour (Intro and Outro by where they are)", names == ["Trim", "Intro", "Verse", "Chorus", "Chorus", "Drop", "Outro"])
+ok("... each start on its beat", sec and all(abs(z["start"] - min(beats160, key=lambda b: abs(b - z["start"]))) < 1e-9 for z in sec["sections"][1:])
+   and [z["start"] for z in sec["sections"]][1:4] == [2.0, 30.0, 60.0])
+ok("... which names were read", [z["read"] for z in sec["sections"]] == [False, True, True, True, False, False, False])
+ok("... in a few words", Z.describe_sections(sec) == "djay 6's sections: Intro, Verse, Chorus x2, Drop, Outro")
+ok("no bar: none", Z.sections({"span": [0, 50], "segments": []}, 100.0) is None)
+grey = Z.sections({"span": [X0, X1], "segments": [[X0, X1, [32, 34, 35]]], "texts": [[px(80), "Trim"]]}, 160.0, beats160)
+ok("only djay's grey Trim: no sections, kept as read", grey and grey["sections"] == [] and Z.describe_sections(grey) == "djay shows no sections for it")
+W6 = "9" * 32
+phrase_grids.set_sections(W6, sec, "t", "a")
+phrase_grids.save(W6, {"beats": beats160, "bpm": 120.0, "firstDownBeatIndex": 0, "beatsPerBar": 4})
+ok("kept beside the grid, an estimate saved later keeps them", phrase_grids.sections(W6) == sec)
+try:   # (phrasing/: with the phrasing venv only)
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "phrasing"))
+    import analyze
+except ImportError:
+    analyze = None
+    print("skip phrasing: djay 6's sections as a song's sections (needs phrasing/.venv)")
+if analyze:
+    t = {"beats": beats160, "beatsPerBar": 4, "firstDownBeatIndex": 0, "barStarts": beats160[::4]}
+    got = analyze.load_djay_sections(W6, t)
+    secs, end_gb = got or ([], None)
+    ok("phrasing: djay 6's sections in your edits' form, after djay's Trim", [(z["startBar"], z["startBeat"]) for z in secs][:3] == [(2, 1), (16, 1), (31, 1)]
+       and [z.get("type") or z.get("role") for z in secs] == ["Intro", "Verse", "Chorus", "Chorus", "Chorus", "Outro"])
+    ok("... Drop is a Chorus with a note", secs[4].get("note") == "Drop")
+phrase_grids.set_sections(W6, None)
+os.remove(phrase_grids._path(W6))
 
 # ---- where it's kept, and whose grid a song gets
 V = "d" * 32

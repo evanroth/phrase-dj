@@ -1515,15 +1515,20 @@ def learn_songs(pid):
     for u in p["tracks"]:
         t = by_id.get(u)
         if t:
+            has = bool(phrase_grids.sections(u))
             songs.append({"uuid": u, "title": t.get("title"), "artist": t.get("artist"), "djay5": bool(t.get("djay")),
-                          "seen": u in seen, "learn": not t.get("djay") and u not in seen})
-    return {"id": pid, "name": p.get("name"), "songs": songs, "toLearn": sum(s["learn"] for s in songs),
-            "seen": sum(s["seen"] for s in songs), "djay5": sum(s["djay5"] for s in songs)}
+                          "seen": u in seen, "learn": not t.get("djay") and u not in seen, "hasSections": has,
+                          "sections": not has})
+    # toLearn: songs to visit (a grid to learn, or djay 6's sections to read); seen: grids learned before
+    return {"id": pid, "name": p.get("name"), "songs": songs, "toLearn": sum(s["learn"] or s["sections"] for s in songs),
+            "grids": sum(s["learn"] for s in songs), "seen": sum(s["seen"] for s in songs),
+            "djay5": sum(s["djay5"] for s in songs), "withSections": sum(s["hasSections"] for s in songs)}
 
 
 def learn_identify(pid, title, artist, force=False, yardstick=False):
     """The song djay shows ({uuid, title, learn}), from its title and artist as read off djay's screen, among the
     playlist's songs (then the whole library). learn: no djay 5 grid and not learned yet (force: learn it again).
+    sections: djay 6's sections not read yet (force: read them again), for every song, djay 5 grid or not.
     yardstick (testing: PhraseDJ --djay-learn … yardstick): songs with djay 5's grid too, to score the learner against
     it; their learned grid is kept but never used (djay 5's comes first)."""
     d = learn_songs(pid) if pid else None
@@ -1541,7 +1546,8 @@ def learn_identify(pid, title, artist, force=False, yardstick=False):
     six = (phrase_grids.djay6_summaries().get(u) or {})
     djay5, seen = bool(t.get("djay")), six.get("how") == "seen"
     return {"uuid": u, "title": t.get("title"), "artist": t.get("artist"), "inPlaylist": s is not None,
-            "djay5": djay5, "seen": seen, "learn": (yardstick or not djay5) and (force or not seen)}
+            "djay5": djay5, "seen": seen, "learn": (yardstick or not djay5) and (force or not seen),
+            "sections": force or not phrase_grids.sections(u)}
 
 
 def learn_song(r):
@@ -1563,10 +1569,30 @@ def learn_song(r):
         djay_seen.save_readings(r)
     phrase_grids.set_seen(u, block, t.get("title"), t.get("artist"))
     what = djay_seen.describe(block) if block else "djay shows no beat grid for it"
+    if isinstance(r.get("sectionBar"), dict):
+        what += "; " + learn_sections(u, r["sectionBar"], (block or {}).get("length") or r.get("clock0"), log=False)["about"]
     print(f"djay 6 grid: {t.get('artist')} - {t.get('title')} ({u[:8]}): {what}", file=sys.stderr, flush=True)
     with LOCK:
         LIB.dirty = True
     return {"uuid": u, "title": t.get("title"), "ok": bool(block), "about": what, **(djay_seen.summary(block) or {})}
+
+
+def learn_sections(u, bar, length=None, log=True):
+    """djay 6's sections from the app's reading of djay's section bar (djay_seen.sections), each start on the song's beat
+    (the grid it plays on: djay 5's, the one learned from djay 6, or the estimate), kept as the song's djay 6 sections:
+    its sections wherever you haven't made your own (phrasing/analyze.py). Returns what the page shows."""
+    with LOCK:
+        t = LIB.by_id.get(u)
+    if not t:
+        raise ValueError("that song isn't in your library")
+    seen = (phrase_grids.read(u) or {}).get("djaySeen") or {}
+    length = length or seen.get("length") or t.get("duration")
+    block = djay_seen.sections(bar, float(length or 0), current_grid(u).get("beats") or None)
+    phrase_grids.set_sections(u, block, t.get("title"), t.get("artist"))
+    what = djay_seen.describe_sections(block)
+    if log:
+        print(f"djay 6 sections: {t.get('artist')} - {t.get('title')} ({u[:8]}): {what}", file=sys.stderr, flush=True)
+    return {"uuid": u, "title": t.get("title"), "ok": bool(block and block["sections"]), "about": what}
 
 
 def learn_finish(session):
@@ -4121,6 +4147,8 @@ class Handler(BaseHTTPRequestHandler):
                                                                     bool(body.get("yardstick")))))
                 if path == "/api/djay-learn/song":   # one song's readings (djay_seen)
                     return self.send(200, json.dumps(learn_song(body)))
+                if path == "/api/djay-learn/sections":   # {uuid, bar}: djay 6's sections only (a song keeping djay 5's grid)
+                    return self.send(200, json.dumps(learn_sections(str(body.get("uuid") or ""), body.get("bar") or {})))
                 if path == "/api/djay-learn/finish":   # {session}
                     return self.send(200, json.dumps({"changed": learn_finish(str(body.get("session") or ""))}))
                 return self.send(404, json.dumps({"error": "no such request"}))

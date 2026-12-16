@@ -4,9 +4,10 @@ is used: by default, only for a song with no djay grid (Settings ▸ Library can
 
 The same file keeps the song's djay 6 grid, as "djay6" (djay_hints.py: worked out from what djay Pro 6 keeps readable,
 by the server whenever that changes; set_djay6), and as "djaySeen" (djay_seen.py: djay's grid as djay draws it, learned
-by watching djay; set_seen). The seen one is djay's own, so it's the song's djay 6 grid wherever there's one. They live
-here so everything that reads grids, the Auto-DJ helper too, sees them change with the file. A file can hold only
-those, with no estimate."""
+by watching djay; set_seen). The seen one is djay's own, so it's the song's djay 6 grid wherever there's one. And djay
+6's sections as djay draws them, as "djaySections" (djay_seen.sections; set_sections): the song's sections wherever you
+haven't made your own (phrasing/analyze.py). They live here so everything that reads grids, the Auto-DJ helper too,
+sees them change with the file. A file can hold only those, with no estimate."""
 import datetime
 import json
 import os
@@ -28,6 +29,7 @@ def _path(uuid):
 
 
 _LOCK = threading.Lock()   # (the estimate and the djay 6 grid are saved from different threads: one at a time)
+KEPT = ("djay6", "djaySeen", "djaySections")   # (what djay 6 gives a song: kept when its estimate is saved again)
 
 
 def read(uuid):
@@ -73,14 +75,14 @@ def load_djay6(uuid):
 
 def set_djay6(uuid, block, title=None, artist=None, key="djay6"):
     """Save the song's djay 6 grid beside its estimate (None: remove it; a file left with nothing goes). key: "djay6"
-    (djay_hints') or "djaySeen" (set_seen)."""
+    (djay_hints'), "djaySeen" (set_seen) or "djaySections" (set_sections)."""
     with _LOCK:
         e = read(uuid)
         if block is None:
             if not e or key not in e:
                 return
             e.pop(key)
-            if not has_estimate(e) and not any(k in e for k in ("djay6", "djaySeen")):
+            if not has_estimate(e) and not any(k in e for k in KEPT):
                 os.remove(_path(uuid))
                 return
         else:
@@ -93,6 +95,16 @@ def set_djay6(uuid, block, title=None, artist=None, key="djay6"):
 def set_seen(uuid, block, title=None, artist=None):
     """Save the song's grid as seen in djay (djay_seen.solve), or remove it (None)."""
     set_djay6(uuid, block, title, artist, key="djaySeen")
+
+
+def set_sections(uuid, block, title=None, artist=None):
+    """Save the song's sections as djay 6 draws them (djay_seen.sections), or remove them (None)."""
+    set_djay6(uuid, block, title, artist, key="djaySections")
+
+
+def sections(uuid):
+    """The song's djay 6 sections (djay_seen.sections' block), or None."""
+    return (read(uuid) or {}).get("djaySections")
 
 
 def _write(uuid, e):
@@ -165,4 +177,4 @@ def save(uuid, est, title=None, artist=None):
         old = read(uuid) or {}
         _write(uuid, {"version": VERSION, "uuid": uuid, "title": title, "artist": artist,
                       "created": datetime.datetime.now().isoformat(timespec="seconds"), **est,
-                      **{k: old[k] for k in ("djay6", "djaySeen") if old.get(k)}})
+                      **{k: old[k] for k in KEPT if old.get(k)}})

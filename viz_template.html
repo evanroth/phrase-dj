@@ -1822,16 +1822,18 @@ function renderPhrasing() {
   // how far to trust the markers
   { const el = $("ph-trust"), auto = new Set((PH.autoSections || []).map(a => gbOf(a.startBar, a.startBeat || 1)));
     const mine = PH.edited ? PH.sections.slice(1).filter(z => !auto.has(gbOf(z.startBar, z.startBeat || 1))).length : 0, cues = !PH.edited && (PH.cueLabels || []).length;
+    const six = !PH.edited && PH.sectionsFrom === "djay6";
     el.hidden = false;
-    el.className = `trust ${PH.edited ? "hand" : cues ? "cues" : "auto"}`;
-    el.textContent = PH.edited ? `✎ Hand-edited${mine ? ` · ${mine} of ${PH.sections.length - 1} boundaries yours` : ""}` : cues ? "From your djay cues" : "Automatic analysis";
+    el.className = `trust ${PH.edited ? "hand" : six || cues ? "cues" : "auto"}`;
+    el.textContent = PH.edited ? `✎ Hand-edited${mine ? ` · ${mine} of ${PH.sections.length - 1} boundaries yours` : ""}` : six ? "From djay Pro 6" : cues ? "From your djay cues" : "Automatic analysis";
     el.title = PH.edited ? "You've edited these phrases: the boundaries with a solid mark on top are yours, the faint markers below show where the analysis had put them"
+      : six ? "The sections djay Pro 6 shows for this song (read by Settings ▸ Library ▸ Learn grids from djay), each on its beat. Edit them here and yours are kept instead"
       : cues ? "The sections come from your named hot cues in djay Pro (Verse, Chorus…), checked against the analysis"
       : "Found by the automatic analysis only: usually right on the phrase grid, sometimes a phrase off; check the boundaries before relying on them"; }
   const n = PH.sections.length;
   $("ph-note").textContent = `${n} section${n === 1 ? "" : "s"} · phrase grid starts at bar ${PH.phaseOffset + 1}` +
     (PH.stems ? " · vocals, bass and drums from separated stems" : "") +
-    (!PH.edited && PH.model && PH.model.tracks ? ` · cuts learned from your ${PH.model.tracks} edited tracks, with your hot cues` : "") +
+    (!PH.edited && PH.sectionsFrom !== "djay6" && PH.model && PH.model.tracks ? ` · cuts learned from your ${PH.model.tracks} edited tracks, with your hot cues` : "") +
     (PH.source === "djay" ? " · from djay's analysis (audio file not found)" : "") +
     ((PH.cueLabels || []).length ? (PH.edited ? ` · ${PH.cueLabels.length} named djay cue${PH.cueLabels.length === 1 ? "" : "s"} (Verse, Chorus…) not used: your section edits here win; “Reset to automatic” uses them`
       : ` · ${PH.cueLabels.length} section${PH.cueLabels.length === 1 ? "" : "s"} set by your named djay cues`) : "");

@@ -171,8 +171,9 @@ import os
     private func run(playlist: String, songs: Int, again: Bool, yardstick: Bool) async {
         let session = "\(Int(Date().timeIntervalSince1970))"
         var n = [String: Int](), last: [String: Any] = [:], prev: String?, same = 0, sessions = Set<String>()
+        var visited = Set<String>(), back = false   // (to the list's end, then back from the start to its top)
         func show(_ state: String, _ msg: String) {
-            update(["state": state, "msg": msg, "playlist": playlist, "learned": n["learned", default: 0], "skipped": n["skipped", default: 0],
+            update(["state": state, "msg": msg, "playlist": playlist, "learned": n["learned", default: 0], "sections": n["sections", default: 0], "skipped": n["skipped", default: 0],
                     "missed": n["missed", default: 0], "step": n["step", default: 0], "songs": songs, "last": last])
         }
         djLog("djay learn: started (playlist %@, %d songs%@)", playlist, songs, again ? ", again" : yardstick ? ", yardstick" : "")
@@ -184,11 +185,12 @@ import os
             return
         }
         var step = 0
-        while !stopAsked && step < songs {   // (songs: at most this many loads)
+        while !stopAsked && visited.count < songs && step < 3 * songs + 6 {   // (songs: as many different songs)
             step += 1; n["step"] = step
             if step > 1 {
+                if back { seek(0); try? await Task.sleep(for: .milliseconds(300)) }   // (previous, from a song's start: the song before)
                 loads = heard.withLock { $0.loads }
-                await press(.next)
+                await press(back ? .previous : .next)
                 _ = await waitLoaded(after: loads)
             }
             while (musicPlaying || heard.withLock({ $0.playing })) && !stopAsked {   // (not while music plays, here or in djay)
@@ -197,8 +199,14 @@ import os
             }
             try? await Task.sleep(for: .milliseconds(700))   // (djay draws the new song)
             guard !stopAsked else { break }
-            let first: Look
-            do { first = try await Self.look() } catch {
+            var first: Look
+            do {
+                first = try await Self.look(sections: true)
+                for _ in 0..<4 where first.shot?.dimmed == true {   // (djay dims its window a moment as a song loads)
+                    try? await Task.sleep(for: .milliseconds(500))
+                    first = try await Self.look(sections: true)
+                }
+            } catch {
                 show("error", "\(error)"); djLog("djay learn: %@", "\(error)"); return
             }
             if let e = first.error {
@@ -211,15 +219,34 @@ import os
                 djLog("djay learn: #%d \"%@\" isn't a song of the playlist (as read)", step, first.title)
                 continue
             }
-            if uuid == prev { same += 1; if same >= 2 { break } ; continue }   // (djay stays on the last song at the list's end)
+            if uuid == prev {   // (djay stays on the last song at the list's end, and on the first at its top)
+                same += 1
+                if same >= 2 { if back { break }; back = true; same = 0; djLog("djay learn: the list's end; back to its top") }
+                continue
+            }
             prev = uuid; same = 0
-            guard id["learn"] as? Bool == true else { n["skipped", default: 0] += 1; continue }
+            if !visited.insert(uuid).inserted { continue }   // (seen on the way: done)
+            // djay 6's sections, off this first look (not under djay's dimming: section names go by colour)
+            var bar: [String: Any]?
+            if id["sections"] as? Bool == true, let sb = first.shot?.sections, first.shot?.dimmed == false {
+                bar = sb.json.merging(["texts": first.sectionTexts.map { [$0.x, $0.s] }]) { a, _ in a }
+            }
+            guard id["learn"] as? Bool == true else {
+                if let bar, let res = await post("sections", ["uuid": uuid, "bar": bar]) {
+                    n["sections", default: 0] += 1
+                    djLog("djay learn: %@: %@", res["title"] as? String ?? uuid, res["about"] as? String ?? "")
+                } else {
+                    n["skipped", default: 0] += 1
+                }
+                continue
+            }
             show("running", "Learning \(id["title"] as? String ?? first.title)…")
-            guard let r = await learnSong(uuid: uuid, session: session, bpm: first.bpm) else {
+            guard var r = await learnSong(uuid: uuid, session: session, bpm: first.bpm) else {
                 if stopAsked { break }
                 n["missed", default: 0] += 1; djLog("djay learn: #%d couldn't be read (djay's clock or waveform)", step); continue
             }
             if let s = r["session"] as? String { sessions.insert(s) }
+            if let bar { r["sectionBar"] = bar }
             if let res = await post("song", r) {
                 n["learned", default: 0] += 1
                 last = ["title": res["title"] ?? "", "about": res["about"] ?? ""]
@@ -228,9 +255,12 @@ import os
         }
         for s in sessions { _ = await post("finish", ["session": s]) }   // (each window size its own zoom)
         let msg = stopAsked ? "Stopped." : "Done."
-        show(stopAsked ? "stopped" : "done", msg + " \(n["learned", default: 0]) learned, \(n["skipped", default: 0]) skipped (a djay 5 grid, or learned before)"
+        show(stopAsked ? "stopped" : "done", msg + " \(n["learned", default: 0]) learned"
+             + (n["sections", default: 0] > 0 ? ", \(n["sections", default: 0]) more with djay's sections only (djay 5's grid)" : "")
+             + ", \(n["skipped", default: 0]) skipped (learned before)"
              + (n["missed", default: 0] > 0 ? ", \(n["missed", default: 0]) not recognised" : "") + ".")
-        djLog("djay learn: %@ %d learned, %d skipped, %d not recognised", msg, n["learned", default: 0], n["skipped", default: 0], n["missed", default: 0])
+        djLog("djay learn: %@ %d learned, %d sections only, %d skipped, %d not recognised", msg, n["learned", default: 0],
+              n["sections", default: 0], n["skipped", default: 0], n["missed", default: 0])
     }
 
     /// One song: seek 0 and 1 (their views overlap: djay's zoom), then shots tiling the song
@@ -276,6 +306,7 @@ import os
 
     struct Look: Sendable {
         var shot: DjayShot?, error: String?, title = "", artist = "", clock: Double?, bpm: Double?
+        var sectionTexts: [(x: Double, s: String)] = []   // (the section bar's labels: x of their centre, in pixels)
     }
 
     enum LookError: Error, CustomStringConvertible {
@@ -288,8 +319,9 @@ import os
         }
     }
 
-    /// djay's window, captured at 2x, read (DjayReader) and its header read (title, artist, clock, BPM)
-    nonisolated static func look() async throws -> Look {
+    /// djay's window, captured at 2x, read (DjayReader) and its header read (title, artist, clock, BPM); sections: the
+    /// section bar's labels too
+    nonisolated static func look(sections: Bool = false) async throws -> Look {
         let content: SCShareableContent
         do { content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) } catch { throw LookError.capture("\(error)") }
         guard let win = content.windows.filter({ ($0.owningApplication?.bundleIdentifier ?? "").hasPrefix(djayBundle) && $0.windowLayer == 0 && $0.frame.width > 400 })
@@ -305,6 +337,10 @@ import os
         guard let img, let px = DjayPixels(img) else { throw LookError.capture("no image") }
         var l = Look()
         do { l.shot = try DjayReader.read(px) } catch { l.error = "\(error)" }
+        if sections, let bar = l.shot?.sections {
+            l.sectionTexts = text(img, in: CGRect(x: 0, y: bar.rows.0, width: img.width, height: bar.rows.1 - bar.rows.0), scale: 3)
+                .map { ($0.x + $0.w / 2, $0.s) }
+        }
         let texts = text(img, rows: min(img.height, 720))
         let names = texts.filter { $0.x > 100 && $0.x < 160 && $0.y < 190 }.sorted { $0.y < $1.y }
         l.title = names.first?.s ?? ""; l.artist = names.dropFirst().first?.s ?? ""
@@ -320,6 +356,26 @@ import os
             return Double(v)
         }.first
         return l
+    }
+
+    /// The text in part of an image enlarged (djay's section labels are small): (x of its box, its width, in the
+    /// image's pixels; the text)
+    nonisolated static func text(_ img: CGImage, in r: CGRect, scale: Int) -> [(x: Double, w: Double, s: String)] {
+        guard let part = img.cropping(to: r) else { return [] }
+        let w = part.width * scale, h = part.height * scale
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return [] }
+        ctx.interpolationQuality = .high
+        ctx.draw(part, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let big = ctx.makeImage() else { return [] }
+        let req = VNRecognizeTextRequest()
+        req.recognitionLevel = .accurate; req.usesLanguageCorrection = false
+        try? VNImageRequestHandler(cgImage: big).perform([req])
+        let W = Double(part.width)
+        return (req.results ?? []).compactMap { o in
+            guard let s = o.topCandidates(1).first?.string else { return nil }
+            return (r.minX + o.boundingBox.minX * W, o.boundingBox.width * W, s)
+        }
     }
 
     /// The text in the top rows of an image: (x, y of its box's top left, in pixels; the text)

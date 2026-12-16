@@ -20,9 +20,17 @@ public struct DjayLine: Sendable {
     public var x: Double, bar: Bool, bright: Double, inSong: Bool
 }
 
+/// djay 6's section bar (under the overview waveform): the whole song, one block a section (the server names them)
+public struct DjaySectionBar: Sendable {
+    public var rows: (Int, Int), span: (Int, Int), segments: [(x0: Int, x1: Int, rgb: (Int, Int, Int))]
+    /// As the server takes it, but for the labels (DjayLearn reads those): {span, segments: [[x0, x1, [r, g, b]]]}
+    public var json: [String: Any] { ["span": [span.0, span.1], "segments": segments.map { [$0.x0, $0.x1, [$0.rgb.0, $0.rgb.1, $0.rgb.2]] }] }
+}
+
 public struct DjayShot: Sendable {
     public var playhead: Double, width: Int, band: (Int, Int), free: (Int, Int), dimmed: Bool
     public var lines: [DjayLine], songStart: Double?, songEnd: Double?
+    public var sections: DjaySectionBar?
     /// The lines over the song, as the server takes them: [[x, bar]]
     public var songLines: [[Any]] { lines.filter(\.inSong).map { [$0.x, $0.bar] } }
 }
@@ -33,6 +41,7 @@ public struct DjayPixels: Sendable {
     public var rgb: [UInt8]
 
     public init?(_ img: CGImage) {
+        if let raw = Self.raw(img) { width = img.width; height = img.height; rgb = raw; return }
         let w = img.width, h = img.height
         let cs = img.colorSpace?.model == .rgb ? img.colorSpace! : CGColorSpaceCreateDeviceRGB()
         var rgba = [UInt8](repeating: 0, count: w * h * 4)
@@ -46,6 +55,28 @@ public struct DjayPixels: Sendable {
         var out = [UInt8](repeating: 0, count: w * h * 3)
         for i in 0..<(w * h) { out[3 * i] = rgba[4 * i]; out[3 * i + 1] = rgba[4 * i + 1]; out[3 * i + 2] = rgba[4 * i + 2] }
         width = w; height = h; rgb = out
+    }
+
+    /// The image's own 8-bit values, unconverted (djay's colours as it drew them: section names go by colour). nil: a
+    /// layout other than 8-bit RGB(A)/BGRA, drawn instead
+    static func raw(_ img: CGImage) -> [UInt8]? {
+        guard img.bitsPerComponent == 8, img.bitsPerPixel == 32 || img.bitsPerPixel == 24, img.colorSpace?.model == .rgb,
+              let data = img.dataProvider?.data, let base = CFDataGetBytePtr(data) else { return nil }
+        let w = img.width, h = img.height, bpr = img.bytesPerRow, step = img.bitsPerPixel / 8
+        let alpha = img.alphaInfo, little = img.bitmapInfo.contains(.byteOrder32Little)
+        let alphaFirst = [.first, .premultipliedFirst, .noneSkipFirst].contains(alpha)
+        guard CFDataGetLength(data) >= bpr * h, step == 4 || alpha == .none else { return nil }
+        // where R, G and B are in each pixel's bytes
+        let (r, g, b): (Int, Int, Int) = step == 3 ? (0, 1, 2) : little ? (alphaFirst ? (2, 1, 0) : (3, 2, 1)) : (alphaFirst ? (1, 2, 3) : (0, 1, 2))
+        var out = [UInt8](repeating: 0, count: w * h * 3)
+        for y in 0..<h {
+            let row = base + y * bpr
+            for x in 0..<w {
+                let p = row + x * step, i = 3 * (y * w + x)
+                out[i] = p[r]; out[i + 1] = p[g]; out[i + 2] = p[b]
+            }
+        }
+        return out
     }
 
     @inline(__always) func at(_ x: Int, _ y: Int) -> (Int, Int, Int) {
@@ -161,6 +192,43 @@ public enum DjayReader {
             lines[k].inSong = (start.map { lines[k].x > $0 + 1 } ?? true) && (end.map { lines[k].x < $0 - 1 } ?? true)
         }
         return DjayShot(playhead: play, width: W, band: (top, bottom), free: (rows.first!, rows.last! + 1), dimmed: dimmed,
-                        lines: lines, songStart: start, songEnd: end)
+                        lines: lines, songStart: start, songEnd: end, sections: sectionBar(p, above: top))
+    }
+
+    /// djay 6's section bar: the lowest run of 12 rows or more, up to 90 rows above the waveform, filled across most of
+    /// the width (not the background, the colour at the window's left edge); split into blocks at the background
+    /// colour (a 3 px gap between sections). nil: no bar (djay 5, or sections not shown).
+    static func sectionBar(_ p: DjayPixels, above top: Int) -> DjaySectionBar? {
+        let W = p.width
+        func bg(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Bool { max(abs(a.0 - b.0), abs(a.1 - b.1), abs(a.2 - b.2)) <= 2 }
+        var good: [(Int, Bool)] = []
+        for y in max(0, top - 90)..<max(0, top - 2) {
+            let back = p.at(2, y)
+            var fill = 0, flat = 0, n = 0
+            for x in stride(from: 0, to: W - 1, by: 3) {
+                n += 1
+                let c = p.at(x, y)
+                if !bg(c, back) { fill += 1; if c == p.at(x + 1, y) { flat += 1 } }
+            }
+            good.append((y, Double(fill) / Double(max(n, 1)) > 0.85 && Double(flat) / Double(max(fill, 1)) > 0.5))
+        }
+        var runs: [(Int, Int)] = [], start: Int?
+        for (i, (y, g)) in good.enumerated() {
+            if g && start == nil { start = y }
+            if (!g || i == good.count - 1), let s = start { runs.append((s, g ? y + 1 : y)); start = nil }
+        }
+        guard let rows = runs.filter({ $0.1 - $0.0 >= 12 }).max(by: { $0.0 < $1.0 }) else { return nil }
+        let y = rows.0 + 2, back = p.at(2, y)
+        var segs: [(x0: Int, x1: Int, rgb: (Int, Int, Int))] = [], s: Int?
+        for x in 0...W {
+            let fill = x < W && !bg(p.at(x, y), back)
+            if fill && s == nil { s = x }
+            if !fill, let a = s {
+                if x - a >= 3 { segs.append((a, x, p.at((a + x) / 2, y))) }
+                s = nil
+            }
+        }
+        guard let first = segs.first, let last = segs.last, last.x1 - first.x0 > 100 else { return nil }
+        return DjaySectionBar(rows: rows, span: (first.x0, last.x1), segments: segs)
     }
 }

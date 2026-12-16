@@ -16,7 +16,8 @@ for path in CommandLine.arguments.dropFirst() {
         let s = try DjayReader.read(px)
         let d: [String: Any] = ["file": path, "playhead": s.playhead, "width": s.width, "band": [s.band.0, s.band.1],
                                 "free": [s.free.0, s.free.1], "dimmed": s.dimmed, "songStart": s.songStart ?? NSNull(),
-                                "songEnd": s.songEnd ?? NSNull(), "lines": s.songLines, "ms": Date().timeIntervalSince(t0) * 1000]
+                                "songEnd": s.songEnd ?? NSNull(), "lines": s.songLines, "ms": Date().timeIntervalSince(t0) * 1000,
+                                "sections": s.sections.map { $0.json.merging(["rows": [$0.rows.0, $0.rows.1]]) { a, _ in a } } ?? NSNull()]
         print(String(data: try JSONSerialization.data(withJSONObject: d), encoding: .utf8)!)
     } catch {
         print(String(data: try! JSONSerialization.data(withJSONObject: ["file": path, "error": "\(error)"]), encoding: .utf8)!)

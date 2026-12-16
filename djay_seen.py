@@ -16,6 +16,7 @@ A song's readings (the app's, kept in META-DATA/djay-seen so a song can be worke
   song's start moves by clock0 / 127 between them. One song's pair gives it to about 0.4% (lines snap to whole
   pixels), so a session's songs share the median of all their pairs.
 """
+import bisect
 import datetime
 import json
 import math
@@ -167,6 +168,23 @@ def lines_in_time(r, zoom):
     return [(t, bar) for t, bar, _, _ in out]
 
 
+def _strays(pts):
+    """pts [(t, bar)] without lines that split a beat in two: closer than 0.65 of a beat to both neighbours, which are
+    themselves a beat apart. djay draws one now and then (at a song's end, a marker), and as a beat it would shift every
+    beat number after it."""
+    ts = [t for t, _ in pts]
+    gaps = [b - a for a, b in zip(ts, ts[1:])]
+    out = []
+    for i, p in enumerate(pts):
+        if 0 < i < len(pts) - 1:
+            local = _median(gaps[max(0, i - 6):i - 1] + gaps[i + 1:i + 6]) or 0
+            a, b = ts[i] - ts[i - 1], ts[i + 1] - ts[i]
+            if local and a < 0.65 * local and b < 0.65 * local and abs((a + b) / local - 1) < 0.15:
+                continue
+        out.append(p)
+    return out
+
+
 def _number(ts):
     """Each line's beat number: a gap of several beats (between shots, or a missed line) counts as that many."""
     gaps = [b - a for a, b in zip(ts, ts[1:])]
@@ -206,7 +224,7 @@ def solve(r, zoom=None):
     raw = sorted((D * s["v"] / 127 + (x - s["playhead"]) * zoom, s["v"], (x - s["playhead"]) * zoom, bool(bar))
                  for s in r["shots"] for x, bar in s["lines"])
     raw = [q for q in raw if -0.05 <= q[0] <= D + 0.05]
-    pts = [(t, bar) for t, bar in lines_in_time(r, zoom) if -0.05 <= t <= D + 0.05]
+    pts = _strays([(t, bar) for t, bar in lines_in_time(r, zoom) if -0.05 <= t <= D + 0.05])
     if len(pts) < 8:
         return None
     ts = [t for t, _ in pts]
@@ -346,6 +364,100 @@ def identify(title, artist, songs):
         if len(hits) == 1:
             return hits[0]["uuid"]
     return None
+
+
+# ---- djay 6's sections: the bar under djay's overview waveform, song start to end, one block a section
+
+SECTION_NAMES = ["Intro", "Verse", "Pre-Chorus", "Chorus", "Bridge", "Breakdown", "Break", "Buildup", "Drop", "Groove",
+                 "Instrumental", "Outro", "Trim"]   # (as djay 6 names them; Trim: silence djay trims at either end)
+# each kind of section has its own colour on djay's dark theme, brighter for the one under the playhead, so a block too
+# narrow for its name still has one (measured on 107 captures; Buildup and Groove estimated). "Intro/Outro": one colour
+# for both, told apart by where in the song. Matched within 6 of each channel.
+SECTION_COLOURS = {(14, 33, 53): "Intro/Outro", (10, 59, 111): "Intro/Outro", (17, 38, 44): "Instrumental",
+                   (19, 74, 87): "Instrumental", (45, 25, 32): "Chorus", (93, 39, 54): "Chorus", (14, 37, 32): "Verse",
+                   (10, 71, 56): "Verse", (31, 34, 38): "Breakdown", (55, 62, 70): "Breakdown", (36, 30, 43): "Bridge",
+                   (69, 52, 86): "Bridge", (43, 29, 15): "Pre-Chorus", (87, 50, 11): "Pre-Chorus", (30, 26, 54): "Drop",
+                   (47, 32, 21): "Buildup", (14, 42, 42): "Groove", (32, 34, 35): "Trim", (60, 61, 64): "Trim"}
+
+
+def colour_name(rgb):
+    near = [(max(abs(a - b) for a, b in zip(rgb, c)), n) for c, n in SECTION_COLOURS.items()]
+    d, n = min(near)
+    return n if d <= 6 else None
+
+
+def section_name(text):
+    """A section's name from its label as read off the screen: cut short when the block is narrow ("Instrumenta",
+    "Ins"), its last letter often misread ("Chorr", "Drol", "Buildi"). None: not a section name."""
+    t = "".join(c for c in str(text or "").lower() if c.isalpha())
+    if len(t) < 2:
+        return None
+    keys = [(n, n.lower().replace("-", "")) for n in SECTION_NAMES]
+    for n, k in keys:   # (whole, or its start)
+        if t == k or (len(t) >= 3 and k.startswith(t)):
+            return n
+    for n, k in keys:   # (its last letter misread)
+        if len(t) >= 4 and k.startswith(t[:-1]):
+            return n
+    return None
+
+
+def sections(bar, length, beats=None):
+    """djay 6's sections from the app's reading of djay's section bar: {span: [x0, x1] (the song's start and end),
+    segments: [[x0, x1, [r, g, b]]...], texts: [[x, text]...] (Vision on the bar)}. length: the song's length in djay
+    (s). beats: the song's beats, to put each start on its beat (a pixel is 40-140 ms of a song). Returns {how "seen",
+    version, length, sections: [{start, end, name (None: not known), read (the name was read, not taken from its
+    colour)}], learned}, or None."""
+    span, segs = bar.get("span") or [], bar.get("segments") or []
+    if len(span) != 2 or span[1] - span[0] < 100 or not segs or not length:
+        return None
+    x0, x1 = span
+    texts = [(float(x), str(t)) for x, t in bar.get("texts") or []]
+    rows = []
+    for a, b, rgb in segs:
+        words = " ".join(t for x, t in texts if a <= x < b)
+        rows.append({"a": a, "b": b, "rgb": tuple(int(v) for v in rgb), "name": section_name(words) if words else None})
+    seen = {}
+    for r in rows:   # (this song's own colours first: djay's theme may differ)
+        if r["name"]:
+            seen.setdefault(r["rgb"], r["name"])
+    starts, names = [], []
+    for i, r in enumerate(rows):
+        name = r["name"]
+        if not name:
+            name = seen.get(r["rgb"]) or colour_name(r["rgb"])
+            if name in ("Intro", "Outro", "Intro/Outro"):
+                name = "Intro" if i < len(rows) / 2 else "Outro"
+        t = 0.0 if i == 0 else (r["a"] - x0) / (x1 - x0) * length
+        if beats and i:
+            j = bisect.bisect_left(beats, t)
+            t = min((beats[k] for k in (j - 1, j) if 0 <= k < len(beats)), key=lambda v: abs(v - t))
+        starts.append(round(t, 4))
+        names.append(name)
+    ends = starts[1:] + [round(length, 4)]
+    out = [{"start": a, "end": b, "name": n, "read": bool(r["name"])}
+           for a, b, n, r in zip(starts, ends, names, rows) if b > a]
+    if not out:
+        return None
+    if all(z["name"] == "Trim" for z in out):   # (one grey block: djay hasn't found sections in it; kept, so it isn't read again)
+        out = []
+    return {"how": "seen", "version": VERSION, "length": round(length, 4), "sections": out, "learned": stamp()}
+
+
+def describe_sections(block):
+    """In a few words: "djay 6's sections: Intro, Verse, Chorus, Verse, Chorus, Outro"."""
+    names = [z["name"] or "?" for z in (block or {}).get("sections", []) if z["name"] != "Trim"]
+    if not names:
+        return "djay shows no sections for it"
+    out, last, n = [], None, 0
+    for x in names + [None]:   # (repeats run together: "Chorus x3")
+        if x == last:
+            n += 1
+            continue
+        if last:
+            out.append(last if n == 1 else f"{last} x{n}")
+        last, n = x, 1
+    return "djay 6's sections: " + ", ".join(out)
 
 
 def stamp():
