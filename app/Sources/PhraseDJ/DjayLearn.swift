@@ -140,6 +140,10 @@ import os
     private func update(_ s: [String: Any]) {
         status = s.merging(["mapping": UserDefaults.standard.bool(forKey: Self.madeKey)]) { a, _ in a }
         app.emitADJ("djayLearn", status)
+        if s["state"] as? String != "idle" {   // (the pages' activity indicator shows it: /api/activity)
+            let body = status
+            Task { _ = await self.post("status", body) }
+        }
     }
 
     func handle(_ cmd: String, _ m: [String: Any]) {
@@ -177,6 +181,13 @@ import os
                     "missed": n["missed", default: 0], "step": n["step", default: 0], "songs": songs, "last": last])
         }
         djLog("djay learn: started (playlist %@, %d songs%@)", playlist, songs, again ? ", again" : yardstick ? ", yardstick" : "")
+        // (without Screen Recording, captures fail with an error that says nothing useful: ask, and say where it's set)
+        if !CGPreflightScreenCaptureAccess() {
+            _ = CGRequestScreenCaptureAccess()
+            djLog("djay learn: no Screen Recording permission")
+            show("error", "Phrase DJ needs Screen Recording to see djay's window: turn it on for Phrase DJ in System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording, quit and reopen Phrase DJ, then start again.")
+            return
+        }
         show("running", "Loading the song selected in djay…")
         var loads = heard.withLock { $0.loads }
         await press(.load)
@@ -271,14 +282,28 @@ import os
     /// One song: seek 0 and 1 (their views overlap: djay's zoom), then shots tiling the song
     private func learnSong(uuid: String, session: String, bpm: Double?) async -> [String: Any]? {
         var shots: [[String: Any]] = [], clock0: Double?, w = 0
+        // a shot that can't be read is tried again, seeking afresh and waiting longer: a lost shot leaves a hole in the
+        // song that its grid can only guess across (it put beats half a beat off for tens of seconds)
         func shoot(_ v: Int) async -> Look? {
-            seek(v)
-            try? await Task.sleep(for: .milliseconds(900))
-            guard !stopAsked, let l = try? await Self.look(), l.error == nil, let s = l.shot else { return nil }
-            w = s.width
-            shots.append(["v": v, "clock": l.clock ?? NSNull(), "playhead": s.playhead, "width": s.width,
-                          "songStart": s.songStart ?? NSNull(), "songEnd": s.songEnd ?? NSNull(), "lines": s.songLines])
-            return l
+            var why = ""
+            for attempt in 0..<3 {
+                if stopAsked { return nil }
+                if attempt > 0 { seek(v == 0 ? 1 : 0); try? await Task.sleep(for: .milliseconds(300)) }
+                seek(v)
+                try? await Task.sleep(for: .milliseconds(900 + 600 * attempt))
+                do {
+                    let l = try await Self.look()
+                    if let s = l.shot, l.error == nil {
+                        w = s.width
+                        shots.append(["v": v, "clock": l.clock ?? NSNull(), "playhead": s.playhead, "width": s.width,
+                                      "songStart": s.songStart ?? NSNull(), "songEnd": s.songEnd ?? NSNull(), "lines": s.songLines])
+                        return l
+                    }
+                    why = l.error ?? "no waveform"
+                } catch { why = "\(error)" }
+            }
+            djLog("djay learn: seek %d of the song couldn't be read: %@", v, why)
+            return nil
         }
         guard let a = await shoot(0), let b = await shoot(1), let D = a.clock, D > 1 else { return nil }
         clock0 = D

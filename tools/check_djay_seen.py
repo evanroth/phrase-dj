@@ -86,6 +86,16 @@ ok("... beat 1 kept", g and abs(g["beats"][g["firstDownBeatIndex"]] - bend[1]) <
 ok("... its tempo range said", g and g["bpmRange"][0] < 110 and g["bpmRange"][1] > 114)
 g_gap = Z.solve(readings(bend, 1, 180.0, step=WIDTH * ZOOM * 1.6), ZOOM)
 ok("shots with gaps between them: the gaps filled, beat count right", g_gap and abs(len(g_gap["beats"]) - len(bend)) <= 1)
+ok("... the song all seen: no holes", g and g["holes"] == [] and not Z.again(g))
+ok("... the gaps said as holes, to learn again", g_gap and g_gap["holes"] and Z.again(g_gap) and "unseen" in Z.describe(g_gap))
+kept = rnd.getstate()   # (the checks below pass with seed 7's jitter as it was: this one mustn't use it up)
+r = readings(bend, 1, 180.0)
+rnd.setstate(kept)
+lost = r["shots"].pop(len(r["shots"]) // 2)   # (a shot the app couldn't read)
+g_lost = Z.solve(r, ZOOM)
+at = 180.0 * lost["v"] / 127
+ok("a lost shot: its span a hole", g_lost and any(a <= at <= b for a, b in g_lost["holes"]) and Z.summary(g_lost)["again"])
+ok("... asked for: learned again too", Z.again({**g, "again": True}) and "learned again" in Z.describe({**g, "again": True}))
 
 # ---- a line halfway between two beats (djay draws one now and then, near a song's end): not a beat
 for name, beats, fd, length in (("steady", steady, 2, D), ("bending", bend, 1, 180.0)):

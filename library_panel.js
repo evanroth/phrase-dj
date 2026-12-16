@@ -391,6 +391,11 @@ function songMenu(u, x, y) {
   // saved stems (Best) for the songs without them; the ones that have them are left as they are
   const noStems = uuids.filter(v => ((LIB.items || []).find(i => i.uuid === v) || {}).stem !== "done");
   if (noStems.length) extra.push([`Separate and Save Stems${noStems.length > 1 ? ` for ${noStems.length} Songs` : ""}`, () => separateStems(noStems)]);
+  // a grid learned from djay Pro 6's screen: learned again in the next run of a playlist it's in (Settings ▸ Library)
+  const seen = uuids.filter(v => ((LIB.items || []).find(i => i.uuid === v) || {}).grid6 === "seen");
+  if (seen.length) extra.push([`Learn djay 6 Grid Again${seen.length > 1 ? ` for ${seen.length} Songs` : ""}`, () => api("/api/djay-learn/again", { uuids: seen })
+    .then(() => toast(`${seen.length > 1 ? "They're" : "It's"} learned again the next time you learn ${seen.length > 1 ? "their playlist" : "its playlist"} from djay (Settings ▸ Library). Until then the grid stays as it is`))
+    .catch(e => toast(e.message))]);
   const it = (LIB.items || []).find(i => i.uuid === u);
   if (it && uuids.length === 1) {
     extra.push("-", ["Edit Title and Artist…", () => editInfo(u)]);

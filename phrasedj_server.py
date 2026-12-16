@@ -1510,15 +1510,17 @@ def learn_songs(pid):
         by_id = LIB.by_id
     if not p:
         return None
-    seen = {u for u, e in phrase_grids.djay6_summaries().items() if e["how"] == "seen"}
+    six = phrase_grids.djay6_summaries()
+    seen = {u for u, e in six.items() if e["how"] == "seen"}
+    again = {u for u in seen if six[u].get("again")}   # (a part unseen, or asked for: learned again)
     songs = []
     for u in p["tracks"]:
         t = by_id.get(u)
         if t:
             has = bool(phrase_grids.sections(u))
             songs.append({"uuid": u, "title": t.get("title"), "artist": t.get("artist"), "djay5": bool(t.get("djay")),
-                          "seen": u in seen, "learn": not t.get("djay") and u not in seen, "hasSections": has,
-                          "sections": not has})
+                          "seen": u in seen, "learn": not t.get("djay") and (u not in seen or u in again), "hasSections": has,
+                          "sections": not has or u in again})
     # toLearn: songs to visit (a grid to learn, or djay 6's sections to read); seen: grids learned before
     return {"id": pid, "name": p.get("name"), "songs": songs, "toLearn": sum(s["learn"] or s["sections"] for s in songs),
             "grids": sum(s["learn"] for s in songs), "seen": sum(s["seen"] for s in songs),
@@ -1545,9 +1547,39 @@ def learn_identify(pid, title, artist, force=False, yardstick=False):
     s = next((x for x in songs if x["uuid"] == u), None)
     six = (phrase_grids.djay6_summaries().get(u) or {})
     djay5, seen = bool(t.get("djay")), six.get("how") == "seen"
+    force = force or bool(six.get("again"))   # (a part unseen, or Learn djay 6 Grid Again)
     return {"uuid": u, "title": t.get("title"), "artist": t.get("artist"), "inPlaylist": s is not None,
             "djay5": djay5, "seen": seen, "learn": (yardstick or not djay5) and (force or not seen),
             "sections": force or not phrase_grids.sections(u)}
+
+
+LEARN_STATUS: dict = {}   # the app's last word on a run of Learn grids from djay (DjayLearn.swift), with "at"
+
+
+def learn_status():
+    """A run of Learn grids from djay for the activity indicator: while it runs, and a few minutes after it ends."""
+    s = dict(LEARN_STATUS)
+    if not s:
+        return None
+    ended = s.get("state") not in ("running", "paused")
+    if time.time() - s["at"] > (300 if ended else 3600):   # (an app that went away mid-run says nothing more)
+        return None
+    return s
+
+
+def learn_again(uuids):
+    """A song's menu: Learn djay 6 Grid Again. Its learned grid stays in use until the next run of a playlist it's in
+    learns it again. Returns how many songs were marked."""
+    n = 0
+    for u in uuids:
+        e = phrase_grids.read(u) or {}
+        block = e.get("djaySeen")
+        if block and not block.get("again"):
+            phrase_grids.set_seen(u, {**block, "again": True})
+            n += 1
+    with LOCK:
+        LIB.dirty = True
+    return n
 
 
 def learn_song(r):
@@ -2630,7 +2662,8 @@ def activity():
         by_id = LIB.by_id
     named = lambda u: {k: (by_id.get(u) or {}).get(k) for k in ("title", "artist")}
     est.update(song=named(est["current"]) if est["current"] else None, failedItems=[{"uuid": u, **named(u), "error": e} for u, e in failed])
-    return {"stems": stems_queue(), "grids": est, "spotify": spotify_sync.job() if spotify_sync else None, "liveAdvice": live_advice()}
+    return {"stems": stems_queue(), "grids": est, "spotify": spotify_sync.job() if spotify_sync else None, "liveAdvice": live_advice(),
+            "djayLearn": learn_status()}
 
 
 def stems_queue():
@@ -4149,6 +4182,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, json.dumps(learn_song(body)))
                 if path == "/api/djay-learn/sections":   # {uuid, bar}: djay 6's sections only (a song keeping djay 5's grid)
                     return self.send(200, json.dumps(learn_sections(str(body.get("uuid") or ""), body.get("bar") or {})))
+                if path == "/api/djay-learn/status":   # the app's progress, for the activity indicator
+                    LEARN_STATUS.clear()
+                    LEARN_STATUS.update({k: body.get(k) for k in ("state", "msg", "learned", "sections", "skipped", "missed", "step", "songs", "last")},
+                                        at=time.time())
+                    return self.send(200, "{}")
+                if path == "/api/djay-learn/clear":   # the activity indicator's Clear all: a run that has ended
+                    if LEARN_STATUS.get("state") not in ("running", "paused"):
+                        LEARN_STATUS.clear()
+                    return self.send(200, "{}")
+                if path == "/api/djay-learn/again":   # {uuids}: learn these songs again in the next run
+                    return self.send(200, json.dumps({"marked": learn_again([str(u) for u in body.get("uuids") or []])}))
                 if path == "/api/djay-learn/finish":   # {session}
                     return self.send(200, json.dumps({"changed": learn_finish(str(body.get("session") or ""))}))
                 return self.send(404, json.dumps({"error": "no such request"}))

@@ -185,6 +185,21 @@ def _strays(pts):
     return out
 
 
+def _holes(r, zoom, D, beat):
+    """Spans of the song no shot saw ([[from, to]] s), over two beats long: a shot the learner couldn't read. The grid
+    there is a guess (the lines either side, filled evenly)."""
+    spans = sorted((D * s["v"] / 127 - s["playhead"] * zoom, D * s["v"] / 127 + (s["width"] - s["playhead"]) * zoom)
+                   for s in r["shots"])
+    out, reach = [], 0.0
+    for a, b in spans:
+        if a - reach > 2 * beat:
+            out.append([round(reach, 2), round(min(a, D), 2)])
+        reach = max(reach, b)
+    if D - reach > 2 * beat:
+        out.append([round(reach, 2), round(D, 2)])
+    return out
+
+
 def _number(ts):
     """Each line's beat number: a gap of several beats (between shots, or a missed line) counts as that many."""
     gaps = [b - a for a, b in zip(ts, ts[1:])]
@@ -283,6 +298,7 @@ def solve(r, zoom=None):
         runs = [p for i, p in enumerate(phases) if i == 0 or p != phases[i - 1]]
         shifts = len(runs) - 1   # (djay moves beat 1 within the song: a downbeat marker)
     seen = sum(min(s["width"], 1e9) for s in r["shots"]) * zoom
+    holes = _holes(r, zoom, D, beat)
     spread = [b - a for a, b in zip(ts, ts[1:]) if b - a < 1.5 * beat]
     return {"how": "seen", "version": VERSION, "beats": [round(b, 5) for b in beats], "firstDownBeatIndex": fd,
             "beatsPerBar": bpb, "bpm": round(r.get("djayBPM") or 60 / beat, 3), "steady": steady,
@@ -290,7 +306,7 @@ def solve(r, zoom=None):
             "length": round(D, 3),
             "bpmRange": [round(60 / max(spread), 2), round(60 / min(spread), 2)] if spread else None,
             "bars": [round(t, 4) for t, bar in pts if bar], "barShifts": shifts, "lines": len(pts),
-            "coverage": round(min(1.0, seen / D), 2), "zoom": round(zoom * 1000, 5), "zoomFrom": how_zoom,
+            "coverage": round(min(1.0, seen / D), 2), "holes": holes, "zoom": round(zoom * 1000, 5), "zoomFrom": how_zoom,
             "learned": r.get("learned"), "session": r.get("session")}
 
 
@@ -302,6 +318,10 @@ def describe(block):
          (f" {block['bpmRange'][0]:g}-{block['bpmRange'][1]:g} BPM" if block.get("bpmRange") else ""))
     if block.get("barShifts"):
         s += f"; beat 1 moves {block['barShifts']} time{'s' if block['barShifts'] > 1 else ''}"
+    if block.get("holes"):
+        s += f"; {sum(b - a for a, b in block['holes']):.0f} s of it unseen: it's learned again next time"
+    elif block.get("again"):
+        s += "; it's learned again next time"
     return s
 
 
@@ -309,7 +329,14 @@ def summary(block):
     if not block:
         return None
     return {"how": "seen", "bpm": block.get("bpm"), "worstMs": block.get("worstMs"), "points": block.get("lines"),
-            "steady": block.get("steady"), "barShifts": block.get("barShifts"), "about": describe(block)}
+            "steady": block.get("steady"), "barShifts": block.get("barShifts"), "about": describe(block),
+            "again": again(block)}
+
+
+def again(block):
+    """Whether the next run learns the song again: a part of it unseen (a shot the learner couldn't read), or asked for
+    (a song's menu: Learn djay 6 Grid Again)."""
+    return bool(block and (block.get("holes") or block.get("again")))
 
 
 def usable(block):

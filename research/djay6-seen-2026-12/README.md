@@ -68,6 +68,10 @@ That's about the whole error against djay 5 on the songs that match, so the rema
   - 10 have grid edits made in djay;
   - for 4, the grid rebuilt from djay 6's own library data agrees with the reading.
 - **3 read differently at the other zoom,** so they're reading errors: Fantastic Damage, Oblighetto, Chrome.
+  - Cause, found afterwards: each lost shots in r1 (1 to 3 seeks the app couldn't read, dropped without a word), and
+    the grid was guessed across the hole. 6 songs in r1 lost shots, none in r2 or r0. Since then the app tries a shot
+    three times and logs one it can't read, and `djay_seen.solve` reports unseen spans as `holes`: such a song is
+    learned again in the next run.
 - **2 weren't read in r2:** Roads and flurry.
 - **The audio's verdict:**
   - djay 5's grid sits better on the beat for 8 songs: sade you will, God Lives Through, Secret Tunnel, WE GOT IT
