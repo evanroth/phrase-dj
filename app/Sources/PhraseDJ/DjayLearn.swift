@@ -193,7 +193,12 @@ import os
                 await press(back ? .previous : .next)
                 _ = await waitLoaded(after: loads)
             }
+            var waited = 0
             while (musicPlaying || heard.withLock({ $0.playing })) && !stopAsked {   // (not while music plays, here or in djay)
+                if waited % 150 == 0 {
+                    djLog("djay learn: waiting: music is playing (%@)", musicPlaying ? "here" : "in djay, as djay says")
+                }
+                waited += 1
                 show("paused", "Waiting: music is playing.")
                 try? await Task.sleep(for: .seconds(2))
             }
@@ -213,7 +218,7 @@ import os
                 show("error", "djay's waveform isn't in view (\(e)). Show one deck with its scrolling waveform, then start again.")
                 return
             }
-            guard let id = await post("identify", ["playlist": playlist, "title": first.title, "artist": first.artist, "force": again || yardstick, "yardstick": yardstick]),
+            guard let id = await post("identify", ["playlist": playlist, "title": first.title, "artist": first.artist, "force": again, "yardstick": yardstick]),
                   let uuid = id["uuid"] as? String else {
                 n["missed", default: 0] += 1
                 djLog("djay learn: #%d \"%@\" isn't a song of the playlist (as read)", step, first.title)
@@ -331,8 +336,8 @@ import os
         cfg.showsCursor = false; cfg.ignoreShadowsSingleWindow = true
         var img: CGImage?
         for attempt in 0..<4 {   // (a capture can fail while a popup is up)
-            do { img = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: win), configuration: cfg); break }
-            catch { if attempt == 3 { throw LookError.capture("\(error)") }; try? await Task.sleep(for: .seconds(1)) }
+            do { img = try await capture(SCContentFilter(desktopIndependentWindow: win), cfg, timeout: 10); break }
+            catch { djLog("djay learn: capture: %@", "\(error)"); if attempt == 3 { throw LookError.capture("\(error)") }; try? await Task.sleep(for: .seconds(1)) }
         }
         guard let img, let px = DjayPixels(img) else { throw LookError.capture("no image") }
         var l = Look()
@@ -356,6 +361,20 @@ import os
             return Double(v)
         }.first
         return l
+    }
+
+    /// One capture, or an error after timeout seconds (ScreenCaptureKit has been seen never to answer, which stalled a run)
+    nonisolated static func capture(_ filter: SCContentFilter, _ cfg: SCStreamConfiguration, timeout: Double) async throws -> CGImage {
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<CGImage, Error>) in
+            let done = OSAllocatedUnfairLock(initialState: false)
+            let finish: @Sendable (Result<CGImage, Error>) -> Void = { r in
+                if done.withLock({ was in defer { was = true }; return !was }) { c.resume(with: r) }
+            }
+            SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg) { img, err in
+                finish(img.map { .success($0) } ?? .failure(err ?? LookError.capture("no image")))
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { finish(.failure(LookError.capture("no answer in \(Int(timeout)) s"))) }
+        }
     }
 
     /// The text in part of an image enlarged (djay's section labels are small): (x of its box, its width, in the

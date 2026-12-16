@@ -149,13 +149,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             RunLoop.main.add(t, forMode: .common)
             DispatchQueue.global().asyncAfter(deadline: .now() + s + 5) { djLog("quit: --quit-after: still here 5 s on, exiting"); exit(0) }
         }
-        // --djay-learn <playlist id> <songs> [again|yardstick] (testing): Learn grids from djay on that many songs from the
-        // one selected in djay, 5 s after launch (the mapping must be open in djay); progress in PhraseDJ.log as "djay
-        // learn:" lines. again: songs learned before too; yardstick: songs with djay 5's grid too (to score against it)
+        // --djay-learn <playlist id> <songs> [again|yardstick|yardstick+again] (testing): Learn grids from djay on that
+        // many songs from the one selected in djay, 5 s after launch (the mapping must be open in djay); progress in
+        // PhraseDJ.log as "djay learn:" lines. again: songs learned before too; yardstick: songs with djay 5's grid too
+        // (to score against it: gridbench/seen_check.py)
         if let i = args.firstIndex(of: "--djay-learn"), i + 2 < args.count, let n = Int(args[i + 2]) {
             let pl = args[i + 1], mode = i + 3 < args.count ? args[i + 3] : ""
             UserDefaults.standard.set(true, forKey: DjayLearn.madeKey)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.djayLearn.start(playlist: pl, songs: n, again: mode == "again", yardstick: mode == "yardstick") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.djayLearn.start(playlist: pl, songs: n, again: mode.contains("again"), yardstick: mode.contains("yardstick")) }
         }
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(t, forMode: .common)

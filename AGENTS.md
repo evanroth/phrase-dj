@@ -65,7 +65,8 @@ djay's library, venvs or audio, so run the checks for what you touched:
   covers which grid a song gets (djay's or Phrase DJ's own, Settings ▸ Library).
 - Beat grids: `gridbench/eval_grid.py` scores a grid estimator against djay's grids on your library, and
   `gridbench/grid_report.py` draws the results. `research/beat-grids-2026-11` is the last full run: what was tested,
-  how, the numbers, and how to run it again.
+  how, the numbers, and how to run it again. `gridbench/seen_check.py` scores the grids learned from djay Pro 6's
+  screen against djay 5's (a `--djay-learn … yardstick` run; its header says how).
 - Stems, live and saved: `stembench/run_bench.py` measures every engine (quality on real studio stems and on our music,
   waits, clicks, speed) into `work/stem-bench/`, and `stembench/stem_report.py` draws `stembench/report.html`. Hours on
   the GPU: keep the Mac otherwise idle, or the timings mean little.
