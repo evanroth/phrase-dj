@@ -56,13 +56,17 @@ djay's library, venvs or audio, so run the checks for what you touched:
   checks and warnings as errors.
 - Swift: `app/build.sh` must build cleanly. `deckcheck`, `mixcheck`, `mapcheck`, `reccheck` and `livecheck` (built
   beside the app; `swift build --show-bin-path` says where) measure the engine, the mixer, the controller mapping, the
-  recorder and real-time stems (a real deck in real time, no window). Each file's header says how to run it.
+  recorder and real-time stems (a real deck in real time, no window). `seencheck` reads djay's waveform off saved
+  captures of its window (Learn grids from djay). Each file's header says how to run it.
+- Learn grids from djay, live: with its mapping open in djay and a song of a djay playlist selected there,
+  `PhraseDJ --no-controllers --silent --djay-learn <playlist id> <n>` learns n songs from it; "djay learn:" lines in the log.
 - Python: `tools/check_*.py`. Each says at the top what it checks and whether it needs `phrasing/.venv`.
   `tools/check_live_stems.py` checks the real-time separator alone (`stems/LIVE.md`). `tools/check_estimates.py`
   covers which grid a song gets (djay's or Phrase DJ's own, Settings ▸ Library).
 - Beat grids: `gridbench/eval_grid.py` scores a grid estimator against djay's grids on your library, and
   `gridbench/grid_report.py` draws the results. `research/beat-grids-2026-11` is the last full run: what was tested,
-  how, the numbers, and how to run it again.
+  how, the numbers, and how to run it again. `gridbench/seen_check.py` scores the grids learned from djay Pro 6's
+  screen against djay 5's (a `--djay-learn … yardstick` run; its header says how).
 - Stems, live and saved: `stembench/run_bench.py` measures every engine (quality on real studio stems and on our music,
   waits, clicks, speed) into `work/stem-bench/`, and `stembench/stem_report.py` draws `stembench/report.html`. Hours on
   the GPU: keep the Mac otherwise idle, or the timings mean little.

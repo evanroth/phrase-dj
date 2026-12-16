@@ -13,6 +13,8 @@ import os
 
 import config
 import djay_grid
+import djay_hints
+import djay_seen
 import phrase_grids
 
 VERSION = 2
@@ -149,23 +151,53 @@ def edit_grid(grid, edit):
     return g
 
 
-def estimate_wins(has_djay_grid, edit=None):
-    """Phrase's estimate is the song's grid, when it has one: the song has no djay grid; you edited the estimate (your
-    edit stays on what you saw, even once djay has analysed the song); or Settings prefers Phrase DJ's own grids and you
-    haven't edited djay's grid (an edit made on djay's grid keeps the song on djay's grid)."""
+def grid_source(has_djay_grid, edit=None, has_estimate=True, djay6=None):
+    """Whose grid a song gets: "djay" (djay's analysis file), "djay6" (djay 6's, worked out by djay_hints from what djay
+    Pro 6 keeps readable), "phrase" (Phrase DJ's estimate) or None (none of them). djay6: the song's djay 6 grid, or its
+    summary. In order:
+      your edit stays on the grid it was made on (even once djay has analysed the song, or djay 6's points changed);
+      Settings ▸ Library preferring Phrase DJ's own grids: the estimate;
+      djay's analysis file (one djay 5 or earlier made: djay 6's grid never replaces it);
+      djay 6's grid;
+      the estimate."""
     edit = edit or {}
-    if not has_djay_grid or edit.get("baseSource") == "phrase":
-        return True
-    return not config.grids().get("useDjay", True) and not edit
+    base = edit.get("baseSource")
+    if base == "phrase" and has_estimate:
+        return "phrase"
+    if base == "djay6" and djay6:
+        return "djay6"
+    if edit and not base and has_djay_grid:
+        return "djay"
+    if not config.grids().get("useDjay", True) and has_estimate:
+        return "phrase"
+    if has_djay_grid:
+        return "djay"
+    if djay6:
+        return "djay6"
+    return "phrase" if has_estimate else None
+
+
+def estimate_wins(has_djay_grid, edit=None):
+    """Phrase's estimate is the song's grid, when it has one (grid_source, with no djay 6 grid)."""
+    return grid_source(has_djay_grid, edit) == "phrase"
 
 
 def base_estimate(uuid, grid, edit=None):
-    """Put Phrase's estimate under a beatGrid dict in place, where it wins (estimate_wins). Any other grid, and a song
-    with no estimate yet, is untouched: djay's grid is the fallback."""
-    if grid.get("beats") and not estimate_wins(True, edit):
-        return grid
-    est = phrase_grids.load(uuid)
-    if est:
+    """Put Phrase's estimate, or the song's djay 6 grid, under a beatGrid dict in place, where it wins (grid_source).
+    Any other grid, and a song with neither yet, is untouched: djay's grid is the fallback."""
+    six, est = phrase_grids.load_djay6(uuid)
+    src = grid_source(bool(grid.get("beats")), edit, bool(est), six)
+    if src == "djay6":
+        fd, bpb = six["firstDownBeatIndex"], six["beatsPerBar"]
+        seen = six["how"] == "seen"   # (djay's grid as djay draws it: djay_seen)
+        grid.update(beats=six["beats"], firstDownBeatIndex=fd, beatsPerBar=bpb, bpm=six["bpm"], analyzedBPM=six["bpm"],
+                    bpmConfidence=None, alternateBeats=[], isStraightGrid=six["how"] == "rebuilt" or bool(seen and six.get("steady")),
+                    model="djay 6", downbeats=six["beats"][fd::bpb], djayAutoFirstDownBeatIndex=fd, djayEdits={"applied": [], "ignored": []},
+                    djay6=djay_seen.summary(six) if seen else djay_hints.summary(six),
+                    **({"estimate": {k: est.get(k) for k in phrase_grids.SUMMARY}} if est and six["how"] not in phrase_grids.EXACT else {}))
+        grid.pop("bpmChangeTimes", None)
+        grid.pop("prevalentBPMs", None)
+    elif src == "phrase" and est:
         grid.update(beats=est["beats"], firstDownBeatIndex=est.get("firstDownBeatIndex") or 0, beatsPerBar=est.get("beatsPerBar") or 4,
                     bpm=est.get("bpm"), analyzedBPM=est.get("bpm"), bpmConfidence=None, alternateBeats=[], isStraightGrid=False,
                     model=est.get("model"), **({} if est.get("trusted") else {"estimate": {k: est.get(k) for k in phrase_grids.SUMMARY}}))
@@ -212,7 +244,7 @@ def save_edit(uuid, edit, base, title=None, artist=None):
     """Save a grid edit made on the grid `base` (the grid as it is underneath the edit)."""
     kept = clean(edit)
     _write(uuid, {"version": VERSION, "uuid": uuid, "title": title, "artist": artist,
-                  **({"baseSource": "phrase"} if base.get("estimate") else {}),
+                  **({"baseSource": "djay6"} if base.get("djay6") else {"baseSource": "phrase"} if base.get("estimate") else {}),
                   "baseSig": djay_grid.signature(base.get("beats") or [], base.get("firstDownBeatIndex") or 0), **kept})
     return kept
 

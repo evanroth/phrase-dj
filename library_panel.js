@@ -391,6 +391,11 @@ function songMenu(u, x, y) {
   // saved stems (Best) for the songs without them; the ones that have them are left as they are
   const noStems = uuids.filter(v => ((LIB.items || []).find(i => i.uuid === v) || {}).stem !== "done");
   if (noStems.length) extra.push([`Separate and Save Stems${noStems.length > 1 ? ` for ${noStems.length} Songs` : ""}`, () => separateStems(noStems)]);
+  // a grid learned from djay Pro 6's screen: learned again in the next run of a playlist it's in (Settings ▸ Library)
+  const seen = uuids.filter(v => ((LIB.items || []).find(i => i.uuid === v) || {}).grid6 === "seen");
+  if (seen.length) extra.push([`Learn djay 6 Grid Again${seen.length > 1 ? ` for ${seen.length} Songs` : ""}`, () => api("/api/djay-learn/again", { uuids: seen })
+    .then(() => toast(`${seen.length > 1 ? "They're" : "It's"} learned again the next time you learn ${seen.length > 1 ? "their playlist" : "its playlist"} from djay (Settings ▸ Library). Until then the grid stays as it is`))
+    .catch(e => toast(e.message))]);
   const it = (LIB.items || []).find(i => i.uuid === u);
   if (it && uuids.length === 1) {
     extra.push("-", ["Edit Title and Artist…", () => editInfo(u)]);
@@ -766,13 +771,16 @@ const STEMS_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1
 function dataIcons(it) {
   const s = it.stem, st = s === "done" ? ["on", "Stems saved (a STEM file)"] : s === "running" ? ["run", `Stems being made${it.pct != null ? ` (${Math.round(it.pct)}%)` : ""}`]
     : s === "queued" ? ["run", "Stems queued"] : s === "error" ? ["bad", "Stems failed: click to try again"] : ["off", "No saved stems (real-time while it plays): click to separate and save them (Best)"];
-  const dj = it.djay ? ["on", "djay Pro has analysed it: its BPM, beat grid and key"]
+  const dj = it.grid6 === "seen" ? ["on", `djay Pro 6's beat grid, as djay draws it (learned by watching djay): ${it.grid6About}`]
+    : it.grid6 === "rebuilt" || it.grid6 === "pinned" ? ["on", `djay Pro 6's beat grid, worked out from what djay 6 keeps readable: ${it.grid6About}`]
+    : it.djay ? ["on", "djay Pro has analysed it: its BPM, beat grid and key"]
+    : it.grid6 ? ["off", `Phrase DJ's own estimate, with djay Pro 6's help: ${it.grid6About}`]
     : it.djay6 ? ["off", `djay Pro 6 has analysed it: its BPM and key are here, but djay 6 keeps its beat grid in a form other apps can't read, so ${it.estimated ? "the grid is Phrase DJ's own estimate" : "it has no grid until Phrase DJ works one out"}`]
     : ["off", !it.bpm ? "Not analysed yet" : it.estimated ? "Not analysed by djay Pro: Phrase DJ's own estimate" : "Not analysed by djay Pro: its grid came from another DJ app or the file"];
   // (no saved stems, or they failed: the icon is a button that queues them)
   const stem = st[0] === "off" || st[0] === "bad" ? `<button type="button" class="di-s ${st[0]}" data-stem="${esc(it.uuid)}" title="${st[1]}" aria-label="${st[1]}">${STEMS_ICON}</button>`
     : `<span class="di-s ${st[0]}" title="${st[1]}" aria-label="${st[1]}">${STEMS_ICON}</span>`;
-  return `<span class="di">${stem}<span class="di-d ${dj[0]}" title="${dj[1]}" aria-label="${dj[1]}">djay</span></span>`;
+  return `<span class="di">${stem}<span class="di-d ${dj[0]}" title="${esc(dj[1])}" aria-label="${esc(dj[1])}">djay</span></span>`;
 }
 // saved stems (Best) for these songs, queued as a song's menu queues them (LibMarks.separateStems: it says what
 // happened, the activity menu follows them); the rows show them queued at once

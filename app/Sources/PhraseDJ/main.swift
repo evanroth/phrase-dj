@@ -63,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var exporter: MixExport?   // an Auto-DJ export in progress (Export.swift)
     lazy var cueOutput = CueOutput(ring: mixer.cueRing)   // the headphones in two-deck mode (TwoDeck.swift)
     var cueLogAt = Date.distantPast
+    lazy var djayLearn = DjayLearn(app: self)   // djay Pro 6's grids, learned by watching djay (DjayLearn.swift)
     lazy var video = VideoOutput()                  // VIDEO: clips on a second screen, changing at phrase changes (Video.swift)
     let phraseWatch = PhraseWatch()
     var videoStatePending = false
@@ -84,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         SetLog.shared.start(self)   // (the set's telemetry: SetLog.swift)
         buildMenu()
         setUpLiveStems()
+        if UserDefaults.standard.bool(forKey: DjayLearn.madeKey) { _ = djayLearn }   // (djay finds Phrase DJ Remote at launch)
         // the same I/O size as the mixer: two outputs on one device asking for different sizes left this one stalled
         // (running, but never called) once the mixer started
         do { try deck.startOutput(bufferFrames: 256, volume: AppDelegate.outputVolume, deviceUID: mainOutputUID) } catch { djLog("audio output failed: %@", "\(error)") }
@@ -146,6 +148,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let t = Timer(timeInterval: s, repeats: false) { _ in MainActor.assumeIsolated { djLog("quit: --quit-after %.0f s", s); AppDelegate.quitAsked = true; NSApp.terminate(nil) } }
             RunLoop.main.add(t, forMode: .common)
             DispatchQueue.global().asyncAfter(deadline: .now() + s + 5) { djLog("quit: --quit-after: still here 5 s on, exiting"); exit(0) }
+        }
+        // --djay-learn <playlist id> <songs> [again|yardstick|yardstick+again] (testing): Learn grids from djay on that
+        // many songs from the one selected in djay, 5 s after launch (the mapping must be open in djay); progress in
+        // PhraseDJ.log as "djay learn:" lines. again: songs learned before too; yardstick: songs with djay 5's grid too
+        // (to score against it: gridbench/seen_check.py)
+        if let i = args.firstIndex(of: "--djay-learn"), i + 2 < args.count, let n = Int(args[i + 2]) {
+            let pl = args[i + 1], mode = i + 3 < args.count ? args[i + 3] : ""
+            UserDefaults.standard.set(true, forKey: DjayLearn.madeKey)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.djayLearn.start(playlist: pl, songs: n, again: mode.contains("again"), yardstick: mode.contains("yardstick")) }
         }
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
@@ -334,6 +345,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             handleVideo(c, m)
         case let c where c.hasPrefix("cast."):
             handleCast(c, m)
+        case let c where c.hasPrefix("djayLearn."):   // Settings ▸ Library ▸ Learn grids from djay (DjayLearn.swift)
+            djayLearn.handle(c, m)
         default: break
         }
     }

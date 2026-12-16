@@ -1,7 +1,7 @@
 // Background-activity indicator, shared by the deck, Auto-DJ, MASHUP and editor pages (served at /activity.js; its data:
 // /api/activity). A chip that always says what's working in the background: songs downloading from Spotify, stems
-// being separated (which track, how far along, how many wait, roughly how long, or that the queue is paused) and beat
-// grids being estimated. Click it for each one's list: stop the downloads or the estimates; pause / resume the stems,
+// being separated (which track, how far along, how many wait, roughly how long, or that the queue is paused), beat
+// grids being estimated and grids being learned from djay Pro 6 (Settings ▸ Library). Click it for each one's list: stop the downloads or the estimates; pause / resume the stems,
 // move a track to the front, cancel one, clear the finished ones (Clear all: every finished or failed item).
 //   Activity.mount(containerElement)
 (() => {
@@ -98,7 +98,7 @@
     d.showModal();
   }
 
-  let Q = null, G = null, S = null, chip = null, pop = null, timer = 0, seq = 0;   // (the stem queue, the grid estimates, Spotify's downloads)
+  let Q = null, G = null, S = null, L = null, chip = null, pop = null, timer = 0, seq = 0;   // (the stem queue, the grid estimates, Spotify's downloads, Learn grids from djay)
 
   function mount(container) {
     if (!container || chip) return;
@@ -131,13 +131,13 @@
     const n = ++seq;
     fetch("/api/activity").then(r => (r.ok ? r.json() : null)).then(a => {
       if (!a || n !== seq) return;
-      Q = a.stems; G = a.grids; S = a.spotify; renderChip(); if (!pop.hidden) renderPop();
+      Q = a.stems; G = a.grids; S = a.spotify; L = a.djayLearn; renderChip(); if (!pop.hidden) renderPop();
       if (S && S.needsYouTube && !S.running) askYouTube();
       if (a.liveAdvice && a.liveAdvice.pending) askLive(a.liveAdvice);
     })
       .catch(() => {}).finally(() => {
         if (n !== seq) return;
-        const busy = (Q && !Q.paused && Q.items.some(j => j.state === "running" || j.state === "queued")) || (G && G.running && !G.held) || (S && S.running);
+        const busy = (Q && !Q.paused && Q.items.some(j => j.state === "running" || j.state === "queued")) || (G && G.running && !G.held) || (S && S.running) || learning();
         timer = setTimeout(poll, document.hidden ? 30000 : !pop.hidden || busy ? 2000 : 10000);
       });
   }
@@ -145,6 +145,10 @@
   const dlNow = () => S && S.running ? { text: `Downloading ${S.song && S.total <= 1 ? S.song : S.total ? `${Math.min(S.done + 1, S.total)} of ${S.total}` : "…"}${(S.queued || []).length ? ` (+${S.queued.length})` : ""}`, bar: S.total ? 100 * S.done / S.total : 0 }
     : S && S.needsYouTube ? { text: "Downloads waiting: sign in to YouTube", held: true } : null;
   const gridNow = () => G && G.running ? { text: G.held ? `Beat analysis waiting · ${G.waiting + (G.current ? 1 : 0)}` : `Beat analysis ${G.done + 1} of ${G.total}`, bar: G.total ? 100 * G.done / G.total : 0, held: !!G.held } : null;
+  // Learn grids from djay (DjayLearn.swift, through /api/djay-learn/status): the app drives djay a song at a time
+  const learning = () => !!L && (L.state === "running" || L.state === "paused");
+  const learnNow = () => learning() ? { text: L.state === "paused" ? "Learning from djay: waiting (music playing)" : `Learning from djay ${(L.learned || 0) + (L.sections || 0)} so far`,
+    bar: L.songs ? Math.min(100, 100 * (L.step || 0) / L.songs) : 0, held: L.state === "paused" } : null;
   const lists = () => {
     const it = (Q && Q.items) || [];
     const by = (a, b) => (a.queuedAt || 0) - (b.queuedAt || 0);
@@ -160,7 +164,7 @@
       stems = { text: `Stems: ${j.title || "a track"} ${Math.round(j.pct || 0)}%${wait.length ? ` · ${wait.length} waiting` : ""} · ~${dur(Q.secondsLeft)}${Q.paused ? " · then paused" : ""}`, bar: j.pct || 0 };
     } else if (wait.length) { cls = Q.paused ? "paused" : "run"; stems = { text: Q.paused ? `Stems paused · ${wait.length} waiting` : `Stems: starting · ${wait.length} waiting` }; }
     // downloads first (you started them), then stems, then grids; each with what it's at, in one line
-    const parts = [dlNow(), stems, gridNow()].filter(Boolean), bar = (parts.find(p => p.bar != null) || {}).bar;
+    const parts = [dlNow(), stems, gridNow(), learnNow()].filter(Boolean), bar = (parts.find(p => p.bar != null) || {}).bar;
     const bad = failed + (G ? G.failed || 0 : 0) + (S && !S.running ? (S.failed || []).length : 0);
     if (parts.length && cls !== "paused") cls = parts.every(p => p.held) ? "paused" : "run";
     if (!parts.length) cls = bad ? "err" : "";
@@ -174,7 +178,7 @@
     const { run, wait, done } = lists(), busy = run.length || wait.length;
     const row = (j, body, buttons = "") => `<div class="ss-row" data-u="${esc(j.uuid)}"><span class="n">${esc(j.title || "?")}<small>${esc(j.artist || "")}</small></span>${buttons ? `<span class="b">${buttons}</span>` : ""}${body}</div>`;
     const plain = (title, sub, body, buttons = "") => `<div class="ss-row"><span class="n">${esc(title)}<small>${esc(sub || "")}</small></span>${buttons ? `<span class="b">${buttons}</span>` : ""}${body}</div>`;
-    const finished = done.length || (S && !S.running && (S.result || S.error || (S.failed || []).length)) || (G && !G.running && (G.done || G.failed));
+    const finished = done.length || (S && !S.running && (S.result || S.error || (S.failed || []).length)) || (G && !G.running && (G.done || G.failed)) || (L && !learning());
     // (Clear all always there, greyed when there's nothing to clear: the header never changes height)
     let h = `<header><h3>Background activity</h3><button type="button" data-a="clear-all"${finished ? "" : " disabled"} title="Forget what's finished or failed; what's running carries on">Clear all</button></header><div class="ss-body">`;
     // Spotify's downloads (spotify_sync.py): the sync running, those waiting, the last one's result and failures. A
@@ -199,6 +203,13 @@
       else h += `<div class="ss-empty">✓ ${G.done - (G.failed || 0)} estimated</div>`;
       (G.failedItems || []).forEach(f => { h += plain(f.title || "A song", f.artist, `<span class="s bad">No grid: ${esc(f.error)}</span>`); });
     }
+    if (L) {   // (a run of Learn grids from djay; its end stays a few minutes)
+      h += `<h4>Grids learned from djay</h4>`;
+      const last = L.last && L.last.title ? `last: ${L.last.title}` : "";
+      h += learning() ? plain(L.state === "paused" ? "Waiting" : "Learning", last, `<span class="s">${esc(L.msg || "")}</span><span class="ss-prog"><i style="width:${Math.max(2, learnNow().bar)}%"></i></span>`,
+        engine ? `<button type="button" data-a="learn-stop" title="Stop after this song (the rest wait for the next run)">Stop</button>` : "")
+        : `<div class="ss-empty">${esc(L.msg || "")}</div>`;
+    }
     h += `<h4 style="display:flex;align-items:center;gap:8px">Stems<span class="ss-left" style="flex:1">${busy ? `~${dur(Q.secondsLeft)} left` : ""}</span>` +
       (busy || Q.paused ? `<button type="button" data-a="${Q.paused ? "resume" : "pause"}" title="${Q.paused ? "Start the waiting tracks" : "Finish the track separating now, then wait"}">${Q.paused ? "Resume" : "Pause"}</button>` : "") + `</h4>`;
     if (Q.driveReady === false) h += `<div class="ss-note">__DRIVE__ isn't connected: stems are saved there, so nothing can run until it is.</div>`;
@@ -218,9 +229,10 @@
       e.stopPropagation();
       const a = b.dataset.a, u = b.closest("[data-u]") && b.closest("[data-u]").dataset.u;
       b.disabled = true;
+      if (a === "learn-stop") { if (engine) engine.postMessage({ cmd: "djayLearn.stop" }); return; }
       if (a === "dl-stop" || a === "grid-stop") { post(a === "dl-stop" ? "/api/spotify/stop" : "/api/estimate/stop").then(poll); return; }
       // (the menu keeps its height until it closes: the rows going don't pull it up under the pointer)
-      if (a === "clear-all") { pop.style.minHeight = `${pop.offsetHeight}px`; Promise.all(["/api/stems/queue/clear", "/api/spotify/clear", "/api/estimate/clear"].map(post)).then(poll); return; }
+      if (a === "clear-all") { pop.style.minHeight = `${pop.offsetHeight}px`; Promise.all(["/api/stems/queue/clear", "/api/spotify/clear", "/api/estimate/clear", "/api/djay-learn/clear"].map(post)).then(poll); return; }
       if (a === "yt-in") { signInYouTube(); close(); return; }
       const path = a === "pause" || a === "resume" ? `/api/stems/queue/${a}` : a === "clear" ? "/api/stems/queue/clear" : `/api/stems/${u}/${a}`;
       post(path).then(q => { if (q && q.items) { Q = q; renderChip(); renderPop(); } else poll(); });

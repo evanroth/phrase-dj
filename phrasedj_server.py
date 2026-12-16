@@ -41,6 +41,8 @@ import sidebar
 from build_viz import render, render_empty
 from tsaf import decode
 import djay_grid  # noqa: E402
+import djay_hints
+import djay_seen
 import grid_edits
 import song_edits
 import own_songs
@@ -66,6 +68,9 @@ class Library:
         self.folders, self.order = {}, []   # folders by id (all their playlists' tracks); folders and playlists in sidebar order
         self.history = []    # djay's History sessions, newest first: {id, name, date, tracks (uuids, in play order)}
         self.djay6_seen = False   # (djay 6 or later has analysed songs in this library: djay6_in_use)
+        self.djay6_ev = {}        # uuid -> what djay 6 keeps readable that sits on its grid (djay_hints.collect)
+        self.djay5_known = False  # (djay's analysis files could be read: which songs have a djay 5 grid is known)
+        self.dirty = False        # (read the library again at the next refresh: a djay 6 grid was worked out)
 
     def _source_stamp(self):
         if not dx.available():
@@ -74,8 +79,9 @@ class Library:
 
     def refresh(self):
         stamp = self._source_stamp()
-        if stamp == self.stamp:
+        if stamp == self.stamp and not self.dirty:
             return
+        self.dirty = False
 
         # The launch screen reads only these lines, never paths, song titles or other log output.
         starting = self.stamp is None and __name__ == "__main__"
@@ -98,30 +104,39 @@ class Library:
                 locs[key] = [url_path(u) for u in decode(data).get("sourceURIs", [])]
             except Exception:
                 pass
-        analyzed = {}  # BPM and key from djay's analysis (often missing from the track record itself)
+        analyzed, an_rec = {}, {}  # BPM and key from djay's analysis (often missing from the track record itself)
         for key, data in self.db.execute("select key, data from database2 where collection='mediaItemAnalyzedData'"):
             try:
-                a = decode(data)
+                a = an_rec[key] = decode(data)
                 analyzed[key] = (a.get("manualBPM") or a.get("bpm"), a.get("keySignatureIndex"))
             except Exception:
                 pass
-        ratings, plays, shifted = {}, {}, set()   # (shifted: a grid edit made in djay that Phrase DJ can't reproduce)
+        ratings, plays, shifted, ud_rec = {}, {}, set(), {}   # (shifted: a grid edit made in djay that Phrase DJ can't reproduce)
         for key, data in self.db.execute("select key, data from database2 where collection='mediaItemUserData'"):
             try:
-                ud = decode(data)
+                ud = ud_rec[key] = decode(data)
                 ratings[key], plays[key] = ud.get("rating"), ud.get("playCount")
                 if (ud.get("beatGridEdits") or {}).get("nrOfBeatShift"):
                     shifted.add(key)
             except Exception:
                 pass
         # songs djay Pro 6 or later has analysed: djay 6 keeps that analysis in a form other apps can't read (only the
-        # analysis files djay 5 and earlier made can be), but lists the songs it has worked on here, in its library
-        djay6 = {key for (key,) in self.db.execute("select key from database2 where collection='mediaItemLocalAnalyzedData'")}
+        # analysis files djay 5 and earlier made can be), but lists the songs it has worked on here, in its library. What
+        # it keeps readable that sits on its grid (the Magic start cue, Magic Cues, its BPM...) gives its grid back
+        # (djay_hints; worked out by djay6_sync, after)
+        local = {}
+        for key, data in self.db.execute("select key, data from database2 where collection='mediaItemLocalAnalyzedData'"):
+            try:
+                local[key] = decode(data)
+            except Exception:
+                local[key] = None
+        djay6 = set(local)
         self.djay6_seen = bool(djay6)
         self.tracks = []
         progress("Loading saved beat grids and edits")
         grids = grid_edits.all_edits()   # (a tempo you changed in the grid editor shows in the lists)
         ests = phrase_grids.summaries()  # (Phrase's estimate, for a song with no analysis file from djay)
+        sixes = phrase_grids.djay6_summaries()   # (djay 6's grid, worked out from what djay 6 keeps readable)
         s = config.load_settings()
         # (djay's analysis files only while djay's library is in use: off, a song djay once analysed has no djay grid here)
         has_grid: set[str] = set()
@@ -133,25 +148,34 @@ class Library:
                 progress("Warning: macOS blocked djay analysis. Using local grids.")
         progress(f"Matching {len(ests):,} saved grids to songs")
         unreadable = djay6 - has_grid if allowed else set()   # (djay 6 analysed it, and no earlier djay left a file we can read)
+        # djay 6's grid is worked out only for those: a grid djay 5 or earlier made is never replaced. While macOS won't
+        # let the server read djay's analysis, for none (which songs have one isn't known)
+        self.djay6_ev = {k: ev for k in unreadable if (ev := djay_hints.collect(local[k], an_rec.get(k), ud_rec.get(k),
+                                                                                  ((local[k] or {}).get("titleIDs") or [{}])[0].get("duration")))}
+        self.djay5_known = allowed
+        del local, an_rec, ud_rec
         mine = song_edits.all_edits()    # (your own title / artist / rating, kept in Phrase DJ: song_edits.py)
         def add_row(key, item, paths, own=False):
             title = item.get("title") or item.get("titleID", {}).get("title", "")
             artist = item.get("titleID", {}).get("artist", "")
-            est = ests.get(key) if grid_edits.estimate_wins(key in has_grid, grids.get(key)) else None
-            bpm0 = (est or {}).get("bpm") or analyzed.get(key, (None, None))[0] or item.get("bpm")
+            src = grid_edits.grid_source(key in has_grid, grids.get(key), key in ests, sixes.get(key))
+            raw = ests.get(key) if src in ("phrase", "djay6") else None   # (a djay 6 grid's estimate underneath, if any)
+            est, six = (raw, None) if src == "phrase" else (None, sixes.get(key) if src == "djay6" else None)
+            bpm0 = (six or {}).get("bpm") or (est or {}).get("bpm") or analyzed.get(key, (None, None))[0] or item.get("bpm")
             djay_key = item.get("musicalKeySignatureIndex") if item.get("musicalKeySignatureIndex") is not None else analyzed.get(key, (None, None))[1]
             self.tracks.append({
                 "uuid": key, "title": title, "artist": artist,
                 "bpm": grid_edits.edited_bpm(bpm0, grids.get(key) or {}),
-                "bpm0": bpm0, "estimated": bool(est) and not est.get("trusted"),   # (trusted: imported from a DJ app)
+                "bpm0": bpm0, "estimated": (bool(est) and not est.get("trusted")) or (bool(six) and six["how"] not in phrase_grids.EXACT),   # (trusted: imported from a DJ app)
+                "grid6": six and six["how"], "grid6About": six and six["about"],   # (djay 6's grid: seen in djay, rebuilt, or the estimate pinned or voted)
                 "djay": bool(analyzed.get(key, (None, None))[0]) and key not in unreadable,   # (djay has analysed it: its BPM, grid and key)
                 "djay6": key in unreadable,   # (djay 6 has analysed it: its BPM and key are here, its grid isn't)
                 "key": djay_key if djay_key is not None else (est or {}).get("key"),
                 "keyEstimated": djay_key is None and (est or {}).get("key") is not None and not (est or {}).get("trusted"),
                 "rating": ratings.get(key), "plays": plays.get(key) or 0,
                 "duration": item.get("duration"), "paths": paths, "own": own, "djayShift": key in shifted,
-                "phaseShare": (est or {}).get("phaseShare"), "barsClean": (est or {}).get("barsClean"),
-                "picked": (est or {}).get("picked"), "review": (est or {}).get("review"),
+                "phaseShare": (raw or {}).get("phaseShare"), "barsClean": (raw or {}).get("barsClean"),
+                "picked": (raw or {}).get("picked"), "review": (raw or {}).get("review"),
                 "names": {os.path.basename(p).lower() for p in paths},
                 "stems": {norm(os.path.splitext(os.path.basename(p))[0]) for p in paths},
                 "nt": norm(title), "na": norm(artist),   # (djay's: what songs are matched by)
@@ -173,6 +197,8 @@ class Library:
         self.load_playlists()
         self.load_history()
         progress(f"Opening library with {len(self.playlists):,} playlists")
+        if self.djay6_ev or sixes:   # (also when djay 6's grids there are may no longer apply)
+            djay6_sync_soon()
 
     def add_own_songs(self, add_row):
         """The songs dropped into Phrase DJ. One djay now has too (same id, or the same file under another id) goes to djay:
@@ -376,8 +402,8 @@ class Library:
         grid_edits.apply(uuid, g)  # your edit or downbeat fix, if any (djay's grid is untouched); Phrase's estimate, if it has no other
         if not g.get("beats"):
             return unanalyzed(d)
-        if g.get("estimate") or str(g.get("model") or "").startswith("OneLibrary"):   # nothing from djay to show (an estimate, or a grid
-            # imported from a OneLibrary drive): the page draws the waveform from the audio (/api/peaks)
+        if g.get("estimate") or g.get("djay6") or str(g.get("model") or "").startswith("OneLibrary"):   # an estimate, djay 6's grid or a grid
+            # imported from a OneLibrary drive: where djay has no waveform here either, the page draws it from the audio (/api/peaks)
             a.setdefault("waveform", {"sampleRate": 20.0, "rms": [], "max": []})
             a.setdefault("transientActivation", {"fps": 105.0, "values": []})
             if not a.get("key") and t.get("key") is not None:   # (djay's key where its library has one, as the deck shows)
@@ -402,7 +428,9 @@ def unanalyzed(d):
                + ("" if six else " Adding the file to djay and loading it on a deck there gives djay's grid too, which gets the downbeats right more often.") + "</p>")
     elif d.get("djay6"):
         why = ("<p><strong>djay Pro 6 has analysed this song,</strong> but it keeps its analysis in a form other apps can't read, so "
-               "there's no beat grid from djay here.</p>")
+               "there's no beat grid from djay here yet.</p><p>Phrase DJ rebuilds djay 6's grid from what djay does keep readable: "
+               "its Magic Cue Points (turn them on in djay), or a hot cue you name <strong>1</strong> on a downbeat, set with "
+               "Quantize on.</p>")
     elif six:
         why = ("<p><strong>This song has no beat grid yet,</strong> and djay can't give it one here: djay Pro 6 keeps the analysis "
                "it makes in a form other apps can't read.</p>")
@@ -1386,6 +1414,243 @@ def watch_status():
             "added": WATCH["added"], "moved": WATCH["moved"], "removed": WATCH["removed"], "every": WATCH_EVERY}
 
 
+DJAY6_SYNC = {"running": False, "again": False}
+DJAY6_LOCK = threading.Lock()
+DJAY6_RUN = threading.Lock()   # (one pass at a time: the background one, or a song just estimated)
+DJAY6_NONE = {}   # uuid -> the (evidence, estimate) signatures djay 6's points gave no grid on: not worked out again till one changes
+
+
+def djay6_sync(uuids=None):
+    """Work out the djay 6 grid (djay_hints) of each song whose djay 6 data, or estimate, changed since its grid was
+    worked out, and save it beside the song's estimate (phrase_grids.set_djay6): the given songs, or every song djay 6
+    has analysed that has no djay 5 grid (LIB.djay6_ev). The library's lists are read again after, when one changed.
+    Returns how many changed."""
+    if not config.drive_ready():
+        return 0
+    with LOCK:
+        evs = dict(LIB.djay6_ev)
+        rows = dict(LIB.by_id)
+        known = LIB.djay5_known
+    changed, kinds = 0, {}
+    with DJAY6_RUN:
+        state = phrase_grids.djay6_state()   # (from each file as it is now, read again only where it changed)
+        todo = list(evs) if uuids is None else [u for u in uuids if u in evs]
+        if uuids is None and known:   # (a song djay 6 no longer has anything readable for, or one with a djay 5 grid: its
+            # djay 6 grid goes. Not while which songs have a djay 5 grid isn't known)
+            todo += [u for u, st in state.items() if st["has"] and u not in evs and u in rows]
+        for u in todo:
+            ev = evs.get(u)
+            s, st = djay_hints.sig(ev), state.get(u) or {}
+            if st.get("has") and st["version"] == djay_hints.ALGO and st["sig"] == s and st["rawSig"] == st["raw"]:
+                continue   # (up to date)
+            if not st.get("has") and (ev is None or DJAY6_NONE.get(u) == (s, st.get("raw"))):
+                continue   # (worked out before, on these points and this estimate: no grid)
+            e = phrase_grids.read(u)
+            raw = e if phrase_grids.has_estimate(e) else None
+            old, rs = (e or {}).get("djay6"), djay_hints.raw_sig(raw)
+            if old and old.get("version") == djay_hints.ALGO and old.get("sig") == s and old.get("rawSig") == rs:
+                continue
+            block = djay_hints.solve(ev, raw)
+            if block is None:
+                DJAY6_NONE[u] = (s, rs)
+                if old is None:
+                    continue
+            t = rows.get(u) or {}
+            try:
+                phrase_grids.set_djay6(u, block, t.get("title"), t.get("artist"))
+            except OSError as err:
+                print(f"djay 6 grid: {t.get('artist')} - {t.get('title')} ({u[:8]}): can't be saved: {err}", file=sys.stderr, flush=True)
+                continue
+            changed += 1
+            kind = block["how"] if block else "removed"
+            kinds[kind] = kinds.get(kind, 0) + 1
+            what = (djay_hints.describe(block) if block else "removed (djay 6's points no longer give one)" if ev else
+                    "removed (its djay 5 grid stays, or djay 6 has nothing readable for it now)")
+            print(f"djay 6 grid: {t.get('artist')} - {t.get('title')} ({u[:8]}): {what}", file=sys.stderr, flush=True)
+    if changed:
+        print(f"djay 6 grids: {changed} changed (" + ", ".join(f"{n} {k}" for k, n in sorted(kinds.items()))
+              + f"); {len(evs)} of the songs djay 6 has analysed have no djay 5 grid", file=sys.stderr, flush=True)
+        with LOCK:
+            LIB.dirty = True
+    return changed
+
+
+def djay6_sync_soon():
+    """djay6_sync for every song djay 6 has analysed, in the background (one at a time: asked again while one runs, it
+    runs once more after)."""
+    with DJAY6_LOCK:
+        if DJAY6_SYNC["running"]:
+            DJAY6_SYNC["again"] = True
+            return
+        DJAY6_SYNC["running"] = True
+
+    def run():
+        while True:
+            try:
+                djay6_sync()
+            except Exception as err:  # noqa: BLE001 - a grid that can't be worked out never stops the library
+                print(f"djay 6 grids: {type(err).__name__}: {err}", file=sys.stderr, flush=True)
+            with DJAY6_LOCK:
+                if not DJAY6_SYNC["again"]:
+                    DJAY6_SYNC["running"] = False
+                    return
+                DJAY6_SYNC["again"] = False
+    threading.Thread(target=run, name="djay6-sync", daemon=True).start()
+
+
+# ---- djay 6's grid, seen in djay (djay_seen.py): the app (DjayLearn.swift) drives djay and reads its waveform
+
+def learn_songs(pid):
+    """A djay playlist's (or folder's) songs for Settings ▸ Library's "Learn grids from djay": each one's uuid, title,
+    artist and whether to learn it: not one with a djay 5 grid (that one stays: djay 6 mostly shows it too), nor one
+    already learned."""
+    with LOCK:
+        LIB.refresh()
+        p = LIB.playlist(pid)
+        by_id = LIB.by_id
+    if not p:
+        return None
+    six = phrase_grids.djay6_summaries()
+    seen = {u for u, e in six.items() if e["how"] == "seen"}
+    again = {u for u in seen if six[u].get("again")}   # (a part unseen, or asked for: learned again)
+    songs = []
+    for u in p["tracks"]:
+        t = by_id.get(u)
+        if t:
+            has = bool(phrase_grids.sections(u))
+            songs.append({"uuid": u, "title": t.get("title"), "artist": t.get("artist"), "djay5": bool(t.get("djay")),
+                          "seen": u in seen, "learn": not t.get("djay") and (u not in seen or u in again), "hasSections": has,
+                          "sections": not has or u in again})
+    # toLearn: songs to visit (a grid to learn, or djay 6's sections to read); seen: grids learned before
+    return {"id": pid, "name": p.get("name"), "songs": songs, "toLearn": sum(s["learn"] or s["sections"] for s in songs),
+            "grids": sum(s["learn"] for s in songs), "seen": sum(s["seen"] for s in songs),
+            "djay5": sum(s["djay5"] for s in songs), "withSections": sum(s["hasSections"] for s in songs)}
+
+
+def learn_identify(pid, title, artist, force=False, yardstick=False):
+    """The song djay shows ({uuid, title, learn}), from its title and artist as read off djay's screen, among the
+    playlist's songs (then the whole library). learn: no djay 5 grid and not learned yet (force: learn it again).
+    sections: djay 6's sections not read yet (force: read them again), for every song, djay 5 grid or not.
+    yardstick (testing: PhraseDJ --djay-learn … yardstick): songs with djay 5's grid too, to score the learner against
+    it; their learned grid is kept but never used (djay 5's comes first)."""
+    d = learn_songs(pid) if pid else None
+    songs = (d or {}).get("songs") or []
+    u = djay_seen.identify(title, artist, songs)
+    if not u:
+        with LOCK:
+            pool = [{"uuid": t["uuid"], "title": t.get("title"), "artist": t.get("artist")} for t in LIB.tracks]
+        u = djay_seen.identify(title, artist, pool)
+    if not u:
+        return {"uuid": None}
+    with LOCK:
+        t = LIB.by_id.get(u) or {}
+    s = next((x for x in songs if x["uuid"] == u), None)
+    six = (phrase_grids.djay6_summaries().get(u) or {})
+    djay5, seen = bool(t.get("djay")), six.get("how") == "seen"
+    force = force or bool(six.get("again"))   # (a part unseen, or Learn djay 6 Grid Again)
+    return {"uuid": u, "title": t.get("title"), "artist": t.get("artist"), "inPlaylist": s is not None,
+            "djay5": djay5, "seen": seen, "learn": (yardstick or not djay5) and (force or not seen),
+            "sections": force or not phrase_grids.sections(u)}
+
+
+LEARN_STATUS: dict = {}   # the app's last word on a run of Learn grids from djay (DjayLearn.swift), with "at"
+
+
+def learn_status():
+    """A run of Learn grids from djay for the activity indicator: while it runs, and a few minutes after it ends."""
+    s = dict(LEARN_STATUS)
+    if not s:
+        return None
+    ended = s.get("state") not in ("running", "paused")
+    if time.time() - s["at"] > (300 if ended else 3600):   # (an app that went away mid-run says nothing more)
+        return None
+    return s
+
+
+def learn_again(uuids):
+    """A song's menu: Learn djay 6 Grid Again. Its learned grid stays in use until the next run of a playlist it's in
+    learns it again. Returns how many songs were marked."""
+    n = 0
+    for u in uuids:
+        e = phrase_grids.read(u) or {}
+        block = e.get("djaySeen")
+        if block and not block.get("again"):
+            phrase_grids.set_seen(u, {**block, "again": True})
+            n += 1
+    with LOCK:
+        LIB.dirty = True
+    return n
+
+
+def learn_song(r):
+    """One song's readings from the app: kept (djay_seen.save_readings), worked out, and saved as its djay 6 grid.
+    Returns what the page shows."""
+    u = str(r.get("uuid") or "")
+    with LOCK:
+        t = LIB.by_id.get(u)
+    if not t:
+        raise ValueError("that song isn't in your library")
+    if not isinstance(r.get("shots"), list) or not r.get("clock0"):
+        raise ValueError("no readings")
+    r["learned"] = djay_seen.stamp()
+    r.pop("songZoom", None)
+    djay_seen.save_readings(r)
+    block = djay_seen.solve(r, djay_seen.session_zoom(r.get("session")))
+    if block and block.get("zoomFrom") == "song":   # (a steady song fits djay's zoom itself: the session's others use it)
+        r["songZoom"] = block["zoom"] / 1000
+        djay_seen.save_readings(r)
+    phrase_grids.set_seen(u, block, t.get("title"), t.get("artist"))
+    what = djay_seen.describe(block) if block else "djay shows no beat grid for it"
+    if isinstance(r.get("sectionBar"), dict):
+        what += "; " + learn_sections(u, r["sectionBar"], (block or {}).get("length") or r.get("clock0"), log=False)["about"]
+    print(f"djay 6 grid: {t.get('artist')} - {t.get('title')} ({u[:8]}): {what}", file=sys.stderr, flush=True)
+    with LOCK:
+        LIB.dirty = True
+    return {"uuid": u, "title": t.get("title"), "ok": bool(block), "about": what, **(djay_seen.summary(block) or {})}
+
+
+def learn_sections(u, bar, length=None, log=True):
+    """djay 6's sections from the app's reading of djay's section bar (djay_seen.sections), each start on the song's beat
+    (the grid it plays on: djay 5's, the one learned from djay 6, or the estimate), kept as the song's djay 6 sections:
+    its sections wherever you haven't made your own (phrasing/analyze.py). Returns what the page shows."""
+    with LOCK:
+        t = LIB.by_id.get(u)
+    if not t:
+        raise ValueError("that song isn't in your library")
+    seen = (phrase_grids.read(u) or {}).get("djaySeen") or {}
+    length = length or seen.get("length") or t.get("duration")
+    block = djay_seen.sections(bar, float(length or 0), current_grid(u).get("beats") or None)
+    phrase_grids.set_sections(u, block, t.get("title"), t.get("artist"))
+    what = djay_seen.describe_sections(block)
+    if log:
+        print(f"djay 6 sections: {t.get('artist')} - {t.get('title')} ({u[:8]}): {what}", file=sys.stderr, flush=True)
+    return {"uuid": u, "title": t.get("title"), "ok": bool(block and block["sections"]), "about": what}
+
+
+def learn_finish(session):
+    """The session's songs worked out again with its zoom, now that every song is in (a song learned early had only its
+    own seek 0/1 pair, or the few songs before it). Returns how many changed."""
+    zoom = djay_seen.session_zoom(session)
+    changed = 0
+    for r in djay_seen.all_readings():
+        if r.get("session") != session or not zoom:
+            continue
+        old = (phrase_grids.read(r["uuid"]) or {}).get("djaySeen")
+        block = djay_seen.solve(r, zoom)
+        if block and old and block["beats"] == old.get("beats"):
+            continue
+        with LOCK:
+            t = LIB.by_id.get(r["uuid"]) or {}
+        phrase_grids.set_seen(r["uuid"], block, t.get("title"), t.get("artist"))
+        changed += 1
+    if changed:
+        print(f"djay 6 grids seen in djay: {changed} worked out again with the session's zoom ({zoom * 1000:.4f} ms per pixel)",
+              file=sys.stderr, flush=True)
+        with LOCK:
+            LIB.dirty = True
+    return changed
+
+
 def _no_djay_grid(uuid):
     return not ((dx.analysis(uuid, full=False) or {}).get("beatGrid") or {}).get("beats")
 
@@ -1405,6 +1670,8 @@ def estimate_candidates():
         analysed = set()
     algo = config.grids()["algorithm"]
     made = {u for u, e in phrase_grids.summaries().items() if e.get("trusted") or e.get("algorithm") == algo}
+    if config.grids().get("useDjay", True):   # (djay 6's own grid, seen or rebuilt: no estimate needed)
+        made |= {u for u, e in phrase_grids.djay6_summaries().items() if e["how"] in phrase_grids.EXACT}
     with LOCK:
         rows = [t for t in LIB.tracks if t["uuid"] not in analysed and t["uuid"] not in made]
     return [t["uuid"] for t in rows if _est_file(t)]
@@ -1418,12 +1685,13 @@ def estimate_request(uuids, urgent=False):
     with LOCK:
         by_id = LIB.by_id
     added = dict.fromkeys(uuids)
+    rebuilt = {u for u, e in phrase_grids.djay6_summaries().items() if e["how"] in phrase_grids.EXACT}
     for u in added:
         t = by_id.get(u)
         if not t:
             raise ValueError("that song isn't in your library")
-        if config.grids().get("useDjay", True) and not _no_djay_grid(u):
-            raise ValueError("that song has djay's grid, which is kept (Settings ▸ Library can prefer Phrase DJ's own)")
+        if config.grids().get("useDjay", True) and (not _no_djay_grid(u) or u in rebuilt):
+            raise ValueError(f"that song has {'djay 6' if u in rebuilt else 'djay'}'s grid, which is kept (Settings ▸ Library can prefer Phrase DJ's own)")
         if not _est_file(t):
             raise ValueError("this song's file isn't on this Mac: is its drive connected?")
     with EST_COND:
@@ -1460,13 +1728,14 @@ def analyse_request(uuids, urgent=False):
     with LOCK:
         by_id = LIB.by_id
     made = phrase_grids.summaries()
+    rebuilt = {u for u, e in phrase_grids.djay6_summaries().items() if e["how"] in phrase_grids.EXACT}   # (djay 6's own grid: no estimate needed)
     out = {"queued": 0, "hasGrid": 0, "estimated": 0, "noFile": 0, "gone": 0}
     need = []
     for u in dict.fromkeys(u for u in uuids if isinstance(u, str)):
         t = by_id.get(u)
         if not t:
             out["gone"] += 1
-        elif not _no_djay_grid(u):
+        elif not _no_djay_grid(u) or u in rebuilt:
             out["hasGrid"] += 1
         elif u in made:
             out["estimated"] += 1
@@ -1581,6 +1850,10 @@ def _est_one(p, uuid, t):
         return True
     phrase_grids.save(uuid, a["grid"], t.get("title"), t.get("artist"))
     print(f"grid estimate: {t.get('artist')} - {t.get('title')} ({uuid[:8]}): {a['grid']['bpm']} BPM, {a['grid'].get('picked')}'s grid", file=sys.stderr, flush=True)
+    if uuid in LIB.djay6_ev:   # (djay 6's points, on the new estimate; the song's row read again, from the grid that wins)
+        djay6_sync([uuid])
+        with LOCK:
+            LIB.dirty = True
     with LOCK:
         t.update(bpm=a["grid"]["bpm"], bpm0=a["grid"]["bpm"], estimated=True, phaseShare=a["grid"].get("phaseShare"), barsClean=a["grid"].get("barsClean"),
                  picked=a["grid"].get("picked"), review=a["grid"].get("review"))
@@ -2119,6 +2392,20 @@ def grid_check_of(t, edit=None):
     edit = edit or {}
     if edit.get("confirmed"):
         return None
+    six = t.get("grid6")   # (djay 6's grid: djay_hints)
+    if six in phrase_grids.EXACT:   # (djay 6's own grid: seen in djay, or rebuilt from its Magic Cues and BPM)
+        return None
+    if six in ("pinned", "voted"):
+        return {"level": 2, "label": "Likely right", "why": f"djay 6 set beat 1: {t.get('grid6About')}."}
+    tip = (" Or in djay 6, with Quantize on, set a hot cue named 1 on a downbeat: Phrase DJ then takes djay's grid."
+           if t.get("djay6") and not six else "")
+    c = _estimate_check(t)
+    if c and tip:
+        c["why"] += tip
+    return c
+
+
+def _estimate_check(t):
     if t.get("estimated"):
         share = t.get("phaseShare") or 0
         if t.get("picked") == "beatgrid":
@@ -2292,6 +2579,7 @@ def playlist_detail(pid, without=()):
                       "key": t.get("key"), "estimated": t.get("estimated"), "keyEstimated": t.get("keyEstimated"), "own": t.get("own"), "rating": t.get("rating"), "plays": t.get("plays"), "duration": t.get("duration"),
                       "stem": st.get(u), "playable": u in by_id and (st.get(u) == "done" or source is not None),
                       "pct": j.get("pct") if st.get(u) == "running" else None, "edited": u in ed, "djay": t.get("djay"), "djay6": t.get("djay6"),
+                      "grid6": t.get("grid6"), "grid6About": t.get("grid6About"),
                       **({"mine": t["mine"], "djayInfo": t.get("djayInfo")} if t.get("mine") else {}),
                       "file": source, **({"check": checks[u]} if u in checks else {})})
     divs, style = sidebar.dividers(p["id"])
@@ -2374,7 +2662,8 @@ def activity():
         by_id = LIB.by_id
     named = lambda u: {k: (by_id.get(u) or {}).get(k) for k in ("title", "artist")}
     est.update(song=named(est["current"]) if est["current"] else None, failedItems=[{"uuid": u, **named(u), "error": e} for u, e in failed])
-    return {"stems": stems_queue(), "grids": est, "spotify": spotify_sync.job() if spotify_sync else None, "liveAdvice": live_advice()}
+    return {"stems": stems_queue(), "grids": est, "spotify": spotify_sync.job() if spotify_sync else None, "liveAdvice": live_advice(),
+            "djayLearn": learn_status()}
 
 
 def stems_queue():
@@ -3117,8 +3406,9 @@ def setup_status():
                      "library": lib, "metadata": meta, "libraryFound": found, "metadataFound": os.path.isdir(meta),
                      "metadataAllowed": allowed, "analysed": analysed, "lastSaved": saved, "app": app, "cueWritesBlocked": djay_cues.version_problem(app),
                      "running": djay_cues.djay_running(), "defaultLibrary": config.DJAY_LIBRARY, "defaultMetadata": config.DJAY_METADATA,
-                     "noGrid": sum(t["uuid"] not in analysed_ids and not t.get("estimated") for t in LIB.tracks) if in_use else 0,
+                     "noGrid": sum(t["uuid"] not in analysed_ids and not t.get("estimated") and not t.get("grid6") for t in LIB.tracks) if in_use else 0,
                      "djay6": djay6_in_use(), "djay6Only": sum(1 for t in LIB.tracks if t.get("djay6")) if in_use else 0,
+                     "djay6Grids": sum(1 for t in LIB.tracks if t.get("grid6") in ("seen", "rebuilt", "pinned")) if in_use else 0,
                      "tracks": len(LIB.tracks) if in_use else 0, "playlists": len(LIB.playlists) if in_use else 0},
             "data": {"root": root, "default": config.DEFAULT_DATA_ROOT, "exists": os.path.isdir(root), "writable": _writable(root),
                      "free": free, "driveReady": config.drive_ready(), "inUse": os.path.realpath(root) == os.path.realpath(config.STEMS_ROOT)},
@@ -3587,8 +3877,8 @@ class Handler(BaseHTTPRequestHandler):
                     out["cues"], out["cuesMine"] = mc, True
                 edit = grid_edits.load_edit(m.group(1))
                 c = grid_check_of(t, edit)
-                if t.get("estimated"):
-                    out["gridSource"] = "estimate"
+                if t.get("grid6") or t.get("estimated"):
+                    out["gridSource"] = "djay6" if t.get("grid6") else "estimate"
                     if t.get("keyEstimated"):
                         out["keyEstimate"] = t.get("key")
                 if c:   # (a confirmed grid needs no warning)
@@ -3643,6 +3933,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(dragged_playlist()))
         if u.path == "/api/playlists":
             return self.send(200, json.dumps(playlists_summary()))
+        if u.path == "/api/djay-learn":   # ?playlist=<djay playlist or folder id>: its songs, which to learn
+            d = learn_songs(q.get("playlist", [""])[0].upper())
+            return self.send(200 if d else 404, json.dumps(d or {"error": "no such playlist in djay"}))
         if u.path == "/api/sidebar":
             return self.send(200, json.dumps(sidebar_summary()))
         if u.path == "/api/history":
@@ -3878,6 +4171,33 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, json.dumps({"error": str(e)}))
             except Exception as e:  # noqa: BLE001 - a plist we can't read
                 return self.send(400, json.dumps({"error": f"couldn't read it: {e}"}))
+        if path.startswith("/api/djay-learn/"):   # Settings ▸ Library ▸ Learn grids from djay (the app: DjayLearn.swift)
+            try:
+                body = self.json_body()
+                if path == "/api/djay-learn/identify":   # {playlist, title, artist[, force, yardstick]}
+                    return self.send(200, json.dumps(learn_identify(str(body.get("playlist") or ""), str(body.get("title") or ""),
+                                                                    str(body.get("artist") or ""), bool(body.get("force")),
+                                                                    bool(body.get("yardstick")))))
+                if path == "/api/djay-learn/song":   # one song's readings (djay_seen)
+                    return self.send(200, json.dumps(learn_song(body)))
+                if path == "/api/djay-learn/sections":   # {uuid, bar}: djay 6's sections only (a song keeping djay 5's grid)
+                    return self.send(200, json.dumps(learn_sections(str(body.get("uuid") or ""), body.get("bar") or {})))
+                if path == "/api/djay-learn/status":   # the app's progress, for the activity indicator
+                    LEARN_STATUS.clear()
+                    LEARN_STATUS.update({k: body.get(k) for k in ("state", "msg", "learned", "sections", "skipped", "missed", "step", "songs", "last")},
+                                        at=time.time())
+                    return self.send(200, "{}")
+                if path == "/api/djay-learn/clear":   # the activity indicator's Clear all: a run that has ended
+                    if LEARN_STATUS.get("state") not in ("running", "paused"):
+                        LEARN_STATUS.clear()
+                    return self.send(200, "{}")
+                if path == "/api/djay-learn/again":   # {uuids}: learn these songs again in the next run
+                    return self.send(200, json.dumps({"marked": learn_again([str(u) for u in body.get("uuids") or []])}))
+                if path == "/api/djay-learn/finish":   # {session}
+                    return self.send(200, json.dumps({"changed": learn_finish(str(body.get("session") or ""))}))
+                return self.send(404, json.dumps({"error": "no such request"}))
+            except (ValueError, TypeError, KeyError, OSError) as e:
+                return self.send(400, json.dumps({"error": str(e)}))
         if path == "/api/onelibrary/export":   # {root, ids: sidebar playlists and folders}
             try:
                 body = self.json_body()

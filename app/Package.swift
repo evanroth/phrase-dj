@@ -22,7 +22,9 @@ let package = Package(
         .target(name: "CShm", path: "Sources/CShm"),
         .target(name: "DeckEngine", dependencies: ["CStretch", "CShm", .product(name: "Atomics", package: "swift-atomics")],
                 swiftSettings: concurrency),
-        .executableTarget(name: "PhraseDJ", dependencies: ["DeckEngine", .product(name: "Sparkle", package: "Sparkle")],
+        // djay Pro's waveform read off a capture of its window (Learn grids from djay: DjayLearn.swift)
+        .target(name: "DjayReader", swiftSettings: concurrency),
+        .executableTarget(name: "PhraseDJ", dependencies: ["DeckEngine", "DjayReader", .product(name: "Sparkle", package: "Sparkle")],
                           swiftSettings: concurrency,
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .executableTarget(name: "deckcheck", dependencies: ["DeckEngine"], swiftSettings: concurrency),
@@ -30,6 +32,7 @@ let package = Package(
         .executableTarget(name: "mapcheck", dependencies: ["DeckEngine"], swiftSettings: concurrency),
         .executableTarget(name: "reccheck", dependencies: ["DeckEngine"], swiftSettings: concurrency),
         .executableTarget(name: "livecheck", dependencies: ["DeckEngine"], swiftSettings: concurrency),
+        .executableTarget(name: "seencheck", dependencies: ["DjayReader"], swiftSettings: concurrency),
     ],
     swiftLanguageModes: [.v5]
 )
