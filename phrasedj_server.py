@@ -2796,27 +2796,40 @@ def save_edits(uuid, body):
 
 # ---- DJSON (djson/SPEC.md): a song's data exported as a file, and a file read back as proposals you accept. The library
 # lock is held only for reading the library; hashing the audio (ffmpeg, the whole file) runs outside it.
-def djson_export(uuid):
+def djson_full(uuid):
+    """(the song's DJSON document with its audio's hashes, its audio file), or (None, None) for no such song."""
     import djson_phrase as dp
-    if not config.drive_ready():
-        raise ValueError(f"{config.drive_label()} isn't connected, so the DJSON file can't be saved right now")
     with LOCK:
         doc, path = dp.export(LIB.db, uuid, hash_audio=False), dp.audio_path(LIB.db, uuid)
         t = LIB.by_id.get(uuid, {})
     if not doc:
-        raise ValueError("no such song")
+        return None, None
     tags = (doc.get("audio") or {}).get("tags")
     if isinstance(tags, dict) and t.get("mine"):   # (your title / artist: song_edits)
         for k in ("title", "artist"):
             if k in t["mine"] and t.get(k):
                 tags[k] = t[k]
-    doc = dp.with_audio(doc, path)
+    return dp.with_audio(doc, path), path
+
+
+def djson_export(uuid):
+    import djson_phrase as dp
+    import djson_share
+    if not config.drive_ready():
+        raise ValueError(f"{config.drive_label()} isn't connected, so the DJSON file can't be saved right now")
+    doc, path = djson_full(uuid)
+    if not doc:
+        raise ValueError("no such song")
     problems = dp.djson.check(doc)
     if problems:
         raise ValueError("not written: " + "; ".join(problems))
     out, why = dp.save_beside(doc, path, uuid)
+    shared = djson_share.shareable(doc)
+    if djson_share.enabled() and shared[0]:
+        djson_share.share(uuid, lambda u: djson_full(u)[0])
     return {"path": out, "beside": why is None, "why": why, "hashed": bool(doc["audio"].get("hashes")),
-            "claims": [c["type"] for c in doc["claims"]]}
+            "claims": [c["type"] for c in doc["claims"]], "share": djson_share.enabled(),
+            "shared": [c["type"] for c in shared[0]["claims"]] if shared[0] else [], "notShared": shared[1]}
 
 
 def djson_found(uuid):
@@ -2827,7 +2840,7 @@ def djson_found(uuid):
         path = dp.audio_path(LIB.db, uuid)
     f, where = dp.find_sidecar(path, uuid)
     if not f:
-        return {"path": None}
+        return djson_found_db(uuid, path)
     out = {"path": f, "where": where}
     try:
         r = djson_preview(uuid, dp.djson.load(f))
@@ -2835,7 +2848,40 @@ def djson_found(uuid):
         return {**out, "error": f"it couldn't be read ({e})"}
     if "error" in r:
         return {**out, "error": r["error"]}
-    return {**out, "match": r.get("match"), "differs": [c["type"] for c in r["claims"] if not c["same"] and c.get("canAccept")]}
+    differs = [c["type"] for c in r["claims"] if not c["same"] and c.get("canAccept")]
+    if not differs:   # (the song's own file says what it has: the database may still know better)
+        db = djson_found_db(uuid, path)
+        if db.get("db"):
+            return db
+    return {**out, "match": r.get("match"), "differs": differs}
+
+
+def djson_found_db(uuid, path):
+    """Settings ▸ Metadata ▸ Share meta data: the song in the DJSON database (djson_share.lookup), when it's there and
+    says something different from what the song has. Hashing the audio (about a second, once) happens only while the
+    database has songs; the server is asked only about a song that's in its index."""
+    import djson_phrase as dp
+    import djson_share
+    if not djson_share.enabled() or not path:
+        return {"path": None}
+    try:
+        if not djson_share.index():
+            return {"path": None}
+        doc = djson_share.lookup(dp.song_hashes(path))
+    except Exception as e:   # (the network, the audio: never in the way of opening the song)
+        print(f"djson share: lookup {uuid}: {e}", file=sys.stderr, flush=True)
+        return {"path": None}
+    if not doc or djson_share.only_ours(doc):
+        return {"path": None}
+    r = djson_preview(uuid, doc)
+    if "error" in r:
+        return {"path": None}
+    differs = [c["type"] for c in r["claims"] if not c["same"] and c.get("canAccept")]
+    if not differs:
+        return {"path": None}
+    st = {c["type"]: c.get("status") for c in doc.get("claims") or []}
+    return {"path": None, "db": True, "doc": doc, "differs": differs, "status": {k: st.get(k) for k in differs},
+            "url": f"{djson_share.SITE}/db/{djson_share.packets_hash(doc)}"}
 
 
 # ---- DJSON for many songs: a playlist, a selection or the whole library, in the background (one song at a time: each is
@@ -2883,17 +2929,23 @@ def djson_one(uuid, only_existing=False):
 
 
 def djson_touch(uuid):
-    """After a grid or section change: the song's DJSON file again, if Phrase DJ wrote one and the setting is on."""
-    if not djson_auto():
+    """After a grid or section change: the song's DJSON file again, if Phrase DJ wrote one and the setting is on; and
+    shared with the DJSON database, if that's on (whether or not the song has a file)."""
+    import djson_share
+    auto, share = djson_auto(), djson_share.enabled()
+    if not auto and not share:
         return
     def go():
         DJSON_TOUCHED.pop(uuid, None)
-        try:
-            r = djson_one(uuid, only_existing=True)
-            if r["result"] == "written":
-                print(f"djson: updated {r['file']}", file=sys.stderr, flush=True)
-        except Exception as e:   # (an update never gets in the way of the edit itself)
-            print(f"djson: couldn't update {uuid}: {e}", file=sys.stderr, flush=True)
+        if auto:
+            try:
+                r = djson_one(uuid, only_existing=True)
+                if r["result"] == "written":
+                    print(f"djson: updated {r['file']}", file=sys.stderr, flush=True)
+            except Exception as e:   # (an update never gets in the way of the edit itself)
+                print(f"djson: couldn't update {uuid}: {e}", file=sys.stderr, flush=True)
+        if share:
+            djson_share.share(uuid, lambda u: djson_full(u)[0])
     old = DJSON_TOUCHED.get(uuid)
     if old:
         old.cancel()
@@ -3438,8 +3490,9 @@ def _djson_info(root):
         count = sum(n.endswith(".djson") for n in os.listdir(d))
     except OSError:
         count = 0
+    import djson_share
     return {"dir": d, "meta": meta, "exists": os.path.isdir(d), "metaExists": os.path.isdir(meta), "count": count,
-            "autoUpdate": djson_auto(), "edited": len(djson_edited()), "tracks": len(LIB.tracks)}
+            "autoUpdate": djson_auto(), "edited": len(djson_edited()), "tracks": len(LIB.tracks), "share": djson_share.status()}
 
 
 def _restart_server():
@@ -3504,8 +3557,12 @@ def save_setup(body):
         s["watchFolders"] = got
         WATCH["seen"].clear()
         WATCH["wake"].set()   # (looked at at once)
-    if "autoUpdate" in (body.get("djson") or {}):
-        s["djson"] = {**(s.get("djson") or {}), "autoUpdate": bool(body["djson"]["autoUpdate"])}
+    for k in ("autoUpdate", "share"):   # (share: Share meta data, the DJSON database)
+        if k in (body.get("djson") or {}):
+            s["djson"] = {**(s.get("djson") or {}), k: bool(body["djson"][k])}
+    if (body.get("djson") or {}).get("share"):
+        import djson_share
+        threading.Thread(target=djson_share.index, kwargs={"force": True}, daemon=True).start()   # (ready for the next song)
     grids = dict(s["grids"])   # {useDjay, algorithm, auto}: how songs get their beat grids (config.grids)
     for k in ("useDjay", "auto"):
         if k in (body.get("grids") or {}):
@@ -3841,6 +3898,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.audio(parts[2])
         if u.path == "/api/djson/bulk":
             return self.send(200, json.dumps(djson_bulk_status()))
+        if u.path == "/api/djson/share":   # Settings ▸ Metadata ▸ Share meta data: what's been shared, what's waiting
+            import djson_share
+            return self.send(200, json.dumps(djson_share.status()))
         m = re.fullmatch(r"/api/djson/([0-9a-f]{32})/found", u.path)
         if m:   # PHRASE EDITOR: the song's own DJSON file (beside it), and whether it differs
             try:

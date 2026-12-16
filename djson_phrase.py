@@ -538,7 +538,10 @@ def claim_of(doc, kind):
 def who(claim):
     p = claim.get("provenance") or {}
     by = {"human-edited": "edited by hand", "human-confirmed": "checked by hand", "machine": "from analysis", "imported": "imported",
-          "consensus": "consensus"}.get(p.get("kind"), p.get("kind") or "?")
+          "consensus": "pooled"}.get(p.get("kind"), p.get("kind") or "?")
+    if p.get("kind") == "consensus":   # (a DJSON database's answer: how many sources gave it)
+        n = (claim.get("support") or {}).get("independentSources") or 0
+        return f"{by} from {n} source{'' if n == 1 else 's'}" if n else by
     name = ((p.get("analyzer") or {}).get("name") or (p.get("tool") or {}).get("name"))
     return f"{by}{f' ({name})' if name else ''}"
 

@@ -112,8 +112,6 @@ section.mix .sub { margin: 6px 0 -2px; font: 600 13px var(--body); color: var(--
 #sp-list, #sp-tracks { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 8px; max-width: 100%; max-height: 18em; overflow: auto; }
 #sp-list[hidden], #sp-tracks[hidden] { display: none; }
 #sp-acct select { width: auto; }
-.row.future > .lab, .row.future .ctl > :not(.tag) { opacity: 0.5; }
-.row.future input { cursor: not-allowed; }
 .tag { font: 600 10.5px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; }
 .help ul { margin: 4px 0 6px; padding-left: 18px; }
 .help li { margin: 1px 0; }
@@ -735,28 +733,31 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
           <div class="unit" id="djson-bulk-note" role="status" aria-live="polite"></div></div>
         <div class="help">Writes each song's DJSON file beside it, as when you export one in Phrase editor. Each song's audio is read once for its fingerprint (about a second a song), so the whole library takes a while: it runs in the background, and you can keep playing. Running it again is quick, since only what changed is written. A song that already has a DJSON file from another computer or app is left alone and listed here. For one playlist, right-click it in a library list; for chosen songs, right-click them. "Songs you've fixed" are those with your own grid or section edits: the part no analysis can redo.</div>
       </div>
-      <div class="row future">
-        <label for="djson-share">Share meta data</label>
-        <div class="ctl"><input type="checkbox" id="djson-share" disabled aria-describedby="djson-share-help"> <span class="tag">Future development</span></div>
-        <div class="help" id="djson-share-help">Not working yet: nothing is uploaded, and nothing leaves this Mac. The idea for later is a shared, open database where DJs pool their beat grids and sections, so a song someone has already fixed comes in fixed for you. It would be off unless you turn it on.
-          <div><b>What would be shared</b> (only songs you've analysed or fixed, and only if you turn this on):</div>
+      <div class="row">
+        <label for="djson-share">Share meta data <span class="tag">Beta</span></label>
+        <div class="ctl lib-paths"><div><input type="checkbox" id="djson-share" aria-describedby="djson-share-help"> <a id="djson-site" target="_blank" rel="noopener"></a></div>
+          <div class="unit" id="djson-share-note" role="status" aria-live="polite"></div></div>
+        <div class="help" id="djson-share-help">Experimental. Connects Phrase DJ to the <b>DJSON database</b>, a shared, open collection of beat grids and sections that DJs pool, so a song someone has already fixed comes in fixed for you. Off unless you turn it on. The database is new: it and the way it works may change, and while it's in beta it may be reset.
+          <div><b>Looking songs up:</b> when you open a song in PHRASE EDITOR, Phrase DJ checks whether the database has it, by a fingerprint of the audio. It keeps its own copy of the database's list of fingerprints (refreshed every hour) and matches your songs against it here, so the server never learns what's in your library: it's asked only about songs it already has. When the database has a different beat grid or sections, the DJSON button shows a dot. Nothing changes unless you review it and accept.</div>
+          <div><b>Sharing:</b> when you export a song (Phrase editor ▸ DJSON), or fix its beat grid or sections, its shareable data is sent to djson.evan-roth.com, one song at a time in the background. It shows up there within a few minutes, marked <i>unverified</i> until a second DJ's data agrees with it. Only songs with a title and an artist are shared (an untagged file is often a recording of your own), and only those you export or fix: exporting many songs at once doesn't share them. Each song is sent again only when what would be sent changes.</div>
+          <div><b>What's shared</b> (public, under CC0: anyone can search the database and download all of it):</div>
           <ul>
             <li>Beat grids: where the beats fall, BPM and time signature</li>
             <li>Key</li>
             <li>Where sections start and their types (intro, verse, chorus, drop…)</li>
             <li>Musical events: where drums, bass and vocals come in</li>
-            <li>Whether each was set by hand or by analysis, and how confident it is</li>
-            <li>A fingerprint of the audio (a hash of its encoded data), so others with the same file can match it, plus the app's name and version</li>
+            <li>Whether each was set by hand or by analysis, which app and analyser made it (djay Pro, Phrase DJ), and how confident it is</li>
+            <li>A fingerprint of the audio (a hash of its encoded data), its format, and the song's title and artist</li>
           </ul>
-          <div><b>What would never be shared:</b></div>
+          <div><b>What's never shared:</b></div>
           <ul>
             <li>The audio itself</li>
             <li>File names, folders and anything else about your Mac</li>
             <li>Your library, playlists and play history</li>
             <li>Hot cues and loops (personal, so they stay private)</li>
-            <li>Your section notes and colours</li>
-            <li>djay's internal song IDs, and grids that come only from djay's analysis (until djay's terms are checked)</li>
+            <li>Your section notes and colours, djay's song IDs, and when you made each edit</li>
           </ul>
+          <div><b>Anonymous:</b> no account. This Mac makes a random key the first time it shares, and the database keeps only a fingerprint of it, so your shares count as one source; nothing published names you. Your address is used only to limit how many songs one sender can send in an hour, and isn't kept. Turning sharing off stops sending at once; what's been shared stays in the database and in downloads others have made.</div>
         </div>
       </div>
     </section>
@@ -1072,8 +1073,8 @@ $("lib-meta-show").onclick = () => post({ cmd: "app.reveal", path: SETUP && SETU
 $("data-show").onclick = () => post({ cmd: "app.reveal", path: SETUP && SETUP.data.root });
 $("lib-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-djay", files: true, prompt: "Use this library", start: SETUP && SETUP.djay.library });
 $("data-choose").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-data", prompt: "Use this folder", start: SETUP && SETUP.data.root });
-// ---- Metadata: DJSON (the repo, where exports go; sharing is future development: the toggle stays off and disabled)
-const DJSON_REPO = "https://github.com/evanroth/phrase-dj/tree/main/djson";
+// ---- Metadata: DJSON (the repo, where exports go, and Share meta data: the DJSON database, djson_share.py)
+const DJSON_REPO = "https://github.com/evanroth/djson";
 $("djson-repo").href = DJSON_REPO; $("djson-repo").textContent = DJSON_REPO.replace(/^https:\/\//, "");
 // links to the web (the DJSON repo, evan-roth.com): in the app, the browser opens them (the app's web view opens no new windows)
 document.addEventListener("click", e => {
@@ -1081,6 +1082,28 @@ document.addEventListener("click", e => {
   if (a && NATIVE && /^https?:/.test(a.href)) { e.preventDefault(); post({ cmd: "cast.openURL", url: a.href }); }
 });
 $("djson-auto").onchange = e => libSave({ djson: { autoUpdate: e.target.checked } }, $("djson-auto-note"));
+$("djson-share").onchange = e => {
+  if (e.target.checked && !confirm("Share meta data with the DJSON database (beta)?\n\nSongs you export or fix send their beat grid, key, sections and musical events, with an audio fingerprint, title and artist, to djson.evan-roth.com, where they're public (CC0). Never your audio, file names, library or hot cues.\n\nSongs you open are also looked up there, and anything different is offered for you to review.")) { e.target.checked = false; return; }
+  libSave({ djson: { share: e.target.checked } }, $("djson-share-note")).then(djsonShareShow);
+};
+// what's been shared: shown while the page is open, checked every few seconds while songs wait to be sent
+let djsonShareT = 0;
+function djsonShareShow() {
+  clearTimeout(djsonShareT);
+  return fetch("/api/djson/share", { cache: "no-store" }).then(r => r.json()).then(j => {
+    $("djson-share").checked = !!j.on;
+    const a = $("djson-site"); a.href = j.site; a.textContent = j.site.replace(/^https:\/\//, "");
+    const bits = [];
+    if (j.shared) bits.push(`${j.shared.toLocaleString()} song${j.shared === 1 ? "" : "s"} shared from this Mac`);
+    if (j.queued) bits.push(`${j.queued} waiting to be sent`);
+    if (j.songs) bits.push(`the database has ${j.songs.toLocaleString()} songs`);
+    if (j.paused) bits.push(`paused until ${new Date(j.paused * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: the database asked to slow down`);
+    if (j.lastError) bits.push(j.lastError);
+    $("djson-share-note").textContent = j.on ? (bits.join(" · ") || "On: nothing shared yet") : (j.shared ? `Off · ${bits[0]} before` : "");
+    if (j.on && j.queued) djsonShareT = setTimeout(djsonShareShow, 3000);
+  }).catch(() => {});
+}
+djsonShareShow();
 // whole-library DJSON export: started here (or a playlist's, from a library list), its progress shown while it runs
 let djsonT = 0;
 function djsonBulkShow(j) {
