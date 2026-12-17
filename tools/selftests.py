@@ -43,6 +43,7 @@ TESTS = [
     ("autocues", "/twodeck?selftest=autocues&a={a}", 15),
     ("hotcue", "/twodeck?selftest=hotcue&a={a}", 25),
     ("pretrigger", "/twodeck?selftest=pretrigger&a={a}&b={b}&play=1", 45),
+    ("syncpitch", "/twodeck?selftest=syncpitch&a={a}&b={b}", 20),
     ("drag", "/twodeck?selftest=drag&b={b}&playb=1", 20),
     ("loop", "/twodeck?selftest=loop&a={a}&wave=scroll&n=16", 45),
     ("keysync", "/twodeck?selftest=keysync&a={a}&b={b}", 25),
