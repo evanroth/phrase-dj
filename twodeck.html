@@ -1862,11 +1862,15 @@ function setSync(k, on) {
   }
   renderTransport(k);
 }
-function setPitch(k, pct) {
+// from: where the fader was before this move (the screen's, a controller's). A synced deck's fader then moves the
+// tempo by as much as it moved, from where the deck is: synced, its speed can be outside its own fader's range (×2 of
+// a master pitched down), where a fader's place can't say its speed. Without it, the fader's place is the speed
+function setPitch(k, pct, from) {
   const dk = D[k], o = leadOf(k);
   if (dk.sync && dk.info && o >= 0) {
     // a synced deck's fader moves everyone's tempo: the master goes to the speed that puts this deck there
-    const want = 1 + pct / 100, mr = want * bpmOf(k) / (mulOf(k) * bpmOf(o));
+    const want = from != null ? matchRate(k) * (1 + pct / 100) / (1 + from / 100) : 1 + pct / 100;
+    const mr = want * bpmOf(k) / (mulOf(k) * bpmOf(o));
     D[o].pitch = Math.max(-D[o].range, Math.min(D[o].range, (mr - 1) * 100));
     post({ cmd: "dd.pitch", deck: o, rate: pitchRate(o) });
     for (const j of followers()) { post({ cmd: "dd.pitch", deck: j, rate: matchRate(j) }); renderTransport(j); }
@@ -1875,6 +1879,12 @@ function setPitch(k, pct) {
   dk.pitch = pct; post({ cmd: "dd.pitch", deck: k, rate: pitchRate(k) });
   if (k === LEAD) for (const j of followers()) { post({ cmd: "dd.pitch", deck: j, rate: matchRate(j) }); renderTransport(j); }   // the synced decks' own speeds follow
   renderTransport(k);
+}
+// the tempo up or down by d percent of this deck's speed: synced, from the speed it plays at (its own pitch is stale)
+function nudgePitch(k, d) {
+  const dk = D[k];
+  if (dk.sync && dk.info && leadOf(k) >= 0) { const cur = pitchShown(k); setPitch(k, cur + d, cur); }
+  else setPitch(k, Math.max(-dk.range, Math.min(dk.range, (dk.pitch || 0) + d)));
 }
 // LOOP: from the current beat (on the beat with beat lock) for loopN beats
 function setLoop(k, on) {
@@ -2588,7 +2598,10 @@ function buildDeck(k) {
   });
   renderFX(k);
   const pr = el.querySelector(".pitch input");
-  pr.oninput = () => setPitch(k, +pr.value);
+  let prWas = null;   // (the fader's place before each move: see setPitch)
+  pr.addEventListener("pointerdown", () => { prWas = +pr.value; });
+  pr.addEventListener("focus", () => { prWas = +pr.value; });
+  pr.oninput = () => { const v = +pr.value, was = prWas; prWas = v; setPitch(k, v, was); };
   pr.ondblclick = () => setPitch(k, 0);
   if (FOUR && window.ResizeObserver) new ResizeObserver(() => el.style.setProperty("--stemh", el.querySelector(".stemrow").offsetHeight + "px")).observe(el.querySelector(".stemrow"));
   const kl = el.querySelector(".pitch .kl");
@@ -3679,7 +3692,7 @@ function midiAction(d) {
     case "start": if (dk.info) seekTo(k, 0); break;
     case "sync": setSync(k, !dk.sync); break;
     case "syncOff": setSync(k, false); break;
-    case "pitch": setPitch(k, (v - 0.5) * 2 * dk.range); break;   // (0 at the top: slower, as on a turntable)
+    case "pitch": { const p = (v - 0.5) * 2 * dk.range; setPitch(k, p, dk.ctlPitch); dk.ctlPitch = p; break; }   // (0 at the top: slower, as on a turntable; ctlPitch: where the controller's fader was)
     case "range": { const R = [8, 16, 50]; setTempoRange(R.find(x => x > dk.range) ?? R[0]); break; }   // (the Rane's: ±8, 16, 50%)
     case "bend": {   // held: a little faster / slower (3%), back when let go
       if (v) { BEND[k] = v > 0 ? 1.03 : 0.97; post({ cmd: "dd.pitch", deck: k, rate: pitchRate(k) * BEND[k] }); }
@@ -3781,16 +3794,16 @@ function midiAction(d) {
     case "keyReset": key(k, 0); break;
     // (an endless knob: v its clicks, + up / − down, times what the mapping sets a click's worth)
     case "keyTurn": if (v) key(k, dk.key + Math.sign(v) * Math.max(1, Math.round(Math.abs(v)))); break;
-    case "tempoTurn": if (v) { setPitch(k, Math.max(-dk.range, Math.min(dk.range, (dk.pitch || 0) + v))); renderTransport(k); } break;   // (v: ± percent)
-    case "bpmTurn": { const b = bpmOf(k); if (!b || !v) break; setPitch(k, Math.max(-dk.range, Math.min(dk.range, (dk.pitch || 0) + v / b * 100))); renderTransport(k); break; }   // (v: ± BPM)
+    case "tempoTurn": if (v) { nudgePitch(k, v); renderTransport(k); } break;   // (v: ± percent)
+    case "bpmTurn": { const b = bpmOf(k); if (!b || !v) break; nudgePitch(k, v / b * 100); renderTransport(k); break; }   // (v: ± BPM)
     case "loopTurn": if (v) loopSize(k, dk.loopN * Math.pow(2, Math.sign(v) * Math.max(1, Math.round(Math.abs(v))))); break;
     case "pitchReset": setPitch(k, 0); renderTransport(k); break;
     case "bpmUp": case "bpmDown": case "bpmUpBig": case "bpmDownBig": {   // the tempo by BPM: 0.1 a step, 1 large
       const b = bpmOf(k); if (!b) break;
       const d = (a.endsWith("Big") ? 1 : 0.1) * (a.startsWith("bpmUp") ? 1 : -1);
-      setPitch(k, Math.max(-dk.range, Math.min(dk.range, (dk.pitch || 0) + d / b * 100))); renderTransport(k); break;
+      nudgePitch(k, d / b * 100); renderTransport(k); break;
     }
-    case "tempoStep": setPitch(k, Math.max(-dk.range, Math.min(dk.range, (dk.pitch || 0) + v))); renderTransport(k); break;   // (v: ± percent)
+    case "tempoStep": nudgePitch(k, v); renderTransport(k); break;   // (v: ± percent)
     case "hotCue":   // (held: v the cue, let go: −v; Shift: as a pad's)
       if (v > 0) { if (d.shift) shiftPad(k, v, true); else { shiftPadOff(k, v); preDrop(k, "cue", v); hotCue(k, v); } }
       else if (v < 0 && !shiftPad(k, -v, false)) hotCueUp(k, -v);
@@ -4411,6 +4424,25 @@ if (q.get("selftest") === "autocues") setTimeout(() => {
     post({ cmd: "log", msg: `selftest autocues: ${ok && restored ? "OK" : "FAIL"} · ${info?.structureCues?.length} auto cues, saved pads restored: ${restored}, deck 2 untouched: ${structureOn[1] === other}` });
   }, 5000);
 }, 6000);
+// ?selftest=syncpitch&a=…&b=…: deck 1 synced to deck 2, its speed outside its own fader's range (deck 2 at +8%); deck
+// 1's fader moved by hand on screen, then a tempo step: each moves both decks' tempo by as much as the fader moved
+if (q.get("selftest") === "syncpitch") setTimeout(async () => {
+  const log = m => post({ cmd: "log", msg: `selftest syncpitch: ${m}` }), wait = ms => new Promise(r => setTimeout(r, ms));
+  for (const t0 = performance.now(); !(D[0].info && D[1].info && !D[0].loading && !D[1].loading) && performance.now() - t0 < 60000;) await wait(100);
+  if (!D[0].info || !D[1].info) { log("FAIL · needs both decks loaded"); return; }
+  if (D[0].sync) setSync(0, false); if (D[1].sync) setSync(1, false);
+  setPitch(1, D[1].range); setSync(0, true); await wait(300);
+  const r0 = matchRate(0), m0 = pitchRate(1), pr = $("deck0").querySelector(".pitch input");
+  const shown = +pr.value, to = shown - 0.5;
+  pr.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); pr.value = String(to); pr.dispatchEvent(new Event("input", { bubbles: true }));
+  pr.blur(); await wait(200);
+  const r1 = matchRate(0), want = r0 * (1 + to / 100) / (1 + shown / 100), ok1 = Math.abs(r1 - want) < 0.002 && pitchRate(1) < m0;
+  log(`${ok1 ? "OK" : "FAIL"} · deck 1 synced at ${((r0 - 1) * 100).toFixed(2)}% (its fader ±${D[0].range}%, showing ${shown}), fader to ${to}: deck 1 ${((r1 - 1) * 100).toFixed(2)}% (wanted ${((want - 1) * 100).toFixed(2)}%), deck 2 ${((m0 - 1) * 100).toFixed(2)}% → ${((pitchRate(1) - 1) * 100).toFixed(2)}%`);
+  nudgePitch(0, 0.2); await wait(100);
+  const r2 = matchRate(0), ok2 = Math.abs(r2 - (r1 + 0.002)) < 0.0005;   // (+0.2 of its speed in percent: its rate up 0.002)
+  log(`${ok2 ? "OK" : "FAIL"} · tempo step +0.2%: deck 1 ${((r1 - 1) * 100).toFixed(2)}% → ${((r2 - 1) * 100).toFixed(2)}%`);
+  setSync(0, false); setPitch(0, 0); setPitch(1, 0);
+}, 4000);
 // ?selftest=pretrigger&a=…&b=…&play=1: deck 1 plays, put 3 s before one of its phrase lines; Shift-clicks queue its
 // vocals off and its loop on, and deck 2's PLAY (deck 2 stopped: on deck 1's line), and FX (twice: queued, then
 // dropped). They should blink, nothing change before the line, and all of it happen on it: deck 2's start measured
