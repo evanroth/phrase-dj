@@ -107,13 +107,15 @@ def shareable(doc):
     for c in doc.get("claims") or []:
         if c.get("type") not in SHARED_TYPES or c.get("visibility") == "private":
             continue
+        if (c.get("provenance") or {}).get("kind") == "imported":
+            continue   # (taken from a DJSON file or the database as it was: a copy, not a second opinion)
         c = copy.deepcopy(c)
         c["visibility"] = "public"
         for k in ("author", "createdAt"):
             (c.get("provenance") or {}).pop(k, None)
         claims.append(c)
     if not claims:
-        return None, "it has no beat grid, key or sections yet"
+        return None, "it has no beat grid, key or sections of its own yet"
     audio = {"hashes": [{"alg": h["alg"], "value": h["value"]} for h in a["hashes"] if isinstance(h, dict) and h.get("alg") and h.get("value")]}
     if a.get("codec"):
         audio["codec"] = a["codec"]
@@ -133,8 +135,9 @@ def _log(msg):
     print(f"djson share: {msg}", file=sys.stderr, flush=True)
 
 
-# ---- sending: a queue of songs, one request at a time. make_doc(uuid) gives the song's exported document with its
-# audio hashes (the server's djson export path); it runs on this thread, so hashing never holds up a request.
+# ---- sending: a queue of songs, one request at a time. make_doc(uuid) gives (the song's exported document with its
+# audio hashes, None), or (None, why it isn't shared: your never-share list); it runs on this thread, so hashing never
+# holds up a request.
 
 def share(uuid, make_doc):
     """Queue a song to be shared (when the setting is on). Repeats while it waits are one send."""
@@ -169,10 +172,10 @@ def _run(make_doc):
 
 
 def _send_one(uuid, make_doc, tries=3):
-    doc = make_doc(uuid)
-    if not doc:
-        return
-    pub, why = shareable(doc)
+    doc, why = make_doc(uuid)
+    pub = None
+    if doc:
+        pub, why = shareable(doc)
     if not pub:
         STATE["skipped"] += 1
         _log(f"{uuid} not shared: {why}")
