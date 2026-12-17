@@ -325,6 +325,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             p.beginSheetModal(for: window) { [weak self] r in
                 self?.emitADJ("chosenFolder", ["id": id, "path": r == .OK ? (p.url?.path ?? NSNull()) : NSNull()])
             }
+        case "app.look":   // {look}: the theme and colours on screen (Highlight.swift), for the start-up page (ServerLaunch.swift)
+            if let look = m["look"] as? String, look.utf8.count < 4096 { UserDefaults.standard.set(look, forKey: AppDelegate.bootLookKey) }
         case "app.reveal":   // {path}: shown in the Finder (Settings ▸ Library's "Show in Finder")
             if let path = m["path"] as? String, FileManager.default.fileExists(atPath: path) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
         case "app.youtubeSignIn":   // Settings ▸ Library ▸ Spotify: YouTube's sign-in, for yt-dlp (YouTubeSignIn.swift)

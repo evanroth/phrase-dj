@@ -23,6 +23,7 @@
 extension AppDelegate {
     static let highlightScript = """
     (() => {
+      if (location.protocol === "about:") return;   // (the pages the app draws itself, as the start-up page: their look is set there)
       // the site's 12 (evan-roth.com: .color-1 … .color-12); white type on the dark ones
       const SITE = ["#2531F5", "#EF8732", "#75FB4C", "#964B00", "#737F8F", "#FFFFFF", "#E93423", "#000000", "#FFFF55", "#8218F6", "#ED72B1", "#75FBFE"];
       const WHITE_INK = new Set(["#2531F5", "#000000", "#8218F6", "#964B00", "#737F8F"]);
@@ -327,6 +328,19 @@ extension AppDelegate {
           wn.style.setProperty("background", (pal === "grad" && d.style.getPropertyValue("--er-g")) || c, "important"); wn.style.setProperty("color", d.style.getPropertyValue("--er-i"), "important");
         });
         saveLive();
+        reportLook();
+      }
+      // the look as it is on screen, told to the app (app.look) for the pages it draws itself before the server is up:
+      // the start-up page, the server's messages (ServerLaunch.swift). Only a mode's page, only when it changed
+      let lastLook = "";
+      function reportLook() {
+        if (window.top !== window || !/^https?:$/.test(location.protocol)) return;
+        const bs = [...document.querySelectorAll(".er-block")].slice(0, 3).map(el => ({ c: el.style.getPropertyValue("--er-c"),
+          g: el.style.getPropertyValue("--er-g"), i: el.style.getPropertyValue("--er-i") }));
+        const look = JSON.stringify({ theme: read(), seq: getComputedStyle(document.documentElement).getPropertyValue("--seq").trim(), blocks: bs });
+        if (look === lastLook) return;
+        lastLook = look;
+        try { window.webkit.messageHandlers.engine.postMessage({ cmd: "app.look", look }); } catch (_) {}
       }
       { const st = document.createElement("style"); st.textContent = `.er-pick { background: #fff; color: #000; border: 2px solid #000; padding: 8px 10px; font: 12px -apple-system, sans-serif; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
         .er-pick .er-pk-row { display: flex; align-items: center; gap: 4px; margin: 0 0 6px; } .er-pick .er-pk-row span { width: 54px; }

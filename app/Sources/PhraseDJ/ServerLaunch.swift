@@ -95,55 +95,109 @@ extension AppDelegate {
         }
     }
 
-    // Only a cold launch waits here. A running server goes straight to the decks.
-    private func showStartup() {
-        web.loadHTMLString("""
-        <!doctype html><meta charset="utf-8"><title>Starting Phrase DJ</title>
+    nonisolated static let bootLookKey = "bootLook"
+
+    /// A page the app draws itself before the server answers (the start-up page, the server's messages), in the app's
+    /// look: its top bar with the logo, a block, Helvetica with small mono labels, square corners; light or inverted, and
+    /// in Color Blocks / Gradient on the colours last on screen (app.look, Highlight.swift: the server's pages can't be
+    /// read from here). `right`: the top bar's right end; `body`: the block's contents; `script`: run after.
+    private func bootPage(title: String, right: String = "", body: String, script: String = "") -> String {
+        let look = UserDefaults.standard.string(forKey: AppDelegate.bootLookKey) ?? "{}"
+        return """
+        <!doctype html><html><head><meta charset="utf-8"><title>\(title)</title>
         <style>
-          body { margin:0; min-height:100vh; display:grid; place-items:center; background:#101615; color:#e3eee9;
-                 font:14px/1.85 ui-monospace,Menlo,monospace }
-          main { width:min(66ch,90vw) }
-          .boot-title { display:flex; align-items:baseline; gap:1em; padding-bottom:12px; margin-bottom:16px;
-                   border-bottom:1px solid #34443e; color:#9aafa7; font-size:12px }
-          strong { font-size:18px; color:#e3eee9; margin-right:auto }
-          b { color:#77e8aa; font-weight:500; white-space:pre }
-          .warn { color:#ffd180 }
-          time { color:#9ed3ff; font-variant-numeric:tabular-nums }
-          footer { margin-top:12px; color:#9aafa7 }
-          @media (prefers-reduced-motion:no-preference) { i { animation:pulse 1s steps(2) infinite } }
+          :root { --bg:#FFFFFF; --ink:#000000; --muted:#70808F; --line:#000000; --seq:#FF1493; --blk:#FFFFFF; --blk-ink:#000000;
+                  --blk-muted:rgba(0,0,0,0.62); --blk-rule:rgba(0,0,0,0.18);
+                  --body:"Helvetica Neue",Helvetica,Arial,sans-serif; --mono:ui-monospace,"SF Mono",Menlo,monospace; color-scheme:light }
+          :root.dark { --bg:#000000; --ink:#FFFFFF; --muted:#9AA3AD; --line:#FFFFFF; --blk:#000000; --blk-ink:#FFFFFF;
+                  --blk-muted:rgba(255,255,255,0.72); --blk-rule:rgba(255,255,255,0.22); color-scheme:dark }
+          * { box-sizing:border-box }
+          body { margin:0; min-height:100vh; display:flex; flex-direction:column; background:var(--bg); color:var(--ink);
+                 font:15px/1.45 var(--body); -webkit-font-smoothing:antialiased }
+          header { display:flex; align-items:center; gap:16px; margin:0 26px; padding:14px 0 13px; border-bottom:1px solid var(--line) }
+          #brand { display:inline-flex; align-items:center; gap:7px; color:var(--ink); margin-right:auto }
+          #brand svg { width:26px; height:26px; display:block }
+          #brand .wm { display:inline-flex; align-items:flex-end; gap:5px; font:700 19px/1 var(--body); letter-spacing:-0.03em; white-space:nowrap }
+          #brand .wm span { display:flex; flex-direction:column; gap:3px }
+          #brand .wm i { display:block; height:4px; border:1.5px solid currentColor; border-bottom:none }
+          .lab { font:600 10.5px/1 var(--mono); letter-spacing:0.08em; text-transform:uppercase; color:var(--muted) }
+          header .lab { text-transform:none; letter-spacing:0.02em }
+          header .lab time { color:var(--ink); font-variant-numeric:tabular-nums; margin-left:10px }
+          main { flex:1; display:grid; place-items:center; padding:40px 26px }
+          .block { width:min(560px,100%); border:1px solid var(--line); background:var(--blk); background-image:var(--blk-g,none);
+                   color:var(--blk-ink); padding:20px 22px 18px }
+          .block .lab { color:var(--blk-muted); display:flex; justify-content:space-between; gap:12px; margin-bottom:12px }
+          h1 { font:700 28px/1.1 var(--body); letter-spacing:-0.02em; margin:0 0 14px }
+          .row { display:grid; grid-template-columns:22px 1fr; gap:6px; padding:7px 0; border-top:1px solid var(--blk-rule) }
+          .row:last-child { border-bottom:1px solid var(--blk-rule) }
+          .mk { font:600 13px/1.45 var(--mono); text-align:center }
+          .row.now { font-weight:600 }
+          .row.now .mk::before { content:"▌"; color:var(--seq) }
+          .row.warn .mk { color:inherit }
+          .wait { margin-top:14px; font:12px/1.4 var(--mono); color:var(--blk-muted) }
+          .msg { font-size:17px; line-height:1.45; margin:0 }
+          button { margin-top:18px; font:600 14px/1 var(--body); padding:9px 16px; border:1px solid var(--blk-ink); border-radius:0;
+                   background:var(--blk-ink); color:var(--blk); cursor:pointer }
+          button:disabled { opacity:0.5; cursor:default }
+          @media (prefers-reduced-motion:no-preference) { .row.now .mk::before { animation:pulse 1s steps(2) infinite } }
           @keyframes pulse { 50% { opacity:0 } }
         </style>
-        <main>
-          <div class="boot-title"><strong>Phrase DJ</strong><span id="version"></span><time></time></div>
-          <div><b>[  OK  ]</b> Started library process <span id="pid"></span></div>
-          <div id="steps" role="log"></div>
-          <footer>Waiting for localhost:\(serverPort) <b><i>▌</i></b></footer>
-        </main>
         <script>
-          document.getElementById("version").textContent = \(jsonText(Diag.version) ?? "''");
-          document.getElementById("pid").textContent = \(ownServer?.processIdentifier ?? 0);
-          const clock = document.querySelector("time"), steps = document.getElementById("steps");
-          setInterval(() => clock.textContent = (performance.now() / 1000).toFixed(1) + " s", 100);
-          function boot(pid, lines) {
-            const id = document.getElementById("pid");
-            if (id.textContent !== String(pid)) { id.textContent = pid; delete steps.dataset.count; }
-            if (steps.dataset.count === String(lines.length)) return;
-            steps.replaceChildren();
-            steps.dataset.count = lines.length;
-            for (let n = 0; n < lines.length; n++) {
-              const row = document.createElement("div"), status = document.createElement("b");
-              const prev = steps.lastElementChild?.firstChild;
-              const warning = lines[n].startsWith("Warning: ");
-              if (warning) steps.lastElementChild?.remove();
-              else if (prev && !prev.className) prev.textContent = "[  OK  ]";
-              if (warning) {
-                status.className = "warn"; status.textContent = "[ WARN ]";
-              } else status.textContent = "[ .... ]";
-              row.append(status, " " + lines[n].replace(/^Warning: /, "")); steps.append(row);
+          // the look last on screen: inverted or not, and in Color Blocks / Gradient the first block's colours
+          (() => { let L = {}; try { L = JSON.parse(\(jsonText(look) ?? "'{}'")); } catch (_) {}
+            const [base, v] = String(L.theme || "grad").split(":"), r = document.documentElement.style;
+            if (v === "dark") document.documentElement.classList.add("dark");
+            if (L.seq) r.setProperty("--seq", L.seq);
+            const b = (L.blocks || [])[0];
+            if (["fills", "fills+", "grad"].includes(base) && b && b.c) {
+              const white = (b.i || "").toUpperCase() === "#FFFFFF";
+              r.setProperty("--blk", b.c); r.setProperty("--blk-ink", white ? "#FFFFFF" : "#000000");
+              r.setProperty("--blk-muted", white ? "rgba(255,255,255,0.72)" : "rgba(0,0,0,0.62)");
+              r.setProperty("--blk-rule", white ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.18)");
+              if (base === "grad" && b.g) r.setProperty("--blk-g", b.g);
+            } })();
+        </script></head>
+        <body>
+          <header><span id="brand" role="img" aria-label="Phrase DJ">\(AppDelegate.logoSVG)<span class="wm" aria-hidden="true"><span><i></i>Phrase</span><span><i></i>DJ</span></span></span>\(right)</header>
+          <main><div class="block">\(body)</div></main>
+          \(script.isEmpty ? "" : "<script>\(script)</script>")
+        </body></html>
+        """
+    }
+
+    // Only a cold launch waits here. A running server goes straight to the decks.
+    private func showStartup() {
+        web.loadHTMLString(bootPage(title: "Starting Phrase DJ",
+            right: "<span class=\"lab\"><span id=\"version\"></span><time></time></span>",
+            body: """
+            <div class="lab"><span>Starting</span><span>Library process <span id="pid"></span></span></div>
+            <h1>Opening your library</h1>
+            <div id="steps" role="log"></div>
+            <div class="wait">Waiting for localhost:\(serverPort)</div>
+            """,
+            script: """
+            document.getElementById("version").textContent = \(jsonText(Diag.version) ?? "''");
+            document.getElementById("pid").textContent = \(ownServer?.processIdentifier ?? 0);
+            const clock = document.querySelector("time"), steps = document.getElementById("steps");
+            setInterval(() => clock.textContent = (performance.now() / 1000).toFixed(1) + " s", 100);
+            // each step the server's log says (updateStartup): done ✓, the one under way marked, a warning ! in place of its step
+            function boot(pid, lines) {
+              const id = document.getElementById("pid");
+              if (id.textContent !== String(pid)) { id.textContent = pid; delete steps.dataset.count; }
+              if (steps.dataset.count === String(lines.length)) return;
+              steps.replaceChildren();
+              steps.dataset.count = lines.length;
+              for (let n = 0; n < lines.length; n++) {
+                const warning = lines[n].startsWith("Warning: ");
+                if (warning) steps.lastElementChild?.remove();
+                else { const prev = steps.lastElementChild; if (prev && prev.classList.contains("now")) { prev.classList.remove("now"); prev.firstChild.textContent = "✓"; } }
+                const row = document.createElement("div"), mk = document.createElement("span"), text = document.createElement("span");
+                row.className = warning ? "row warn" : "row now"; mk.className = "mk"; mk.textContent = warning ? "!" : "";
+                text.textContent = lines[n].replace(/^Warning: /, "");
+                row.append(mk, text); steps.append(row);
+              }
             }
-          }
-        </script>
-        """, baseURL: nil)
+            """), baseURL: nil)
     }
 
     // Read a bounded prefix off the main thread, alongside the existing readiness checks.
@@ -295,12 +349,8 @@ extension AppDelegate {
     private func showServerMessage(_ text: String, button: (title: String, cmd: String)? = nil) {
         let esc = { (s: String) in s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;") }
         let btn = button.map { b in
-            "<p><button onclick=\"this.disabled=true;window.webkit.messageHandlers.engine.postMessage({cmd:'\(b.cmd)'})\" "
-            + "style=\"margin-top:14px;padding:7px 16px;border:0;border-radius:6px;background:#3a7bf0;color:#fff;font:inherit;cursor:pointer\">"
-            + "\(esc(b.title))</button></p>"
+            "<button onclick=\"this.disabled=true;window.webkit.messageHandlers.engine.postMessage({cmd:'\(b.cmd)'})\">\(esc(b.title))</button>"
         } ?? ""
-        web.loadHTMLString("<!doctype html><html><body style=\"margin:0;height:100vh;display:flex;align-items:center;justify-content:center;"
-                           + "background:#111;color:#bbb;font:15px -apple-system,sans-serif\"><div style=\"text-align:center;max-width:36em;padding:0 16px\">"
-                           + "\(esc(text))\(btn)</div></body></html>", baseURL: nil)
+        web.loadHTMLString(bootPage(title: "Phrase DJ", body: "<div class=\"lab\"><span>Library server</span></div><p class=\"msg\">\(esc(text))</p>\(btn)"), baseURL: nil)
     }
 }
