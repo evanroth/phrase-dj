@@ -1906,7 +1906,11 @@ function loopSize(k, n) {
     const a = dk.loop.a, cur = beatNow(k);
     dk.loop.b = a + dk.loopN;
     post({ cmd: "dd.loop", deck: k, start: Math.round(timeAtBeat(dk.info, a) * SR), end: Math.round(timeAtBeat(dk.info, a + dk.loopN) * SR) });
-    if (cur > a + dk.loopN) post({ cmd: "dd.beatJump", deck: k, beats: -dk.loopN * Math.ceil((cur - a - dk.loopN) / dk.loopN) });   // back inside it
+    if (cur > a + dk.loopN) {   // back inside it; pending until the engine says it's there, or the tick takes the old
+      const back = dk.loopN * Math.ceil((cur - a - dk.loopN) / dk.loopN);   // place (past the new end) for a jump out of the loop and turns it off
+      post({ cmd: "dd.beatJump", deck: k, beats: -back });
+      dk.pending = { at: Infinity, to: timeAtBeat(dk.info, cur - back), until: performance.now() + 500 };
+    }
   }
   renderLoop(k);
 }
@@ -4095,12 +4099,13 @@ if (q.get("selftest") === "flow") setTimeout(async () => {
   check("Space again pauses it", !D[B].playing);
   { const t0 = tNow(A); await press("Z", 900);
     check("CUE held plays, let go: stopped, back at the cue (Z)", !D[A].playing && Math.abs(tNow(A) - D[A].cue) < 0.06, `cue ${f2(D[A].cue)} s, at ${f2(tNow(A))} s, from ${f2(t0)} s`); }
-  // jumps: a bar, 8 bars (paused: the deck moves at once)
-  const bar = k => 60 / bpmOf(k) * ((D[k].info && D[k].info.beatsPerBar) || 4);
+  // jumps: a bar, 8 bars (paused: the deck moves at once), counted on the song's grid: a grid whose tempo changes has
+  // bars of different lengths, and a jump is a bar there, not the average BPM's bar
+  const bpb = k => (D[k].info && D[k].info.beatsPerBar) || 4;
   for (const [k, back, fwd] of [[A, "D", "F"], [B, "L", ";"]]) {
     for (const [kk, bars] of [[fwd, 1], [back, -1], [`Shift+${fwd}`, 8], [`Shift+${back}`, -8]]) {
-      const t0 = tNow(k); await press(kk); await wait(400);
-      const d = (tNow(k) - t0) / bar(k);
+      const b0 = beatIndexAt(D[k].info, tNow(k)); await press(kk); await wait(400);
+      const d = (beatIndexAt(D[k].info, tNow(k)) - b0) / bpb(k);
       check(`deck ${k + 1} jump ${bars > 0 ? "+" : ""}${bars} bar${Math.abs(bars) > 1 ? "s" : ""} (${kk})`, Math.abs(d - bars) < 0.15, `${f2(d)} bars`);
     }
   }
@@ -4414,6 +4419,8 @@ if (q.get("selftest") === "pretrigger") setTimeout(async () => {
   const log = m => post({ cmd: "log", msg: `selftest pretrigger: ${m}` }), wait = ms => new Promise(r => setTimeout(r, ms));
   const shift = el => el.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
   const a = D[0], b = D[1];
+  // (a busy Mac may still be loading at 6 s: wait for both decks, up to a minute)
+  for (const t0 = performance.now(); !(a.info && a.playing && b.info && !b.loading && !a.loading) && performance.now() - t0 < 60000;) await wait(100);
   if (!a.info || !a.playing || !b.info || b.playing) { log(`FAIL · needs deck 1 playing and deck 2 loaded, stopped (deck 1 playing ${a.playing}, deck 2 ${b.info ? "loaded" : "empty"})`); return; }
   const line = phraseBeats(a.info).map(x => timeAtBeat(a.info, x)).find(t => t > Math.max(10, tNow(0) + 4));
   if (line == null) { log("FAIL · no phrase line ahead"); return; }
