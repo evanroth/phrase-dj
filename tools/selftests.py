@@ -66,6 +66,7 @@ TESTS = [
     ("adj-scratchdeck", "/autodj?selftest=scratchdeck&autostart=1&nohist=1", 75),
     ("adj-scratchstay", "/autodj?selftest=scratchstay&autostart=1&nohist=1", 45),
     ("adj-scratchthrow", "/autodj?selftest=scratchthrow&autostart=1&nohist=1", 45),
+    ("adj-scratchplay", "/autodj?selftest=scratchplay&autostart=1&nohist=1", 45),
     ("adj-fps", "/autodj?selftest=fps&autostart=1&nohist=1", 60),
     ("adj-gotwostems", "/autodj?selftest=gotwostems&autostart=1&nohist=1", 45),
     ("adj-widest", "/autodj?selftest=widest", 15),

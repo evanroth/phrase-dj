@@ -1169,6 +1169,35 @@ if (q.get("selftest") === "scratchthrow") (async () => {
   try { if (saved == null) localStorage.removeItem("djay.scratchDeck"); else localStorage.setItem("djay.scratchDeck", saved); } catch (_) {}
   log2("done");
 })();
+// ?selftest=scratchplay&autostart=1&nohist=1: the scratch deck's PLAY pressed, then pause, four times: the waveform's
+// place each frame (any step back, or forward much more than the frame before), and how long it takes to come to rest
+// (a vinyl stop, Settings ▸ Play & pause, as a TWO DECK deck)
+if (q.get("selftest") === "scratchplay") (async () => {
+  const log2 = m => post({ cmd: "log", msg: `selftest scratchplay: ${m}` }), wait = ms => new Promise(r => setTimeout(r, ms));
+  let saved = null; try { saved = localStorage.getItem("djay.scratchDeck"); } catch (_) {}
+  for (let i = 0; i < 120 && !(S.plan && D[1 - S.master].uuid); i++) await wait(250);
+  scratchOn(true); for (let i = 0; i < 80 && !SD.info; i++) await wait(250); await wait(1500);
+  if (!SD.info) { log2("FAIL · nothing loaded on the scratch deck"); return; }
+  const pps = $("sd-wave").getBoundingClientRect().width / SD_SECS, frame = () => new Promise(r => requestAnimationFrame(r));
+  let fails = 0;
+  for (let n = 0; n < 8; n++) {
+    const playing = !SD.playing; $("sd-play").onclick();
+    const pts = [], t0 = performance.now(); let prev = SD.shown, pt = t0;
+    let off = null;
+    while (performance.now() - t0 < 1500) { await frame(); const now = performance.now(); pts.push([now - t0, (SD.shown - prev) * pps, (now - pt) / 1000]); prev = SD.shown; pt = now; if (off == null && SD.press && SD.press.off != null) off = SD.press.off; }
+    // (a step back, or more than its speed moves it in that frame, by half again and a pixel)
+    const bad = []; for (let i = 1; i < pts.length; i++) { const [ms, d, fdt] = pts[i], dp = pts[i - 1][1];
+      if (d < -0.5 || d > 1.5 * (SD.rate || 1) * pps * fdt + 1) bad.push(`${ms.toFixed(0)}ms ${d.toFixed(1)}px (before ${dp.toFixed(1)})`); }
+    const rest = playing ? null : pts.findIndex((p, i) => pts.slice(i).every(q => Math.abs(q[1]) < 0.05));
+    if (bad.length) fails++;
+    log2(`${bad.length ? "FAIL" : "OK"} · ${playing ? "PLAY" : "pause"}: first frames ${pts.slice(0, 6).map(p => p[1].toFixed(1)).join(" ")} px${playing ? "" : `; at rest after ${rest < 0 ? "more than 1500" : pts[rest] ? pts[rest][0].toFixed(0) : "?"} ms`}; glitches: ${bad.join(", ") || "none"} · taken up ${off == null ? "none" : `${(off * 1000).toFixed(0)} ms`} (lag ${(LAG * 1000).toFixed(0)}, out ${(LAGOUT * 1000).toFixed(0)} ms)`);
+    await wait(300);
+  }
+  if (SD.playing) $("sd-play").onclick();
+  scratchOn(false);
+  try { if (saved == null) localStorage.removeItem("djay.scratchDeck"); else localStorage.setItem("djay.scratchDeck", saved); } catch (_) {}
+  log2(`done: ${fails ? "FAIL" : "OK"}`);
+})();
 // ?selftest=tx&autostart=1&nohist=1: the transition controls: once a transition is planned, Extend, Shorten, Next on
 // the waiting deck, then Emergency; each logs what it did
 if (q.get("selftest") === "tx") (async () => {
@@ -1388,6 +1417,25 @@ function sdThrowOff(raw) {
   if (!left) SD.throw = null;
   return Math.sign(th.off) * left;
 }
+// PLAY / pause pressed: until the engine says so (its reports made before the press are passed over), drawn on from
+// where it was as it was pressed, as it's heard: started, still until it's heard, then on at its speed; paused,
+// on for the lag, then still. (It stood still, then leapt ~25 px as the first report came; paused, stepped on.) Then
+// the difference from the engine's place is taken up at most 40% slower / faster, as after a throw
+function sdPressAt(p, now) {
+  const e = (now - p.at) / 1000, r = SD.rate || 1;
+  // (started: its reports begin LAGOUT on, the stretcher primed from there, so it's heard after LAG less LAGOUT)
+  return p.play ? p.t + Math.max(0, e - Math.max(0, LAG - LAGOUT)) * r : p.t + Math.min(e, LAG) * r;
+}
+function sdPressOff(raw) {
+  const p = SD.press; if (!p) return 0;
+  const now = performance.now();
+  if (SD.grab || SD.throw || now - p.at > 3000) { SD.press = null; return 0; }
+  if (SD.rep !== p.play && SD.dv == null) return 0;   // (not yet: drawn from sdPressAt; a vinyl stop's reports, read directly, say so at once)
+  if (p.off == null) { p.off = sdPressAt(p, now) - raw; p.from = now; if (Math.abs(p.off) > 1) p.off = 0; }
+  const left = Math.max(0, Math.abs(p.off) - 0.4 * (SD.rate || 1) * (now - p.from) / 1000);
+  if (!left) SD.press = null;
+  return Math.sign(p.off) * left;
+}
 function drawScratch() {
   const cv = $("sd-wave"), dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
@@ -1405,8 +1453,8 @@ function drawScratch() {
     // (PLAY / pause pressed, the engine not yet saying so: it stays where it is. A stopped deck's report is what's
     // heard first when it plays, a playing one's LAG ahead of what's heard: drawn from the other's formula it jumped
     // back by LAG at PLAY, then on again)
-    : SD.rep != null && SD.playing !== SD.rep && !SD.throw ? (SD.rep ? SD.t - LAG * (SD.rate || 1) : SD.t)
-    : SD.playing ? SD.t + dt * (SD.rate || 1) - LAG * (SD.rate || 1) : SD.t), t = Math.max(0, raw + sdThrowOff(raw)), toX = tt => X0 + (tt - t) * pps;
+    : SD.rep != null && SD.playing !== SD.rep && !SD.throw ? (SD.press ? sdPressAt(SD.press, performance.now()) : SD.rep ? SD.t - LAG * (SD.rate || 1) : SD.t)
+    : SD.playing ? SD.t + dt * (SD.rate || 1) - LAG * (SD.rate || 1) : SD.t), t = Math.max(0, raw + sdThrowOff(raw) + sdPressOff(raw)), toX = tt => X0 + (tt - t) * pps;
   SD.shown = t;
   // beat and bar lines
   const b0 = Math.floor(beatIndexAt(I, t - SD_SECS / 2)), b1 = Math.ceil(beatIndexAt(I, t + SD_SECS / 2));
@@ -1445,7 +1493,7 @@ function sdPark(t, play) {
   post({ cmd: "dd.seek", deck: SD.k, frame: Math.round((play ? r0 - LAGOUT : f) * SR) });
   if (play) post({ cmd: "dd.play", deck: SD.k });
   SD.t = r0; SD.at = performance.now(); SD.dv = null; SD.playing = play; SD.coasted = false; SD.throw = null;
-  SD.park = { t: r0, at: SD.at, play, rate }; SD.rep = play; sdIcon();   // (rep: drawn as it will be, from r0)
+  SD.park = { t: r0, at: SD.at, play, rate }; SD.rep = play; SD.press = null; sdIcon();   // (rep: drawn as it will be, from r0)
 }
 // drag to scratch: the record held under the pointer (stopped, a playing deck too), moving with it; let go: it plays on
 // if it was playing (a throw coasts and eases in, as in TWO DECK)
@@ -1459,7 +1507,7 @@ function sdPark(t, play) {
   cv.onpointermove = e => {
     if (!drag || !SD.info) return;
     if (!drag.moved && Math.abs(e.clientX - drag.x0) > 3) {
-      drag.moved = true; drag.t0 = SD.t = Math.max(0, SD.shown ?? SD.t); drag.x0 = e.clientX; SD.coasted = false; SD.park = null; SD.throw = null;   // (held where it's drawn: no jump)
+      drag.moved = true; drag.t0 = SD.t = Math.max(0, SD.shown ?? SD.t); drag.x0 = e.clientX; SD.coasted = false; SD.park = null; SD.throw = null; SD.press = null;   // (held where it's drawn: no jump)
       if (drag.was) post({ cmd: "dd.pause", deck: SD.k });
       post({ cmd: "dd.scratch", deck: SD.k, on: true, frame: SD.t * SR, ts: e.timeStamp, soft: drag.soft });
       SD.grab = true; SD.touched = true; cv.classList.add("grabbing");
@@ -1482,7 +1530,13 @@ function sdPark(t, play) {
   cv.onpointercancel = () => { const d = drag; drag = null; if (d && d.moved) { post({ cmd: "dd.scratch", deck: SD.k, on: false }); SD.grab = false; cv.classList.remove("grabbing"); sdPark(SD.t, d.was); } };
   // (pressAt: the engine's reports made before the press reached it are passed over, as for a hot cue: one saying
   // the opposite flipped it back for a frame)
-  $("sd-play").onclick = () => { if (!SD.info) return; post({ cmd: SD.playing ? "dd.pause" : "dd.play", deck: SD.k }); SD.playing = !SD.playing; SD.pressAt = performance.now(); SD.cueHeld = false; SD.touched = true; sdIcon(); };   // (play while CUE is held: it plays on)
+  $("sd-play").onclick = () => { if (!SD.info) return;
+    // a vinyl start and stop, as TWO DECK's decks (Settings ▸ Play & pause; on the Rane, PLAY from a stop follows its platter)
+    let vs = 0, vt = 0.5; try { const a = localStorage.getItem("djay.vinylStart"), b = localStorage.getItem("djay.vinylStop"); if (a != null && +a >= 0) vs = +a; if (b != null && +b >= 0) vt = +b; } catch (_) {}
+    post(SD.playing ? { cmd: "dd.pause", deck: SD.k, stop: vt } : { cmd: "dd.play", deck: SD.k, start: vs });
+    SD.playing = !SD.playing; SD.pressAt = performance.now(); SD.cueHeld = false; SD.touched = true;
+    SD.press = SD.grab || SD.throw || SD.shown == null ? null : { at: SD.pressAt, t: SD.shown, play: SD.playing };   // (drawn on from here: sdPressAt)
+    sdIcon(); };   // (play while CUE is held: it plays on)   // (play while CUE is held: it plays on)
   // CUE, as on a CDJ: playing → back to the cue, stopped; stopped at the cue → plays while held (let go: back to the
   // cue); stopped elsewhere → the cue is set there
   const sdCue = () => { post({ cmd: "dd.pause", deck: SD.k }); post({ cmd: "dd.seek", deck: SD.k, frame: Math.round(SD.cue * SR) }); SD.playing = false; SD.t = SD.cue; sdIcon(); };
