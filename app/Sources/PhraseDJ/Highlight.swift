@@ -147,7 +147,7 @@ extension AppDelegate {
         if (!s) { s = document.createElement("style"); s.id = "djay-highlight"; (document.head || document.documentElement).appendChild(s); }
         s.textContent = NO_SELECT + (pal || "") + (c === "original" || c === "theme" ? "" : `\\n:root, :root[data-theme] { --seq: ${c} !important; }`);
         root.style.setProperty("--seq-ink", highlightInk(getComputedStyle(root).getPropertyValue("--seq").trim()));
-        sections(fromLook && !V ? "look" : false); blocks(); favUI();
+        sections(fromLook && !V ? "look" : false); blocks(); favUI(); reportSoon();
       };
       // Invert: light ⇄ dark, in every theme. Returns what it's now ("light" / "dark").
       window.__djayInvert = () => {
@@ -328,11 +328,13 @@ extension AppDelegate {
           wn.style.setProperty("background", (pal === "grad" && d.style.getPropertyValue("--er-g")) || c, "important"); wn.style.setProperty("color", d.style.getPropertyValue("--er-i"), "important");
         });
         saveLive();
-        reportLook();
       }
       // the look as it is on screen, told to the app (app.look) for the pages it draws itself before the server is up:
-      // the start-up page, the server's messages (ServerLaunch.swift). Only a mode's page, only when it changed
-      let lastLook = "";
+      // the start-up page, the server's messages (ServerLaunch.swift). Only a mode's page, only when it changed, and only
+      // after the look itself changed (a theme, the dice, a picked colour; the page loading): never per frame, since
+      // reading the style makes the page work its layout out again. (var: apply() runs before this line is reached)
+      var lastLook = "", lookT = 0;
+      function reportSoon() { clearTimeout(lookT); lookT = setTimeout(reportLook, 1500); }
       function reportLook() {
         if (window.top !== window || !/^https?:$/.test(location.protocol)) return;
         const bs = [...document.querySelectorAll(".er-block")].slice(0, 3).map(el => ({ c: el.style.getPropertyValue("--er-c"),
@@ -352,8 +354,8 @@ extension AppDelegate {
         (document.head || document.documentElement).appendChild(st); }
       const later = () => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; blocks(); }); };
       const watch = () => new MutationObserver(ms => { if (ms.some(m => m.addedNodes.length)) later(); }).observe(document.documentElement, { childList: true, subtree: true });
-      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { blocks(); watch(); }); else { blocks(); watch(); }
-      window.__djayDealBlocks = () => { deal = []; deal2 = []; picked = false; blocks(); };
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { blocks(); watch(); reportSoon(); }); else { blocks(); watch(); reportSoon(); }
+      window.__djayDealBlocks = () => { deal = []; deal2 = []; picked = false; blocks(); reportSoon(); };
       // ⌥-click a panel, in every theme: pick its colour (and its buttons'; not in Color Blocks, where they're its own)
       // from what the theme allows: Color Blocks and Minimal the 12, Gradient two colours and an angle (its buttons any
       // colour). It shows at once; the heart saves it as a look (the default)
@@ -389,7 +391,7 @@ extension AppDelegate {
           else if (which === "p") deal2[k] = v;
           else { const G = dealG[k] = (dealG[k] || g).slice(); G[{ g0: 0, g1: 1, ga: 2 }[which]] = which === "ga" ? +v : v; deal[k] = G[0]; }
           if (pal === "fills+" && !deal2[k]) controlsAt(k, deal[k]);
-          picked = true; blocks(); favUI();
+          picked = true; blocks(); favUI(); reportSoon();
         };
         pickEl.addEventListener("click", ev => {
           const b = ev.target.closest("button[data-w]"); if (!b) return;
