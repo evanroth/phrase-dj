@@ -114,6 +114,8 @@ section.mix .sub { margin: 6px 0 -2px; font: 600 13px var(--body); color: var(--
 #sp-acct select { width: auto; }
 .tag { font: 600 10.5px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; }
 .help ul { margin: 4px 0 6px; padding-left: 18px; }
+.never label { display: flex; flex-direction: column; gap: 3px; width: 100%; max-width: 420px; font-size: 13px; }
+.never textarea { font: 12px var(--mono); resize: vertical; }
 .help li { margin: 1px 0; }
 .lib-paths .path, .lib-status .path { font: 12px var(--mono); color: var(--muted); word-break: break-all; }
 .lib-status { display: block !important; }
@@ -760,6 +762,16 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
           <div><b>Anonymous:</b> no account. This Mac makes a random key the first time it shares, and the database keeps only a fingerprint of it, so your shares count as one source; nothing published names you. Your address is used only to limit how many songs one sender can send in an hour, and isn't kept. Turning sharing off stops sending at once; what's been shared stays in the database and in downloads others have made.</div>
         </div>
       </div>
+      <div class="row">
+        <span class="lab">Never share</span>
+        <div class="ctl lib-paths never">
+          <label>Artists <textarea id="never-artists" rows="3" spellcheck="false" placeholder="One a line"></textarea></label>
+          <label>Playlists and folders in the library <textarea id="never-playlists" rows="3" spellcheck="false" placeholder="One a line, by name"></textarea></label>
+          <label>Folders on this Mac <textarea id="never-folders" rows="2" spellcheck="false" placeholder="One a line"></textarea></label>
+          <div><button type="button" id="never-add">Add a folder…</button> <span class="unit" id="never-note" role="status"></span></div>
+        </div>
+        <div class="help">Songs that are never shared with the DJSON database, even with sharing on: your own unreleased music, recordings, samples, anything not yours to publish. A song is left out when its artist is listed (also as one of several: "A &amp; B"), when it's in a listed playlist or library folder, or when its file is inside a listed folder. Lookups still work for them. Untagged songs (no title or artist) are never shared anyway. A grid or sections you accepted from a DJSON file or the database isn't shared either while it stays as you accepted it: it's a copy, not a second opinion. Change it and it's yours.</div>
+      </div>
     </section>
   </div>
   </div>
@@ -1054,6 +1066,8 @@ function libShow() {
     $("djson-note").textContent = dj.count ? `${dj.count.toLocaleString()} song${dj.count === 1 ? "" : "s"} there` : "Nothing there yet";
     $("djson-show").disabled = !(dj.exists || dj.metaExists);
     $("djson-auto").checked = dj.autoUpdate !== false;
+    const nv = dj.never || {};
+    for (const k of NEVER) { const t = $(`never-${k}`); if (document.activeElement !== t) t.value = (nv[k] || []).join("\n"); }
     const o = $("djson-which").options;
     o[0].textContent = `Songs you've fixed (${(dj.edited || 0).toLocaleString()})`; o[1].textContent = `Every song (${(dj.tracks || 0).toLocaleString()})`;
   }
@@ -1086,6 +1100,11 @@ $("djson-share").onchange = e => {
   if (e.target.checked && !confirm("Share meta data with the DJSON database (beta)?\n\nSongs you export or fix send their beat grid, key, sections and musical events, with an audio fingerprint, title and artist, to djson.evan-roth.com, where they're public (CC0). Never your audio, file names, library or hot cues.\n\nSongs you open are also looked up there, and anything different is offered for you to review.")) { e.target.checked = false; return; }
   libSave({ djson: { share: e.target.checked } }, $("djson-share-note")).then(djsonShareShow);
 };
+// Never share: three lists, one a line, saved when one is left
+const NEVER = ["artists", "playlists", "folders"];
+const neverSave = () => libSave({ djson: { never: Object.fromEntries(NEVER.map(k => [k, $(`never-${k}`).value.split("\n").map(x => x.trim()).filter(Boolean)])) } }, $("never-note"));
+for (const k of NEVER) $(`never-${k}`).onchange = neverSave;
+$("never-add").onclick = () => post({ cmd: "app.chooseFolder", id: "settings-never", prompt: "Never share songs in it" });
 // what's been shared: shown while the page is open, checked every few seconds while songs wait to be sent
 let djsonShareT = 0;
 function djsonShareShow() {
@@ -1136,6 +1155,7 @@ function libChosen(d) {
   if (!d.path) return;
   if (d.id === "settings-djay") libSave({ djay: { enabled: true, library: d.path } }, $("lib-on-note"));
   else if (d.id === "settings-data") libSave({ dataRoot: d.path }, $("data-note"));
+  else if (d.id === "settings-never") { const t = $("never-folders"); t.value = [...t.value.split("\n").filter(x => x.trim()), d.path].join("\n"); neverSave(); }
   else if (d.id === "settings-watch") libSave({ watchFolders: [...((SETUP && SETUP.watch && SETUP.watch.folders) || []).map(f => f.path), d.path] }, $("watch-note")).then(watchScan);
 }
 libStatus().catch(() => { $("lib-status").textContent = "Couldn't ask Phrase DJ's server."; });

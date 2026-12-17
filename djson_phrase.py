@@ -9,6 +9,7 @@ Standard library only; hashing uses ffmpeg.
 """
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import platform
@@ -475,6 +476,7 @@ def export(db, uuid, hash_audio=True):
     audio = {"tags": {k: v for k, v in (("title", item.get("title")), ("artist", title.get("artist"))) if v}}
     cues = cue_claim(ud)
     claims = [grid_claim(uuid, g), key_claim(a, item, g), section_claim(uuid, g, out_file), event_claim(out_file), cues]
+    mark_imported(uuid, [c for c in claims if c])
     ext = {"uuid": uuid}
     ignored = (g.get("djayEdits") or {}).get("ignored")
     if ignored:
@@ -485,6 +487,39 @@ def export(db, uuid, hash_audio=True):
     doc = {"djson": djson.VERSION, "kind": "submission", "audio": audio, "timeline": timeline(g, cues, None),
            "claims": [c for c in claims if c], "ext": {"org.phrasedj": ext}}
     return with_audio(doc, audio_path(db, uuid)) if hash_audio else doc
+
+
+# ---- What you accepted from a DJSON file or the DJSON database (META-DATA/djson-accepted.json): the claim as the song
+# had it just after, by a digest of its value. While it's still that, it's exported as "imported", not as your own edit:
+# a copy isn't a second opinion, so it isn't shared and doesn't count as agreement. Changed since: yours again.
+
+ACCEPTED_FILE = os.path.join(config.META_ROOT, "djson-accepted.json")
+
+
+def value_digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def note_accepted(uuid, claims, source):
+    """After Accept: remember these claims (from export(), as the song has them now) as taken from source (a name)."""
+    data = read_json(ACCEPTED_FILE) or {}
+    mine = data.setdefault(uuid, {})
+    for c in claims:
+        mine[c["type"]] = {"digest": value_digest(c["value"]), "from": source}
+    config.makedirs_on_drive(os.path.dirname(ACCEPTED_FILE))
+    tmp = ACCEPTED_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, ACCEPTED_FILE)
+
+
+def mark_imported(uuid, claims):
+    got = (read_json(ACCEPTED_FILE) or {}).get(uuid) or {}
+    for c in claims:
+        a = got.get(c["type"])
+        if a and a.get("digest") == value_digest(c["value"]):
+            c["provenance"] = provenance("imported", {"name": a.get("from") or "DJSON"})
+            c.pop("confidence", None)   # (the source's, not Phrase DJ's)
 
 
 def with_audio(doc, path):

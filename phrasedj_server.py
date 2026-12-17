@@ -2812,6 +2812,38 @@ def djson_full(uuid):
     return dp.with_audio(doc, path), path
 
 
+def djson_never(uuid, doc, path):
+    """Settings ▸ Metadata ▸ Never share: why this song mustn't be shared (its artist, a playlist or folder in the
+    sidebar it's in, or a folder its file is in), or None."""
+    never = (config.SETTINGS.get("djson") or {}).get("never") or {}
+    low = lambda xs: {str(x).strip().casefold() for x in xs or [] if str(x).strip()}
+    artists, playlists = low(never.get("artists")), low(never.get("playlists"))
+    artist = str(((doc or {}).get("audio") or {}).get("tags", {}).get("artist") or "").strip().casefold()
+    if artist and (artist in artists or any(a in artists for a in re.split(r"\s*(?:,|&|\bfeat\.?|\bft\.?|\bx\b|\band\b)\s*", artist) if a)):
+        return "its artist is on your never-share list"
+    if playlists:
+        with LOCK:
+            hit = next((p["name"] for p in sidebar.flat(LIB) if p.get("name", "").strip().casefold() in playlists and uuid in p.get("tracks", ())), None)
+        if hit:
+            return f"it's in “{hit}”, on your never-share list"
+    if path:
+        real = os.path.realpath(path)
+        for f in never.get("folders") or []:
+            f = os.path.realpath(os.path.expanduser(str(f)))
+            if real.startswith(f.rstrip(os.sep) + os.sep):
+                return "its folder is on your never-share list"
+    return None
+
+
+def djson_to_share(uuid):
+    """For djson_share: (the song's document, None), or (None, why it isn't shared)."""
+    doc, path = djson_full(uuid)
+    if not doc:
+        return None, "no such song"
+    why = djson_never(uuid, doc, path)
+    return (None, why) if why else (doc, None)
+
+
 def djson_export(uuid):
     import djson_phrase as dp
     import djson_share
@@ -2824,9 +2856,10 @@ def djson_export(uuid):
     if problems:
         raise ValueError("not written: " + "; ".join(problems))
     out, why = dp.save_beside(doc, path, uuid)
-    shared = djson_share.shareable(doc)
+    never = djson_never(uuid, doc, path)
+    shared = (None, never) if never else djson_share.shareable(doc)
     if djson_share.enabled() and shared[0]:
-        djson_share.share(uuid, lambda u: djson_full(u)[0])
+        djson_share.share(uuid, djson_to_share)
     return {"path": out, "beside": why is None, "why": why, "hashed": bool(doc["audio"].get("hashes")),
             "claims": [c["type"] for c in doc["claims"]], "share": djson_share.enabled(),
             "shared": [c["type"] for c in shared[0]["claims"]] if shared[0] else [], "notShared": shared[1]}
@@ -2945,7 +2978,7 @@ def djson_touch(uuid):
             except Exception as e:   # (an update never gets in the way of the edit itself)
                 print(f"djson: couldn't update {uuid}: {e}", file=sys.stderr, flush=True)
         if share:
-            djson_share.share(uuid, lambda u: djson_full(u)[0])
+            djson_share.share(uuid, djson_to_share)
     old = DJSON_TOUCHED.get(uuid)
     if old:
         old.cancel()
@@ -3080,6 +3113,11 @@ def djson_accept(uuid, doc, kinds):
         save_edits(uuid, body)
         schedule_retrain()
         done.append("sections")
+    if done:   # (exported as "imported" while it stays as accepted: not shared, not counted as agreement)
+        with LOCK:
+            now = dp.export(LIB.db, uuid, hash_audio=False) or {"claims": []}
+        db = (doc.get("claims") or [{}])[0].get("provenance", {}).get("kind") == "consensus"
+        dp.note_accepted(uuid, [c for c in now["claims"] if c["type"] in done], "DJSON database" if db else "DJSON file")
     after = djson_preview(uuid, doc)
     after["accepted"] = done
     return after
@@ -3492,7 +3530,8 @@ def _djson_info(root):
         count = 0
     import djson_share
     return {"dir": d, "meta": meta, "exists": os.path.isdir(d), "metaExists": os.path.isdir(meta), "count": count,
-            "autoUpdate": djson_auto(), "edited": len(djson_edited()), "tracks": len(LIB.tracks), "share": djson_share.status()}
+            "autoUpdate": djson_auto(), "edited": len(djson_edited()), "tracks": len(LIB.tracks), "share": djson_share.status(),
+            "never": (config.SETTINGS.get("djson") or {}).get("never") or {}}
 
 
 def _restart_server():
@@ -3560,6 +3599,10 @@ def save_setup(body):
     for k in ("autoUpdate", "share"):   # (share: Share meta data, the DJSON database)
         if k in (body.get("djson") or {}):
             s["djson"] = {**(s.get("djson") or {}), k: bool(body["djson"][k])}
+    if isinstance((body.get("djson") or {}).get("never"), dict):   # {artists, playlists, folders}: lines of text
+        nv = body["djson"]["never"]
+        s["djson"] = {**(s.get("djson") or {}), "never": {k: [str(x).strip() for x in nv.get(k) or [] if str(x).strip()][:500]
+                                                          for k in ("artists", "playlists", "folders")}}
     if (body.get("djson") or {}).get("share"):
         import djson_share
         threading.Thread(target=djson_share.index, kwargs={"force": True}, daemon=True).start()   # (ready for the next song)
