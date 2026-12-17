@@ -75,6 +75,9 @@ TESTS = [
     ("mash-widest", "/mashup?selftest=widest", 15),
 ]
 
+# the words a test's lines carry, where they aren't "selftest <tag>" (MASHUP's tests log through its own "mashup: …")
+SAYS = {"mash-edit": "mashup: selftest:", "mash-fx": "mashup: fxcheck", "mash-stems": "mashup: stemtest:"}
+
 PAGE_ERROR = re.compile(r"page: (?:page error |video page: |broadcast page: )(.*)")   # (Highlight.swift's hook, on every page)
 HANG = re.compile(r"main thread: not answering|page: not answering|web process ended|main thread held up ~(\d+) ms")
 FAILED = re.compile(r"\b(?:FAIL|WRONG|CHECK)\b|doesn't fit")   # (the self-tests' verdicts besides OK)
@@ -127,9 +130,10 @@ def run(app, server, name, page, secs):
     text = read_from(offset)
     lines = text.splitlines()
     tag = name.split("-", 1)[-1]
-    said = [ln for ln in lines if "page: selftest" in ln or f"selftest {tag}" in ln or f"{tag}test:" in ln]   # (one test a run)
+    said = [ln for ln in lines if "page: selftest" in ln or f"selftest {tag}" in ln or f"{tag}test:" in ln
+            or (name in SAYS and SAYS[name] in ln)]   # (one test a run)
     errors = [m.group(1)[:160] for ln in lines if (m := PAGE_ERROR.search(ln))]
-    fails = [ln.split(" ", 1)[-1][:160] for ln in said if FAILED.search(ln)]
+    fails = [ln.split(" ", 1)[-1][:600] for ln in said if FAILED.search(ln)]
     holdups = [int(m.group(1)) for ln in lines if (m := HANG.search(ln)) and m.group(1)]
     frozen = [ln.split(" ", 1)[-1][:120] for ln in lines if (m := HANG.search(ln)) and not m.group(1)]
     audio = [m.groups() for ln in lines if (m := AUDIO.search(ln))]
