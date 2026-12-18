@@ -2036,7 +2036,11 @@ addEventListener("storage", e => {
 function cuesOf(k) {
   const dk = D[k];
   if (dk.structureCues) return dk.structureCues;
-  const m = new Map();
+  return savedCuesOf(k);
+}
+// the song's own hot cues, shown or not (AUTO CUES on shows the auto cues instead)
+function savedCuesOf(k) {
+  const dk = D[k], m = new Map();
   for (const c of (dk.info && dk.info.cues) || []) if (c.hotcue >= 1 && c.hotcue <= 8) m.set(c.hotcue, { ...c, session: false });
   for (const [n, c] of dk.hot) m.set(n, c);
   return m;
@@ -2058,14 +2062,35 @@ function notYet(k, t) {
 // A hot cue set or cleared: kept in Phrase DJ at once (phrase_cues: from then on the song's cues are yours, here and in
 // every mode; djay's library is never written). Every deck with the song shows the change.
 function keepCues(k, edit) {
-  const dk = D[k], u = dk.uuid; if (!dk.info || !u || dk.structureCues) return;
+  const dk = D[k]; if (!dk.info || !dk.uuid || dk.structureCues) return;
   const m = cuesOf(k); edit(m);
-  const list = [...m.values()].map(({ session, ...c }) => c).sort((a, b) => a.hotcue - b.hotcue);
+  writeCues(k, [...m.values()].map(({ session, ...c }) => c));
+}
+function writeCues(k, cues) {
+  const dk = D[k], u = dk.uuid; if (!dk.info || !u) return;
+  const list = cues.slice().sort((a, b) => a.hotcue - b.hotcue);
   for (const j of DECKS) if (D[j].uuid === u && D[j].info) { D[j].info.cues = list.map(c => ({ ...c })); D[j].hot = new Map(); renderPads(j); }
   if (q.get("selftest") === "flow") return;   // (the flow test sets and clears cues: never kept)
   api(`/api/cues/${u}`, { cues: list }).catch(e => toast(`Deck ${k + 1}: the hot cues weren't saved (${e.message})`));
 }
 const clearCue = (k, n) => { if (cuesOf(k).has(n)) keepCues(k, m => m.delete(n)); };
+// right-click AUTO CUES: the song's auto cues kept as its hot cues, in place of the ones it has (every pad as the auto
+// cues have it, the rest cleared; kept in Phrase DJ, djay's library isn't changed). Asks first if it has any
+function autoCuesMenu(k, e) {
+  e.preventDefault();
+  const auto = D[k].info?.structureCues || [];
+  const item = auto.length ? [`Replace hot cues with the ${auto.length} auto cues`, () => autoToHot(k)] : [D[k].info ? "This song has no auto cues" : "No song on this deck", null];
+  if (window.LibMarks) LibMarks.menu([item], e.clientX, e.clientY); else if (item[1]) item[1]();
+}
+function autoToHot(k) {
+  const dk = D[k], auto = dk.info?.structureCues; if (!auto?.length || !dk.uuid || busy(k)) return;
+  const had = savedCuesOf(k).size;
+  if (had && !confirm(`Replace deck ${k + 1}'s ${had} hot cue${had > 1 ? "s" : ""} with the ${auto.length} auto cues? Your hot cues on “${dk.info.title}” are overwritten (djay's library isn't changed).`)) return;
+  PADEDIT[k]?.finish(false);
+  writeCues(k, auto.map(c => ({ hotcue: c.hotcue, time: +(+c.time).toFixed(4), name: c.name || "" })));
+  toast(`Deck ${k + 1}: the ${auto.length} auto cues are now its hot cues`);
+  post({ cmd: "log", msg: `twodeck: deck ${k + 1} hot cues replaced by its ${auto.length} auto cues (${had} before)` });
+}
 // a saved loop (a hot cue with an end, as djay keeps them): looping there, the loop's length as its own
 function loopCue(k, c) {
   if (noGrid(k, "Saved loops are off")) return;
@@ -2531,7 +2556,7 @@ function buildDeck(k) {
         <span class="key"><button type="button" class="mini kd" title="Key down a semitone (tempo stays)">♭</button><span class="syncw kw"><button type="button" class="mini k0" title="Back to the song's own key">KEY</button><svg class="crown kcrown" viewBox="0 0 16 12" role="img" aria-label="Key sync master" hidden><title>Key sync master: a key-synced deck follows this one's key</title><path d="M1 3.5l3.6 3L8 1l3.4 5.5L15 3.5 13.6 11H2.4z" fill="currentColor"/></svg></span><button type="button" class="mini ku" title="Key up a semitone">♯</button>
           <button type="button" class="ksync" aria-pressed="false" title="Key sync: this deck takes the other deck's key (the same Camelot number), the fewest semitones away, and follows it">KEY SYNC</button></span>
       </div>
-      <div class="pads" role="group" aria-label="Hot cues, deck ${k + 1}"><button type="button" class="acue" aria-pressed="true" title="Auto cues: on, this deck's pads jump to the song's sections; off, your saved cues and loops"><span>AUTO</span><span>CUES</span></button></div>
+      <div class="pads" role="group" aria-label="Hot cues, deck ${k + 1}"><button type="button" class="acue" aria-pressed="true" title="Auto cues: on, this deck's pads jump to the song's sections; off, your saved cues and loops. Right-click to replace your saved cues with the auto cues"><span>AUTO</span><span>CUES</span></button></div>
       <div class="stemrow" role="group" aria-label="Stems, deck ${k + 1}" style="--stems: ${LANES.length}"><button type="button" class="secho" aria-pressed="false" aria-label="Echo out, deck ${k + 1}" title="Echo out: while this is on, turning a stem off echoes it out (its last beat repeats and fades)">${ICON.echo}<span>ECHO</span></button>${LANES.map(([g, n]) => `<div class="stem" data-g="${g}">
         <div class="sb"><button type="button" aria-pressed="true" title="${n}: on / off"><span>${n}</span></button></div>
         <input type="range" min="0" max="1" step="0.01" value="1" aria-label="${n} level, deck ${k + 1}"></div>`).join("")}</div>
@@ -2559,6 +2584,7 @@ function buildDeck(k) {
   };
   el.querySelector(".sync").onclick = () => setSync(k, !dk.sync);
   el.querySelector(".acue").onclick = () => toggleAutoCues(k);
+  el.querySelector(".acue").oncontextmenu = e => autoCuesMenu(k, e);   // (right-click: keep them as hot cues)
   el.querySelector(".kd").onclick = () => key(k, dk.key - 1);
   el.querySelector(".ku").onclick = () => key(k, dk.key + 1);
   el.querySelector(".k0").onclick = () => key(k, 0);
@@ -4405,6 +4431,36 @@ if (q.get("selftest") === "fxpost") setTimeout(() => {
   run("echo", 1, 0); run("flanger", 3, 3000); run("none", 0, 6000);
   setTimeout(() => { fx(0, 0); D[k].fader = 1; applyVol(k); window.__adjEvent = o; post({ cmd: "log", msg: `selftest fxpost: master · ${res.join(" · ")}` }); }, 9000);
 }, 6000);
+// ?selftest=autotohot&a=…: right-click AUTO CUES and choose its item: the song's hot cues become the auto cues (asked
+// first if it had some), the pads show them, and they're sent to be kept. Nothing kept (the save and the question are
+// the test's own) and the song's cues put back
+if (q.get("selftest") === "autotohot") setTimeout(async () => {
+  const log = m => post({ cmd: "log", msg: `selftest autotohot: ${m}` }), wait = ms => new Promise(r => setTimeout(r, ms));
+  for (const t0 = performance.now(); !(D[0].info && !D[0].loading) && performance.now() - t0 < 60000;) await wait(100);
+  const info = D[0].info, auto = info?.structureCues;
+  if (!auto?.length) { log("FAIL · the song has no auto cues"); return; }
+  const before = JSON.stringify(info.cues), had = savedCuesOf(0).size, realFetch = window.fetch, realConfirm = window.confirm;
+  let sent = null, asked = null;
+  window.fetch = (u, o) => { if (String(u).startsWith("/api/cues/")) { sent = JSON.parse(o.body); return Promise.resolve(new Response("{}", { headers: { "Content-Type": "application/json" } })); } return realFetch(u, o); };
+  window.confirm = m => { asked = m; return true; };
+  try {
+    const sw = $("deck0").querySelector(".acue"), r = sw.getBoundingClientRect();
+    sw.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }));
+    await wait(200);
+    const item = [...document.querySelectorAll(".lm-menu button")].find(b => /auto cues/.test(b.textContent));
+    if (!item) { log("FAIL · no menu item on right-click"); return; }
+    const label = item.textContent; item.click(); await wait(300);
+    const want = auto.map(c => `${c.hotcue}@${(+c.time).toFixed(3)} ${c.name || ""}`).join(" | ");
+    const got = (info.cues || []).map(c => `${c.hotcue}@${(+c.time).toFixed(3)} ${c.name || ""}`).join(" | ");
+    const keptOk = !!sent && sent.cues.length === auto.length, askedOk = had ? !!asked : asked == null;
+    const shown = structureOn[0] ? true : auto.every(c => $("deck0").querySelector(`.pad[data-n="${c.hotcue}"] .pl`)?.textContent === (c.name || ""));
+    const ok = want === got && keptOk && askedOk && shown;
+    log(`${ok ? "OK" : "FAIL"} · "${label}" · ${had} hot cues before, asked ${!!asked} · cues now the auto cues ${want === got} · sent to be kept ${keptOk} · pads show them ${shown}${want === got ? "" : ` · wanted ${want} · got ${got}`}`);
+  } finally {
+    window.fetch = realFetch; window.confirm = realConfirm;
+    for (const j of DECKS) if (D[j].uuid === D[0].uuid && D[j].info) { D[j].info.cues = JSON.parse(before); renderPads(j); }
+  }
+}, 4000);
 // ?selftest=autocues&a=…: compare both pad banks on a song with sections (deck 2's left alone), then restore the
 // original choice.
 if (q.get("selftest") === "autocues") setTimeout(() => {
