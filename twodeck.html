@@ -161,6 +161,12 @@ body:not(.static) .wv canvas { cursor: grab; }
 .reads { align-items: flex-end; }
 .rd .v.bpm { font-size: 34px; line-height: 0.85; }   /* (digits: no descenders, so the tight line clips nothing) */
 .four .rd .v.bpm { font-size: 28px; }
+/* BPM and Key: label and value from the same left edge (the time stays on the right). The BPM's change follows its
+   number; the readout as a whole keeps the width the number and the change had, so neighbours still never move */
+.rd:has(> .v.bpm), .rd:has(> .v.keyv) { text-align: left; }
+.rd .v.bpm { display: inline-block; min-width: calc(2.2em + 7 * 0.6 * 11px + 3px); }
+.rd .v.bpm .bn { width: auto; }
+.rd .v.bpm small.bpc { min-width: 0; text-align: left; }
 /* the change from the song's own tempo (as under the tempo fader), beside the BPM: a fixed width, so the key and time
    never move as it changes */
 .rd .v.bpm small.bpc { display: inline-block; min-width: 7ch; text-align: right; }
