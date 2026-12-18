@@ -156,6 +156,11 @@ body:not(.static) .wv canvas { cursor: grab; }
 /* fixed widths: a longer key, tempo or time never pushes its neighbours along */
 .rd .v.bpm { position: relative; }
 .rd .v.bpm .bn { display: inline-block; width: 2.2em; }
+/* the BPM much larger than its neighbours, to read at a glance: its line kept tight (the header barely taller) and the
+   readouts set on their bottoms, so the BPM, key and time share a baseline */
+.reads { align-items: flex-end; }
+.rd .v.bpm { font-size: 34px; line-height: 0.85; }   /* (digits: no descenders, so the tight line clips nothing) */
+.four .rd .v.bpm { font-size: 28px; }
 /* the change from the song's own tempo (as under the tempo fader), beside the BPM: a fixed width, so the key and time
    never move as it changes */
 .rd .v.bpm small.bpc { display: inline-block; min-width: 7ch; text-align: right; }
