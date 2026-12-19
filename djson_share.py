@@ -1,7 +1,7 @@
 """The DJSON database (djson.evan-roth.com): sharing a song's public data with it, and looking songs up in it.
 Settings ▸ Metadata ▸ Share meta data (beta), off unless turned on. Standard library only.
 
-Sharing: a song you export or fix (grid, sections) is sent as a public copy (shareable): beat grid, key, sections and
+Sharing: a song you export (one or many) or fix (grid, sections) is sent as a public copy (shareable): beat grid, key, sections and
 musical events, the audio's fingerprint, title and artist. Never cue points, file names, Phrase DJ's own data (ext) or
 edit times. One request at a time from a queue, each song again only when what it would send changed (SENT). The
 server queues it and adds it within a few minutes (its POST /v0/submissions; djson/PLAN.md in that site's repo).
@@ -10,6 +10,7 @@ Who sent it: a random token made once on this Mac (TOKEN_FILE). The server keeps
 
 Looking up: a copy of the database's list of fingerprints (/v0/index, refreshed hourly), matched here, so the server
 never learns what's in a library; only a song that's in it is fetched.
+A song the database has gets its grid and key from it instead of an estimate (the server's _est_from_db).
 """
 import copy
 import hashlib
@@ -233,15 +234,29 @@ def _get(url, headers=None, timeout=20):
     return urllib.request.urlopen(req, timeout=timeout)
 
 
-def index(force=False):
+_REFRESHING = threading.Event()
+
+
+def index(force=False, wait=True):
     """{hash: updated} for every song in the database: a copy kept here, fetched again when an hour old (304 if
-    unchanged). A network failure keeps the last copy."""
+    unchanged). A network failure keeps the last copy. wait=False: the copy as it is, never waiting on the network (an
+    old one is fetched again in the background)."""
     with LOCK:
         if not _INDEX["items"] and not _INDEX["fetchedAt"]:
             _INDEX.update(_load(INDEX_FILE, {}) or {})
             _INDEX.setdefault("items", {})
         fresh = time.time() - (_INDEX.get("fetchedAt") or 0) < INDEX_AGE
     if fresh and not force:
+        return _INDEX["items"]
+    if not wait:
+        if not _REFRESHING.is_set():
+            _REFRESHING.set()
+            def go():
+                try:
+                    index(force=True)
+                finally:
+                    _REFRESHING.clear()
+            threading.Thread(target=go, daemon=True, name="djson-index").start()
         return _INDEX["items"]
     try:
         with _get(SITE + "/v0/index", {"If-None-Match": _INDEX["etag"]} if _INDEX.get("etag") and _INDEX["items"] else None) as r:
@@ -265,17 +280,17 @@ def index(force=False):
     return _INDEX["items"]
 
 
-def lookup(hashes):
+def lookup(hashes, timeout=20, wait=True):
     """The database's consensus document for a song with these audio hashes (djson.audio_hashes), or None. Only when
-    one of them is in the index is anything fetched."""
-    have = index()
+    one of them is in the index is anything fetched. wait: as index()'s."""
+    have = index(wait=wait)
     h = next((x.get("value") for x in hashes or [] if x.get("alg") == MAIN_ALG and x.get("value") in have), None)
     if not h:
         return None
     key = (h, have[h])
     if key not in _DOCS:
         try:
-            with _get(f"{SITE}/v0/audio/{MAIN_ALG}/{h}") as r:
+            with _get(f"{SITE}/v0/audio/{MAIN_ALG}/{h}", timeout=timeout) as r:
                 doc = json.load(r)
         except urllib.error.HTTPError as e:
             if e.code == 404:

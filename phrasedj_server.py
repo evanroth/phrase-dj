@@ -1862,6 +1862,58 @@ def _est_one(p, uuid, t):
     return True
 
 
+DB_WAIT = 2.0   # seconds _est_from_db waits for the DJSON database (and the fingerprint) before the estimate runs instead
+
+
+def _est_from_db(uuid, t):
+    """Settings ▸ Metadata ▸ Share meta data: a song the DJSON database already has takes its beat grid and key from
+    there, as a DJ app's (trusted), so the model never runs for it. Its sections stay offered in PHRASE EDITOR. True
+    when it's done. Hashing the audio (about a second) happens only while the database has songs."""
+    import djson_phrase as dp
+    import djson_share
+    path = _est_file(t)
+    if not djson_share.enabled() or not path or not djson_share.index(wait=False):
+        return False
+    got = {}
+    def ask():   # (the audio's fingerprint, then the database: in the background, so a slow answer never holds the estimate up)
+        try:
+            got["doc"] = djson_share.lookup(dp.song_hashes(path), timeout=DB_WAIT, wait=False)
+        except Exception as e:   # noqa: BLE001 - (the network, the audio: the estimate runs as before)
+            print(f"djson share: lookup {uuid[:8]}: {e}", file=sys.stderr, flush=True)
+    th = threading.Thread(target=ask, daemon=True, name="djson-lookup")
+    th.start()
+    th.join(DB_WAIT)
+    if th.is_alive():   # (it carries on, and what it finds is kept for the song's next time: song_hashes, lookup)
+        print(f"djson share: {uuid[:8]}: no answer in {DB_WAIT:g} s, estimating", file=sys.stderr, flush=True)
+        return False
+    doc = got.get("doc")
+    c = dp.claim_of(doc, "beatgrid") if doc and not djson_share.only_ours(doc) else None
+    if not c:
+        return False
+    beats, fd, bpb, bpm = dp.grid_parts(c["value"], (t.get("duration") or 3600) + 1)
+    if len(beats) < 2:
+        return False
+    k = dp.claim_of(doc, "key")
+    key = dp.key_index((k or {}).get("value", {}).get("key"))
+    grid = {"beats": beats, "firstDownBeatIndex": fd, "beatsPerBar": bpb, "bpm": round(bpm or 60 / ((beats[-1] - beats[0]) / (len(beats) - 1)), 2),
+            "key": key, "keyMargin": None, "phaseShare": None, "barsClean": None, "model": "DJSON database", "trusted": True}
+    if config.grids().get("useDjay", True) and not _no_djay_grid(uuid):   # djay analysed it meanwhile: its grid stands
+        return True
+    phrase_grids.save(uuid, grid, t.get("title"), t.get("artist"))
+    with LOCK:   # (taken as it was: exported as "imported", so it's never shared back as a second opinion)
+        now = dp.export(LIB.db, uuid, hash_audio=False) or {"claims": []}
+    dp.note_accepted(uuid, [x for x in now["claims"] if x["type"] in ("beatgrid", "key")], "DJSON database")
+    print(f"grid from the DJSON database: {t.get('artist')} - {t.get('title')} ({uuid[:8]}): {grid['bpm']} BPM", file=sys.stderr, flush=True)
+    if uuid in LIB.djay6_ev:
+        djay6_sync([uuid])
+    with LOCK:
+        t.update(bpm=grid["bpm"], bpm0=grid["bpm"], estimated=False, phaseShare=None, barsClean=None, picked=None, review=None)
+        if t.get("key") is None and key is not None:
+            t.update(key=key, keyEstimated=False)
+        LIB.dirty = True
+    return True
+
+
 def estimate_worker():
     p = None
     while True:
@@ -1891,17 +1943,18 @@ def estimate_worker():
             EST["startedAt"], EST["expected"] = time.time(), round((0 if warm else EST_START) + 1 + EST_PER_SECOND * dur, 1)
         err = None
         try:
-            if not p or p.poll() is not None:
-                p = subprocess.Popen([*config.STEMS_RUN, os.path.join(HERE, "estimate_worker.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, text=True, bufsize=1)
-                with EST_COND:
-                    EST["proc"] = p
             with LOCK:
                 t = LIB.by_id.get(uuid, {})
-            if not _est_one(p, uuid, t):
-                err = "the estimate stopped before it finished"
-                p.kill(); p.wait()   # (gone, stopped or hung: reaped, not left a zombie)
-                p = None
+            if not _est_from_db(uuid, t):   # (the DJSON database has it: no model needed)
+                if not p or p.poll() is not None:
+                    p = subprocess.Popen([*config.STEMS_RUN, os.path.join(HERE, "estimate_worker.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL, text=True, bufsize=1)
+                    with EST_COND:
+                        EST["proc"] = p
+                if not _est_one(p, uuid, t):
+                    err = "the estimate stopped before it finished"
+                    p.kill(); p.wait()   # (gone, stopped or hung: reaped, not left a zombie)
+                    p = None
         except Exception as e:  # noqa: BLE001 - one song's failure doesn't stop the rest
             err = str(e) or type(e).__name__
         with EST_COND:
@@ -3018,6 +3071,7 @@ def djson_bulk_start(body):
 
 
 def _djson_bulk_run(uuids):
+    import djson_share
     with LOCK:
         names = {t["uuid"]: " – ".join(x for x in (t.get("artist"), t.get("title")) if x) for t in LIB.tracks}
     for u in uuids:
@@ -3028,6 +3082,8 @@ def _djson_bulk_run(uuids):
             r = djson_one(u)
         except Exception as e:
             r = {"result": "error", "file": None, "why": str(e)}
+        if r["result"] in ("written", "unchanged"):   # (Share meta data: every file written is shared too; your never-share list still holds)
+            djson_share.share(u, djson_to_share)
         with DJSON_BULK_LOCK:
             B = DJSON_BULK
             B["done"] += 1

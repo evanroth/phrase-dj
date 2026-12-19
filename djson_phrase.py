@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 from urllib.parse import unquote, urlparse
@@ -49,6 +50,15 @@ def key_name(index):
     if not isinstance(index, int) or not 0 <= index <= 23:
         return None
     return f"{MINOR[index >> 1]} minor" if index & 1 else f"{MAJOR[index >> 1]} major"
+
+
+def key_index(name):
+    """key_name backwards ("F# minor", "Gb minor" alike), or None."""
+    m = re.fullmatch(r"\s*([A-Ga-g])([#♯b♭]?)\s*(major|minor|maj|min)\s*", str(name or ""), re.IGNORECASE)
+    if not m:
+        return None
+    pc = ({"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}[m[1].upper()] + {"#": 1, "♯": 1, "b": -1, "♭": -1}.get(m[2], 0)) % 12
+    return 2 * ((pc + 3) % 12) + 1 if m[3].lower().startswith("min") else 2 * pc
 
 
 def stamp(when):
