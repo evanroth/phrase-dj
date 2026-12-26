@@ -128,6 +128,7 @@ enum Diag {
         let src = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical, .normal], queue: .global(qos: .utility))
         src.setEventHandler {
             let e = src.data, level = e.contains(.critical) ? "critical" : e.contains(.warning) ? "warning" : "normal"
+            LiveSeparator.shared.setMemoryPressure(level != "normal")
             djLog("system: memory pressure %@ (the app uses %d MB)", level, footprintMB())
             DispatchQueue.main.async { MainActor.assumeIsolated { Diag.pressure = level } }
         }

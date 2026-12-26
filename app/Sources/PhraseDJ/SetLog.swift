@@ -116,16 +116,21 @@ import IOKit
         if setStart != nil && now.timeIntervalSince(lastSample) >= 30 { lastSample = now; sample() }
     }
 
-    /// The numbers: the audio's here (cheap), the processes' and the GPU's on a background queue.
-    private func sample() {
-        guard let app else { return }
-        let mx = app.mixer
+    // Include the partial window at quit. Short sets and page benchmarks often end before the next sample.
+    private func sampleAudio(_ mx: Mixer) -> String {
         let cb = mx.callbacks.load(ordering: .relaxed), late = mx.lateCallbacks.load(ordering: .relaxed)
         let render = Double(mx.windowMaxRenderNanos.exchange(0, ordering: .relaxed)) / 1e6
         let budget = 256 / sampleRate * 1000   // (ms: the mixer's 256-frame buffer)
         let audio = String(format: "audio worst render %.2f of %.1f ms, %d of %d callbacks late", render, budget, late - lastLate, cb - lastCallbacks)
         lateTotal += late - lastLate; worstRender = max(worstRender, render)
         lastCallbacks = cb; lastLate = late
+        return audio
+    }
+
+    private func sample() {
+        guard let app else { return }
+        let mx = app.mixer
+        let audio = sampleAudio(mx)
         let decks = mx.decks.indices.filter { mx.decks[$0].isPlaying }.map { i -> String in
             let dk = mx.decks[i]
             let live = dk.live == nil ? "" : String(format: ", live stems %.0f s ahead", dk.liveAhead ?? 0)
@@ -152,6 +157,7 @@ import IOKit
     func finish(_ why: String) {
         settled(all: true)
         guard let start = setStart else { return }
+        if let app { djLog("set: %@", sampleAudio(app.mixer)) }
         djLog("set: ended (%@) after %.0f min · %d songs loaded · worst render %.2f ms · %d late callbacks · live stems fell behind %d times · peak memory %d MB · peak GPU %d%%",
               why, Date().timeIntervalSince(start) / 60, loads, worstRender, lateTotal, behindEvents, peakMB, peakGPU)
         setStart = nil; quietSince = nil; loads = 0
