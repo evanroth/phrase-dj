@@ -1674,7 +1674,7 @@ async function loadDeck(k, uuid, opts = {}) {
   keyChanged(k);                                                     // decks key-synced to this one take the new song's key
   if (k === LEAD) for (const j of followers()) setSync(j, true);     // decks synced to this one: matched to the new song
   if (info.noGrid) gridWhenDone(k, uuid);
-  renderHead(k); renderStems(k); renderPads(k); renderTransport(k); renderKey(k); renderLib();
+  renderHead(k); renderStems(k); renderPads(k); renderTransport(k); renderKey(k); refreshDeckRows();
   const u = new URLSearchParams(location.search); u.set(URLK[k], uuid); u.delete("t"); u.delete("play");
   history.replaceState(null, "", `?${u}`);
   if (opts.play) play(k);
@@ -1697,7 +1697,7 @@ function ejectDeck(k) {
   Object.assign(dk, songState(), { uuid: null, info: null, loading: false, playing: false, loopInAt: null, note: "" });
   if (k === LEAD) LEAD = -1;
   OVKEY[k] = "";
-  renderHead(k); renderStems(k); renderPads(k); renderTransport(k); renderKey(k); renderLoop(k); renderLib();
+  renderHead(k); renderStems(k); renderPads(k); renderTransport(k); renderKey(k); renderLoop(k); refreshDeckRows();
   for (const j of DECKS) if (j !== k && D[j].ksync && D[j].kref === k) { D[j].ksync = false; renderKey(j); }   // (key-synced to it: off, keeping the key they have)
   const u = new URLSearchParams(location.search); u.delete(URLK[k]); history.replaceState(null, "", `?${u}`);
   toast(`Deck ${k + 1}: ${name} ejected`);
@@ -1744,7 +1744,7 @@ function adoptDeck(k, got, c) {
   const ch = $(`ch${k}`);
   if (ch) { ch.querySelectorAll(".knob").forEach(e => e.redraw && e.redraw()); const f = ch.querySelector(".fv input"); if (f) f.value = String(dk.fader); }
   [0, 1, 2].forEach(i => sendFX(k, i));
-  renderHead(k); renderStems(k); renderFX(k); renderPads(k); renderTransport(k); renderKey(k); renderLoop(k); renderXA(k); renderLib();
+  renderHead(k); renderStems(k); renderFX(k); renderPads(k); renderTransport(k); renderKey(k); renderLoop(k); renderXA(k); refreshDeckRows();
   if (new URLSearchParams(location.search).get("selftest") === "stemcarry") post({ cmd: "log", msg: `selftest stemcarry: deck ${k + 1} from the app ${JSON.stringify(got.gains)} → shown ${GROUPS.map(g => `${g} ${dk.stemOn[g] ? dk.stem[g].toFixed(2) : "off"}`).join(", ")}` });
   post({ cmd: "log", msg: `twodeck: deck ${k + 1} carried on from the last mode (${dk.playing ? "playing" : "paused"} at ${dk.t.toFixed(2)} s${c ? ", its controls too" : ""})` });
   restoreSync();
@@ -3457,7 +3457,7 @@ const PANEL = LibPanel.create({ api, toast, keyOf, esc, post,
     tr.ondblclick = () => loadDeck(DECKS.find(j => !D[j].playing) ?? N - 1, tr.dataset.u);   // the first deck that isn't playing
     tr.querySelectorAll(".ld button").forEach(b => b.onclick = () => loadDeck(+b.dataset.d, tr.dataset.u));
   },
-  rendered: () => markSel(), sideCursor: () => KSIDE.on ? KSIDE.cur : null,
+  rendered: indexLibraryRows, sideCursor: () => KSIDE.on ? KSIDE.cur : null,
   // (your title / artist edited in the library: a deck playing that song shows it at once)
   songEdited: j => DECKS.forEach(k => { const I = D[k].info; if (D[k].uuid === j.uuid && I) { I.title = j.title; I.artist = j.artist; renderHead(k); } }) });
 const { LIB, SIDE, HIDE, DRAG, saveHide, loadList, loadPlaylists, renderLib, renderSide, sideChange, saveLib, pickSide, toggleOpen, deleteItem, hasSongs, dragSongs } = PANEL;
@@ -3527,18 +3527,19 @@ function sideOpen() {
 $("lt").addEventListener("pointerdown", () => { if (KSIDE.on) { KSIDE.on = false; clearTimeout(KSIDE.t); sideMark(); } });   // (the mouse in the songs: the knob there too)
 function libStep(n) {
   if (KSIDE.on) { sideStep(n); return; }
-  const rows = [...document.querySelectorAll("#lt tr.row")]; if (!rows.length) return;
-  let i = selRow(rows);
-  i = i < 0 ? (n > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + n));
-  LIB.sel = rows[i].dataset.u; LIB.selI = i; markSel(); rowIntoView(rows[i]);
+  const rows = $("lt").querySelector("tbody")?.songs; if (!rows?.length) return;
+  const prev = selRow(rows);
+  const i = prev < 0 ? (n > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, prev + n));
+  if (prev >= 0 && prev !== i) rows[prev].classList.remove("sel");
+  LIB.sel = rows[i].dataset.u; LIB.selI = i; rows[i].classList.add("sel"); rowIntoView(rows[i]);
 }
 // a row of the list into view, clear of its column headings (they stay at the top as it scrolls: "nearest" alone put
 // the first row under them, so the knob seemed to stop at the second)
 function rowIntoView(tr) {
-  tr.scrollIntoView({ block: "nearest" });
-  const th = $("lt").querySelector("th"); if (!th) return;
-  const under = th.getBoundingClientRect().bottom - tr.getBoundingClientRect().top;
-  if (under > 0) for (let el = tr.parentElement; el; el = el.parentElement) if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) { el.scrollTop -= under; break; }
+  const lt = $("lt"), th = lt.querySelector("th"); if (!th || !lt.clientHeight) return;
+  const row = tr.getBoundingClientRect(), top = th.getBoundingClientRect().bottom, bottom = lt.getBoundingClientRect().bottom;
+  if (row.top < top) lt.scrollTop -= top - row.top;
+  else if (row.bottom > bottom) lt.scrollTop += row.bottom - bottom;
 }
 // the knob's row: the one it was on, if that's still its song; else (the list drawn again: sorted, searched) the row of
 // that song nearest it. By the song alone, a song in the playlist twice lit every copy, and the knob went back to the
@@ -3550,19 +3551,38 @@ function selRow(rows) {
   rows.forEach((tr, j) => { if (tr.dataset.u === LIB.sel && (best < 0 || Math.abs(j - LIB.selI) < Math.abs(best - LIB.selI))) best = j; });
   return best;
 }
-// the library's rows of the songs playing on a deck: outlined, pulsing (library-panel.css), 4 times a second (rows
-// drawn again meanwhile get it back)
+// Keep the index on the table so replacing the list releases the old rows, even while a playlist loads.
+function indexLibraryRows() {
+  const body = $("lt").querySelector("tbody"); if (!body) return;
+  const rows = body.songs = body.querySelectorAll("tr.row");
+  body.bySong = new Map();
+  rows.forEach(tr => {
+    const u = tr.dataset.u;
+    if (!body.bySong.has(u)) body.bySong.set(u, []);
+    body.bySong.get(u).push(tr);
+  });
+  const i = selRow(rows);
+  if (i >= 0) { LIB.selI = i; rows[i].classList.add("sel"); }
+  body.loadedSongs = new Set(D.map(d => d.uuid).filter(Boolean));
+  body.playingSongs = new Set();
+  markPlaying();
+}
+function markSongs(body, key, cls, next) {
+  const prev = body[key];
+  for (const u of prev) if (!next.has(u)) body.bySong.get(u)?.forEach(tr => tr.classList.remove(cls));
+  for (const u of next) if (!prev.has(u)) body.bySong.get(u)?.forEach(tr => tr.classList.add(cls));
+  body[key] = next;
+}
+function refreshDeckRows() {
+  const body = $("lt").querySelector("tbody"); if (!body?.bySong) return;
+  markSongs(body, "loadedSongs", "cur", new Set(D.map(d => d.uuid).filter(Boolean)));
+  PANEL.refreshTempo();
+}
 function markPlaying() {
-  const on = new Set(DECKS.filter(k => D[k].playing && D[k].uuid).map(k => D[k].uuid));
-  document.querySelectorAll("#lt tr.row.playing").forEach(tr => { if (!on.has(tr.dataset.u)) tr.classList.remove("playing"); });
-  on.forEach(u => document.querySelectorAll(`#lt tr.row[data-u="${CSS.escape(u)}"]`).forEach(tr => tr.classList.add("playing")));
+  const body = $("lt").querySelector("tbody"); if (!body?.bySong) return;
+  markSongs(body, "playingSongs", "playing", new Set(DECKS.filter(k => D[k].playing && D[k].uuid).map(k => D[k].uuid)));
 }
 setInterval(markPlaying, 250);
-function markSel() {
-  const rows = [...document.querySelectorAll("#lt tr.row")], i = selRow(rows);
-  if (i >= 0) LIB.selI = i;
-  rows.forEach((tr, j) => tr.classList.toggle("sel", j === i));
-}
 const ROLL_BEATS = [1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4, 8], LOOP_BEATS = [1 / 4, 1 / 2, 1, 2, 4, 8, 16, 32], JUMP_BEATS = [-1, 1, -2, 2, -4, 4, -8, 8];
 // The controller's lights, by action (controller_lights.js; the app lights each control by what it's bound to), with
 // djay's values from its Rane mapping. Buttons: 1 dim, 127 lit (KEY: 0 off). Pads: a colour (djay's palette; +64
@@ -4046,6 +4066,37 @@ if (q.get("selftest") === "fx") setTimeout(() => {
     if (i === steps.length - 1) { window.__adjEvent = o; post({ cmd: "log", msg: `selftest fx: deck level by effect · ${res.join(" · ")}` }); }
   }, i * 1500));
 }, 6000);
+// Time deck changes and controller navigation with Music open, including the layout the next frame needs.
+if (q.get("selftest") === "libperf") setTimeout(async () => {
+  const log = msg => post({ cmd: "log", msg: `selftest libperf: ${msg}` });
+  libOpen(true, false);
+  if (PANEL.source() !== "library" || !SIDE.top.length) return log("FAIL open the Library tab before testing");
+  LIB.pl = SIDE.top[0].id; renderSide(); loadList();
+  for (let n = 0; !LIB.items && n < 100; n++) await new Promise(r => setTimeout(r, 100));
+  const lt = $("lt"), rows = lt.querySelectorAll("tr.row");
+  if (rows.length < 2) return log("FAIL Music not ready");
+  const time = (n, fn) => {
+    const start = performance.now();
+    for (let i = 0; i < n; i++) { fn(i); void lt.offsetHeight; }
+    return ((performance.now() - start) / n).toFixed(2);
+  };
+  void lt.offsetHeight;
+  const step = time(20, i => libStep(i % 2 ? -1 : 1));
+  const selected = lt.querySelectorAll("tr.row.sel");
+  if (selected.length !== 1 || selected[0].dataset.u !== rows[0].dataset.u) return log("FAIL controller selection");
+  libStep(rows.length);
+  const last = rows[rows.length - 1];
+  if (!last.classList.contains("sel") || last.getBoundingClientRect().bottom > lt.getBoundingClientRect().bottom + 1) return log("FAIL last song not in view");
+  libStep(-rows.length);
+  if (rows[0].getBoundingClientRect().top < lt.querySelector("th").getBoundingClientRect().bottom - 1) return log("FAIL first song under header");
+  const b = q.get("btest");
+  await loadDeck(1, b);
+  const matches = [...rows].filter(tr => tr.dataset.u === b);
+  if (!matches.length || !matches.every(tr => tr.isConnected && tr.classList.contains("cur"))) return log("FAIL loaded song not marked in place");
+  const eject = time(1, () => ejectDeck(1));
+  if (matches.some(tr => tr.classList.contains("cur"))) return log("FAIL ejected song still marked");
+  log(`${rows.length} songs, controller step ${step} ms, eject ${eject} ms`);
+}, 3000);
 // ?selftest=perf&a=…&b=…&play=1&playb=1: how long drawing a frame takes (the page's own work, ms) and how many frames,
 // over 8 s once both decks play
 if (q.get("selftest") === "perf") setTimeout(() => {

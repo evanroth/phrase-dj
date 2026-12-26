@@ -49,6 +49,7 @@ TESTS = [
     ("loop", "/twodeck?selftest=loop&a={a}&wave=scroll&n=16", 45),
     ("keysync", "/twodeck?selftest=keysync&a={a}&b={b}", 25),
     ("perf", "/twodeck?selftest=perf&a={a}&b={b}&play=1&playb=1", 25),
+    ("libperf", "/twodeck?selftest=libperf&a={a}&btest={b}&play=1", 18),
     ("fps", "/twodeck?selftest=fps&a={a}&b={b}&stems=4", 45),
     ("settings", "/twodeck?selftest=settings&a={a}&play=1", 25),
     ("rebuild", "/twodeck?selftest=rebuild&a={a}&play=1", 25),
@@ -151,6 +152,14 @@ def run(app, server, name, page, secs):
         problems.append("crashed" if crashed else "didn't quit cleanly")
     if not said:
         problems.append("the test never logged")
+    metrics = {}
+    for line in said:
+        if m := re.search(r"selftest libperf: (\d+) songs, controller step ([\d.]+) ms, eject ([\d.]+) ms", line):
+            metrics.update(songs=int(m[1]), controllerStepMs=float(m[2]), ejectMs=float(m[3]))
+        if m := re.search(r"selftest perf: \d+ frames .* \((\d+)/s\) · drawing ([\d.]+) ms a frame on average, worst ([\d.]+) ms", line):
+            metrics.update(fps=int(m[1]), meanDrawMs=float(m[2]), worstDrawMs=float(m[3]))
+    if name in ("perf", "libperf") and not metrics:
+        problems.append("missing performance results")
     if errors:
         problems.append(f"{len(errors)} page error(s)")
     if fails:
@@ -161,6 +170,7 @@ def run(app, server, name, page, secs):
         problems.append(f"{late} late audio callback(s)")
     return {"name": name, "page": page, "ok": not problems, "problems": problems, "seconds": round(took, 1),
             "lines": len(said), "errors": errors, "fails": fails, "frozen": frozen, "crashes": crashed,
+            **metrics,
             "lateCallbacks": late, "worstRenderMs": worst, "renderBudgetMs": budget,
             "longestHoldupMs": max(holdups, default=0), "holdups": len(holdups),
             "peakMemoryMB": int(ended[3]) if ended else None, "liveStemsBehind": int(ended[2]) if ended else None}

@@ -199,6 +199,12 @@ public final class LiveSeparator: @unchecked Sendable {
     /// SCNet ~4 s, BS-RoFormer longer). 0: never.
     public var idleStop: TimeInterval = 300
     private var idleSince: Date?
+    private let memoryPressure = Atomic<Bool>(false)
+
+    public func setMemoryPressure(_ high: Bool) {
+        memoryPressure.store(high, ordering: .relaxed)
+        if high { wake() }
+    }
 
     private let cond = NSCondition()
     private var songs: [Int: WeakSong] = [:]
@@ -265,7 +271,11 @@ public final class LiveSeparator: @unchecked Sendable {
             // (nothing to do, and nothing left to do: a song still being separated keeps the helper, which has its
             // shared memory, and can't open it again)
             if proc != nil, idleStop > 0, pre.isEmpty, all.allSatisfy({ $0.failure != nil || $0.readyCount.load(ordering: .relaxed) >= $0.blocks }) {
-                if let t = idleSince { if -t.timeIntervalSinceNow > idleStop { stopIdle(); idleSince = nil } } else { idleSince = Date() }
+                if let t = idleSince {
+                    // Keep a brief grace period for a song decoding between prepare and add.
+                    let limit = memoryPressure.load(ordering: .relaxed) ? min(10, idleStop) : idleStop
+                    if -t.timeIntervalSinceNow >= limit { stopIdle(after: -t.timeIntervalSinceNow); idleSince = nil }
+                } else { idleSince = Date() }
             } else { idleSince = nil }
             cond.lock()
             if !woken { cond.wait(until: Date().addingTimeInterval(0.1)) }   // (or a deck moving on reaches the end of what's ready)
@@ -444,9 +454,9 @@ public final class LiveSeparator: @unchecked Sendable {
     }
 
     /// No song needs the helper (idleStop): stopped, not failed. Its songs are all done, so none needs it again.
-    private func stopIdle() {
+    private func stopIdle(after seconds: TimeInterval) {
         guard let p = proc else { return }
-        log(String(format: "live stems: helper stopped, nothing to separate for %.0f min (its memory freed)", idleStop / 60))
+        log(String(format: "live stems: helper stopped, nothing to separate for %.0f s (its memory freed)", seconds))
         p.terminate(); proc = nil; opened = []; engines = [:]; statsLock.lock(); loadedEngines = []; statsLock.unlock()
         if let f = fromHelper { fclose(f) }; fromHelper = nil
         try? toHelper?.close(); toHelper = nil

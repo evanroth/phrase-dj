@@ -591,9 +591,8 @@ function loadList(quiet) {
     if (LIB.seq === n && LIB.pl === id && LIB.hideKey === key) {
       // (the same as what's shown: not drawn again. The page asks every minute while you play, and a redraw of the
       // whole library stalled the waveforms)
-      // (the BPM column's % is against the deck playing: its tempo is part of what's shown)
-      const ref = h.refBpm(), sig = JSON.stringify([id, key, j.items, j.hidden, j.driveReady, j.dividers, j.dividerStyle, j.songDividers, ref && Math.round(ref * 10)]);
-      if (quiet && LIB.items && sig === LIB.sig) return;
+      const sig = JSON.stringify([id, key, j.items, j.hidden, j.driveReady, j.dividers, j.dividerStyle, j.songDividers]);
+      if (quiet && LIB.items && sig === LIB.sig) { refreshTempo(); return; }
       LIB.sig = sig;
       LIB.items = j.items || []; LIB.hiddenN = j.hidden || 0; LIB.drive = j.driveReady; LIB.divs = j.dividers || []; LIB.divStyle = j.dividerStyle || "line"; LIB.sdivs = j.songDividers || {}; renderLib();
     }
@@ -686,6 +685,22 @@ function exportM3U(body, name) {
 }
 let qTimer = 0;   // (the list drawn once typing pauses, not at every key: ~140 ms each with the whole library showing)
 $("q").oninput = () => { LIB.filter = $("q").value; clearTimeout(qTimer); qTimer = setTimeout(renderLib, 150); };
+// Only the tempo differences depend on the playing deck. Keep the rows, selection and edits in place.
+let shownTempo = null;
+function tempoDiff(bpm, ref) {
+  if (!ref) return "";
+  const d = (bpm / ref - 1) * 100;
+  return `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%`;
+}
+function refreshTempo() {
+  const ref = h.refBpm();
+  if (SRC.on || ref === shownTempo) return;
+  shownTempo = ref;
+  $("lt").querySelectorAll(".tag[data-bpm]").forEach(el => {
+    const text = tempoDiff(+el.dataset.bpm, ref);
+    if (el.textContent !== text) el.textContent = text;
+  });
+}
 function renderLib() {
   if (SRC.on) return SRC.on.render();
   // a title / artist being typed in its row: not now (the redraw replaced the row under the typing, losing the edit or
@@ -705,7 +720,7 @@ function renderLib() {
       if (x == null || y == null) return (x == null) - (y == null) || a.n - b.n;
       return so.dir * (typeof x === "string" ? COLL.compare(x, y) : x - y) || a.n - b.n;
     }).map(p => p[0]);
-  const refBpm = h.refBpm();
+  shownTempo = h.refBpm();
   LIB.shown = shown.filter(it => !sdiv(it.uuid)).map(it => it.uuid);
   const divAt = dividersAt(items, shown, so);
   // the list's tools: in the header between Search and Open (#lbar: TWO / FOUR DECK), else above the list
@@ -714,9 +729,9 @@ function renderLib() {
   lt.innerHTML = (slot ? "" : bars) + `<table><thead><tr>${LM ? LM.head() : "<th></th>"}${COLS.map(([by, l]) => `<th${so.by === by ? ` aria-sort="${so.dir > 0 ? "ascending" : "descending"}"` : ""}><button type="button" data-by="${by}">${l}${so.by === by ? (so.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}
     ${LIB.pl === CHECK ? '<th><span class="th">Beat grid</span></th>' : ""}<th><span style="display:block;padding:6px 8px">Data</span></th>${h.lastHead}</tr></thead><tbody>${
     shown.length ? shown.map((it, si) => (divAt.get(si) || []).map(divRow).join("") + (sdiv(it.uuid) ? sdivRow(it) : (() => {
-      const k = keyOf(it.key), d = refBpm && it.bpm ? (it.bpm / refBpm - 1) * 100 : null, cur = h.isCurrent(it.uuid);
+      const k = keyOf(it.key), cur = h.isCurrent(it.uuid);
       return `<tr class="row${cur ? " cur" : ""}" draggable="true" data-u="${esc(it.uuid)}"><td class="lmc">${LM ? LM.cell(it.uuid, it) : ""}</td><td class="n num">${it.n ?? ""}</td><td title="${esc(mineTip(it, "title", it.title))}">${artCell(it.uuid)}${mineCell(it, "title", it.title || "–")}</td><td title="${esc(mineTip(it, "artist", it.artist))}">${mineCell(it, "artist", it.artist || "")}</td>
-        ${anCells(it.uuid) || `<td class="n"${it.estimated ? ' title="Phrase DJ\'s own grid, worked out from the audio"' : ""}>${bpmCell(it)}${d != null ? ` <span class="tag">${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%</span>` : ""}</td><td class="n"${mine(it, "key") ? ' title="Yours: set by hand in PHRASE EDITOR (Phrase DJ only)"' : it.keyEstimated ? ' title="Phrase\'s estimate: djay hasn\'t analysed this song"' : ""}>${k ? `${mine(it, "key") ? `<span class="mine">${esc(k.name)}</span>` : esc(k.name)} <span class="tag">${k.camelot}</span>` : "–"}</td>`}
+        ${anCells(it.uuid) || `<td class="n"${it.estimated ? ' title="Phrase DJ\'s own grid, worked out from the audio"' : ""}>${bpmCell(it)}${it.bpm ? ` <span class="tag" data-bpm="${+it.bpm}">${tempoDiff(it.bpm, shownTempo)}</span>` : ""}</td><td class="n"${mine(it, "key") ? ' title="Yours: set by hand in PHRASE EDITOR (Phrase DJ only)"' : it.keyEstimated ? ' title="Phrase\'s estimate: djay hasn\'t analysed this song"' : ""}>${k ? `${mine(it, "key") ? `<span class="mine">${esc(k.name)}</span>` : esc(k.name)} <span class="tag">${k.camelot}</span>` : "–"}</td>`}
         <td class="stars${mine(it, "rating") ? " mine" : ""}"${mine(it, "rating") ? ` title="${esc(mineTip(it, "rating"))}"` : ""}>${starsCell(it)}</td>
         ${LIB.pl === CHECK ? `<td class="grid-review" title="${esc(it.check?.why || "")}">${esc(it.check?.label || "–")}</td>` : ""}
         <td class="datac">${dataIcons(it)}</td>
@@ -1047,6 +1062,6 @@ function spRender() {
   h.rendered();
 }
 if (SP_HERE) spState();   // (a sync left running: followed, so the Library tab gets its songs when it ends)
-return { LIB, SIDE, HIDE, DRAG, saveHide, loadList, loadPlaylists, renderLib, renderSide, sideChange, saveLib, pickSide, toggleOpen, deleteItem, hasSongs, dragSongs,
+return { LIB, SIDE, HIDE, DRAG, saveHide, loadList, loadPlaylists, renderLib, refreshTempo, renderSide, sideChange, saveLib, pickSide, toggleOpen, deleteItem, hasSongs, dragSongs,
          clearSongDrag: () => { SONG_DRAG = null; }, songDrag: () => SONG_DRAG, source: () => SRC.tab, pickSource };
 } };
