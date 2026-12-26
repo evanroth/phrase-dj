@@ -494,6 +494,12 @@ def _ytdlp():
     return [exe, *cookies] if exe else [*config.STEMS_RUN, "-m", "yt_dlp", *cookies]
 
 
+def _ytdlp_env():
+    """The environment for yt-dlp, without preload scripts meant for Node or Bun: a coding agent's shell sets them, the app
+    opened from it passes them on, and they crash the Deno that yt-dlp solves YouTube's player with (no audio offered)."""
+    return {k: v for k, v in os.environ.items() if k not in ("NODE_OPTIONS", "BUN_OPTIONS")}
+
+
 def set_youtube(cookies):
     """The app's YouTube cookies (a Netscape cookies.txt), or None: signed out."""
     if cookies is None:
@@ -536,7 +542,7 @@ def find(t, n=5):
     """YouTube's best matches for a track, best first."""
     q = f"{t['artist'].split(',')[0].strip()} {t['title']}".strip()
     r = subprocess.run([*_ytdlp(), "--ignore-config", "-J", "--flat-playlist", "--no-warnings", f"ytsearch{n}:{q}"],
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, timeout=60, env=_ytdlp_env())
     try:
         es = [e for e in json.loads(r.stdout).get("entries") or [] if e and e.get("id")]
     except ValueError:
@@ -565,7 +571,7 @@ def download(t, stop):
             p = subprocess.Popen([*_ytdlp(), "--ignore-config", "--no-warnings", "--quiet", "--no-progress", "--no-playlist",
                                   "-f", "bestaudio[ext=m4a]/bestaudio/best", "-x", "--audio-format", "m4a", "--embed-thumbnail",
                                   "--retries", "3", "-o", os.path.join(work, "a.%(ext)s"), f"https://www.youtube.com/watch?v={c['id']}"],
-                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=_ytdlp_env())
             JOB["proc"] = p
             try:
                 out, err = p.communicate(timeout=600)
