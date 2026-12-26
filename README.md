@@ -5,7 +5,8 @@ made (beat grids, song structure), splits songs into stems, finds their phrases 
 mixes on those phrases. Songs with no djay grid (or every song, if you choose in Settings ▸ Library) get Phrase DJ's
 own beat grid, made from the audio (`estimate_worker.py`; how it compares with djay's: `research/beat-grids-2026-11`).
 djay Pro 6 keeps the analysis it makes in a form other apps can't read, so songs only djay 6 has analysed get Phrase
-DJ's own grid too.
+DJ's own grid too. When Phrase DJ makes a grid it also estimates the song's key locally with
+[S-KEY](https://github.com/deezer/skey), or with its built-in key profiles if the model is unavailable.
 
 Phrase DJ works alongside djay Pro. djay Pro is a product of Algoriddim; Phrase DJ is not made or endorsed by
 Algoriddim. Phrase DJ only reads djay Pro's library. It writes hot cues back only if you turn that on in Settings ▸
@@ -16,8 +17,9 @@ Website: <https://phrasedj.evan-roth.com>
 ## Modes
 
 - **TWO DECK / FOUR DECK** (`twodeck.html`): decks with stem lanes and waveforms coloured by section.
-  **Auto cues** and **Stems** start on by default. Jump to song sections with the pads. The current section appears under the title.
-  Turn off **Auto cues** to use your saved cues and loops. Turn off **Stems** for a single waveform.
+  **Settings ▸ Library ▸ Auto-cues for new songs** sets what the pads do the first time you load a song: use your saved cues and loops (default) or jump to sections.
+  Switch **Auto-cues** on a deck to change that song’s setting. Phrase DJ remembers it across decks.
+  The current section appears under the title. Turn off **Stems** for a single waveform.
 - **AUTO-MODE** (`autodj.html`, `autodj/`): mixes a playlist by itself, phrase to phrase, and can export the mix. Downloaded songs work without saved stems; beat-grid analysis must be ready.
 - **MASHUP** (`mashup.html`): an acapella over an instrumental, matched in key and tempo.
 - **PHRASE EDITOR** (`viz_template.html`): edit a song's sections, beat grid and cues.
