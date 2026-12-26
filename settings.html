@@ -611,6 +611,11 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
     <section id="library" aria-labelledby="h-lib">
       <h2 id="h-lib">Library</h2>
       <div class="row">
+        <label for="auto-cues">Auto-cues for new songs</label>
+        <div class="ctl"><input type="checkbox" id="auto-cues" aria-describedby="auto-cues-help"></div>
+        <div class="help" id="auto-cues-help">Start with auto-cues the first time you load a song. Off by default. Switch auto-cues on a deck to change that song’s setting. Phrase DJ remembers it on every deck.</div>
+      </div>
+      <div class="row">
         <span class="lab">Your songs</span>
         <div class="ctl lib-status" id="own-status" role="status">…</div>
         <div class="help"><b>Drag music files or folders onto any Phrase DJ window</b> to add them; the files stay where they are. Phrase DJ finds each song's beat grid, tempo and key (the ones worth a look are listed under Grids to check, in the library, to fix by hand), and keeps your playlists, hot cues and loops. Or watch a folder (below) and new music there comes in on its own. This works with or without djay Pro.</div>
@@ -1073,6 +1078,7 @@ function libShow() {
   }
   $("data-note").textContent = SETUP.data.free != null ? `${Math.round(SETUP.data.free / 1e9)} GB free${SETUP.data.driveReady ? "" : " · its drive isn't connected"}` : "";
 }
+
 $("lib-on").onchange = e => libSave({ djay: { enabled: e.target.checked } }, $("lib-on-note"));
 // (either one changes which songs an estimate could help: the Estimate grids button counts them again)
 $("grid-algo").onchange = e => libSave({ grids: { algorithm: e.target.value } }, $("grid-algo-note")).then(() => estShow().catch(() => {}));
@@ -1460,9 +1466,8 @@ for (const [id, key, def] of [["xf-curve", "djay.xfCurve", 0], ["xf-scratch", "d
   const i0 = Math.round(v * 10); $(id).value = i0; ui(i0);
   $(id).oninput = e => { const i = +e.target.value; ui(i); try { localStorage.setItem(key, String(i / 10)); } catch (_) {} };
 }
-// controllers: highlight what the hardware works (on unless turned off), magnify its value (off unless turned on);
-// the pages read them as they open and when they change here (hw_highlight.js)
-for (const [id, key, def] of [["hw-hl", "djay.hwHighlight", true], ["hw-mag", "djay.hwMagnify", false]]) {
+for (const [id, key, def] of [["hw-hl", "djay.hwHighlight", true], ["hw-mag", "djay.hwMagnify", false],
+                              ["auto-cues", "djay.autoCues.default", false]]) {
   let on = def; try { const s = localStorage.getItem(key); if (s != null) on = s === "1"; } catch (_) {}
   $(id).checked = on;
   $(id).onchange = e => { try { localStorage.setItem(key, e.target.checked ? "1" : "0"); } catch (_) {} };
