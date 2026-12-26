@@ -49,6 +49,8 @@ for src in "$MAIN/stems/models" "$MAIN"/dist/*.app/Contents/Resources/models(N) 
   for f in $src/*(N); do [[ -e stems/models/${f:t} ]] || { ln -sfh $f stems/models/${f:t}; say "linked stems/models/${f:t}"; }; done   # (-f: over a link whose target has gone)
 done
 
+tools/skey.sh || say "%F{yellow}couldn't download S-KEY. Using the built-in key profiles.%f"
+
 # SCNet's bass model (Best, since 2026-11-26: stems/scnet), downloaded if no copy above had it (via .part: never half a file)
 m=stems/models/scnet_checkpoint_musdb18
 if [[ ! -e $m.ckpt || ! -e $m.yaml ]]; then
