@@ -11,6 +11,7 @@ The algorithms (config.GRID_ALGORITHMS), from the benchmark of 1,171 songs again
   hybrid     beatgrid's grid where it agrees with Beat This!'s beats, else Beat This!'s: the best of both (81% overall).
              Where they differ only in octave, beatgrid's steady grid at Beat This!'s tempo: one tempo for the whole song
 beatgrid not installed: Beat This!'s grid, whatever the setting."""
+from functools import cache
 import importlib.metadata
 import json
 import os
@@ -172,6 +173,41 @@ def octave_only(bt, bg):
     return {**bg, "beats": b, "firstDownBeatIndex": fd % bg["beatsPerBar"]}
 
 
+@cache
+def _skey(path):
+    import onnxruntime as ort
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = 1   # leave the decks room while analysing a playlist
+    opts.enable_cpu_mem_arena = False   # don't retain a long recording's buffers between songs
+    return ort.InferenceSession(path, opts, providers=["CPUExecutionProvider"])
+
+
+def _detect_key(y):
+    path = os.path.join(config.STEM_MODELS, "skey.onnx")
+    # S-KEY expects peak-normalized mono at 22050 Hz, the same decode used for the grid.
+    peak = max(y.max(), -y.min())
+    if not peak or not os.path.isfile(path):
+        return pg.detect_key_learned(y, pg.audio.SR)
+    try:
+        from onnxruntime.capi import onnxruntime_pybind11_state as ort
+    except ImportError as exc:
+        print(f"S-KEY unavailable: {exc}", file=sys.stderr)
+        return pg.detect_key_learned(y, pg.audio.SR)
+    try:
+        probs, = _skey(path).run(["probs"], {"audio": y[None, :] / peak})
+    except (ort.Fail, ort.InvalidArgument, ort.InvalidGraph, ort.InvalidProtobuf, ort.NoSuchFile,
+            ort.RuntimeException, ort.NotImplemented, ort.EPFail, RuntimeError, ValueError) as exc:
+        print(f"S-KEY failed: {exc}", file=sys.stderr)
+        return pg.detect_key_learned(y, pg.audio.SR)
+    if probs.shape != (24,) or not np.isfinite(probs).all():
+        return pg.detect_key_learned(y, pg.audio.SR)
+    # The export orders major keys from A and minor keys from B, both chromatically.
+    i = int(probs.argmax())
+    key = pg.djay_key(i < 12, (i + (9 if i < 12 else 11)) % 12)
+    second, first = np.partition(probs, -2)[-2:]
+    return key, round(float(first - second), 3)
+
+
 def estimate(path, algorithm="hybrid"):
     y = pg.audio.load(path)
     bg = beatgrid_grid(path) if algorithm in ("hybrid", "beatgrid") else None
@@ -191,7 +227,7 @@ def estimate(path, algorithm="hybrid"):
         assert bt is not None  # beat_this_grid failed only if we had a beatgrid result
         g, picked, model = bt, "beat_this", f"beat_this-{MODEL} fluid"
     g["bpm"] = round(60 / steady_step(g["beats"]), 2)
-    key, margin = pg.detect_key_learned(y, pg.audio.SR)
+    key, margin = _detect_key(y)
     return {**{k: g.get(k) for k in FIELDS}, "key": key, "keyMargin": margin, "model": model, "algorithm": algorithm,
             "picked": picked, "review": g.get("review") or []}
 

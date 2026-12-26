@@ -5,7 +5,8 @@ made (beat grids, song structure), splits songs into stems, finds their phrases 
 mixes on those phrases. Songs with no djay grid (or every song, if you choose in Settings ▸ Library) get Phrase DJ's
 own beat grid, made from the audio (`estimate_worker.py`; how it compares with djay's: `research/beat-grids-2026-11`).
 djay Pro 6 keeps the analysis it makes in a form other apps can't read, so songs only djay 6 has analysed get Phrase
-DJ's own grid too.
+DJ's own grid too. When Phrase DJ makes a grid it also estimates the song's key locally with
+[S-KEY](https://github.com/deezer/skey), or with its built-in key profiles if the model is unavailable.
 
 Phrase DJ works alongside djay Pro. djay Pro is a product of Algoriddim; Phrase DJ is not made or endorsed by
 Algoriddim. Phrase DJ only reads djay Pro's library. It writes hot cues back only if you turn that on in Settings ▸

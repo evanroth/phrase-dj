@@ -31,7 +31,7 @@ PY_SHA=30a18bcb9ab75e485b4bf4e5d783dde165571e7e42c56dff47a2d2c5345183a4
 # the stem models the separation uses (stems/separate.py: VOCAL_MODEL, DRUMS_BASS_MODEL and its .yaml, SCNet's bass:
 # stems/scnet), and the lists audio-separator would otherwise download on first use. No Demucs (htdemucs) since
 # 2026-11-24: its weights aren't licensed for sale (NOTES/licence-audit-2026-11-23.md)
-MODELS=(beat_this-final0.ckpt vocals_mel_band_roformer.ckpt vocals_mel_band_roformer.yaml
+MODELS=(beat_this-final0.ckpt skey.onnx vocals_mel_band_roformer.ckpt vocals_mel_band_roformer.yaml
         model_bs_roformer_ep_17_sdr_9.6568.ckpt model_bs_roformer_ep_17_sdr_9.6568.yaml
         scnet_checkpoint_musdb18.ckpt scnet_checkpoint_musdb18.yaml
         download_checks.json vr_model_data.json mdx_model_data.json)
@@ -99,7 +99,8 @@ rm -f "$RES/server/spotify_sync.py"
 # compiled once here (the bundle is read-only and signed: nothing is written into it at run time)
 arch -arm64 $PY -m compileall -q -j 0 --invalidation-mode unchecked-hash "$RES/python/lib" "$RES/server" >/dev/null || true
 
-step "Stem models"
+step "Analysis models"
+tools/skey.sh
 mkdir -p "$RES/models"
 for m in $MODELS; do cp stems/models/$m "$RES/models/"; done
 
