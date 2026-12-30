@@ -1,0 +1,107 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Stem listening test</title><style>
+:root{--bg:#f7f7f5;--card:#fff;--ink:#1d1d1f;--dim:#6b6b70;--line:#dcdcd8;--on:#1f5fbf;--onink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#18181a;--card:#232326;--ink:#ececee;--dim:#a0a0a6;--line:#3a3a3f;--on:#6ea3f5;--onink:#10131a}}
+*{box-sizing:border-box}body{font:15px/1.5 -apple-system,system-ui,sans-serif;margin:0;background:var(--bg);color:var(--ink)}
+main{max-width:980px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:32px 0 8px}
+p{margin:4px 0;color:var(--dim)}section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.row>b{width:84px;font-weight:600}
+button,select{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:7px;padding:6px 12px;cursor:pointer;min-height:36px}
+select{max-width:100%;background:var(--card)}button[aria-pressed=true]{background:var(--on);color:var(--onink);border-color:var(--on)}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+input[type=range]{flex:1;min-width:160px;accent-color:var(--on)}.wide{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}label{display:inline-flex;gap:6px;align-items:center}
+</style></head><body><main>
+<h1>Stem listening test</h1>
+<p>Every version plays in step. Switch while it plays. Space plays and stops, 1–6 pick a version, V D B O turn stems on and off.</p>
+<section>
+<div class="row"><b>Song</b><select id="song" aria-label="Song"></select><label><input type="checkbox" id="blind" checked> Blind</label></div>
+<div class="row"><b></b><button id="play" style="width:84px">Play</button><input type="range" id="pos" min="0" max="1" step="0.001" value="0" aria-label="Position"><span id="status" role="status"></span></div>
+<div class="row"><b>Stems</b><span id="stems" class="row" style="margin:0"></span></div>
+<div class="row"><b>Version</b><span id="versions" class="row" style="margin:0"></span></div>
+<div class="row"><b>Best is</b><span id="vote" class="row" style="margin:0"></span></div>
+<p id="hint"></p>
+</section>
+<h2>Your votes</h2><p id="votesnote"></p><div class="wide"><table id="tally"></table></div>
+<h2>Against the real stems</h2><p>SDR in dB, median over the songs that have real stems. Higher is closer; 3 dB is half the error. Time is × the clip's length on the Mac that made it.</p><div class="wide"><table id="scores"></table></div>
+</main><script>
+const $=id=>document.getElementById(id), STEMS=['vocals','drums','bass','other'], SETS={Vocals:['vocals'],Drums:['drums'],Bass:['bass'],Other:['other'],'No vocals':['drums','bass','other'],All:STEMS};
+let page, votes={}, order={}, song, on=new Set(['vocals']), ver, ctx, bufs={}, nodes=[], gains={}, started=0, at=0, playing=false, loading=0;
+const el=(tag,text,f)=>{const e=document.createElement(tag); e.textContent=text; if(f) e.onclick=f; return e};
+const setName=()=>Object.keys(SETS).find(n=>SETS[n].length===on.size&&SETS[n].every(s=>on.has(s)));
+// blind: letters in an order of their own for each song, kept so a vote means the same after a reload
+function shuffled(s){
+  const o=(order[s.key]||[]).filter(v=>s.versions.includes(v)), rest=s.versions.filter(v=>!o.includes(v));
+  while(rest.length) o.splice(Math.floor(Math.random()*(o.length+1)),0,rest.splice(Math.floor(Math.random()*rest.length),1)[0]);
+  order[s.key]=o; localStorage.stemOrder=JSON.stringify(order); return o;
+}
+const shown=()=>[...($('blind').checked?shuffled(song):song.versions),...(song.real?['real']:[])];
+const nameOf=v=>v==='real'?'Real stem':$('blind').checked?'ABCDEFGH'[shuffled(song).indexOf(v)]:page.names[v];
+const len=()=>song.seconds, now=()=>playing?(at+ctx.currentTime-started)%len():at;
+function setGains(){ for(const k in gains){const [v,s]=k.split('.'); gains[k].gain.setTargetAtTime(v===ver&&on.has(s)?1:0,ctx.currentTime,.006);} }
+function stop(){ at=now(); playing=false; nodes.forEach(n=>n.stop()); nodes=[]; gains={}; draw(); }
+function play(){
+  if(loading||playing) return;
+  ctx.resume(); started=ctx.currentTime+.05;
+  for(const k in bufs){ const n=ctx.createBufferSource(), g=ctx.createGain(); n.buffer=bufs[k]; n.loop=true; g.gain.value=0; n.connect(g).connect(ctx.destination); n.start(started,at); nodes.push(n); gains[k]=g; }
+  playing=true; setGains(); draw();
+}
+async function load(key){
+  if(playing) stop();
+  song=page.songs.find(s=>s.key===key); at=0; bufs={}; const mine=++loadId; loading=1; ver=shown()[0]; draw();
+  const got={}, all=[...song.versions,...(song.real?['real']:[])].flatMap(v=>STEMS.map(s=>v+'.'+s));
+  ctx=ctx||new AudioContext({sampleRate:44100});
+  try{ await Promise.all(all.map(async k=>{const r=await fetch(`${song.key}/${k}.flac`); if(!r.ok) throw Error(k); got[k]=await ctx.decodeAudioData(await r.arrayBuffer());})); }
+  catch(e){ if(mine===loadId) $('status').textContent='Could not load '+e.message; return; }
+  if(mine!==loadId) return;
+  bufs=got; loading=0; draw();
+}
+let loadId=0;
+async function vote(v){
+  const set=setName(); if(!set) return;
+  const k=song.key+'|'+set; if(votes[k]?.best===v) delete votes[k]; else votes[k]={song:song.label,kind:song.kind,stems:set,best:v,blind:$('blind').checked,among:song.versions};
+  draw();
+  const r=await fetch('votes.json',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(votes)}).catch(()=>null);
+  if(!r||!r.ok) $('votesnote').textContent='The last vote was not saved: is listen.py serve still running?';
+}
+function table(t,head,rows){ t.replaceChildren(); const h=t.createTHead().insertRow(); head.forEach(x=>h.append(el('th',x))); const b=t.createTBody(); rows.forEach(r=>{const tr=b.insertRow(); r.forEach(x=>tr.insertCell().textContent=x)}); }
+const med=a=>{a=a.filter(x=>x!=null).sort((x,y)=>x-y); const m=a.length>>1; return a.length?(a.length%2?a[m]:(a[m-1]+a[m])/2).toFixed(1):''};
+function draw(){
+  $('play').textContent=playing?'Stop':'Play'; $('play').disabled=!!loading; $('status').textContent=loading?'Loading…':'';
+  const set=setName();
+  $('stems').replaceChildren(...Object.keys(SETS).map(n=>{const b=el('button',n,()=>{on=new Set(SETS[n]); if(playing)setGains(); draw()}); b.ariaPressed=String(n===set); return b}));
+  $('versions').replaceChildren(...shown().map((v,i)=>{const b=el('button',(i+1)+'  '+nameOf(v),()=>pick(v)); b.ariaPressed=String(v===ver); return b}));
+  const mine=votes[song.key+'|'+set];
+  $('vote').replaceChildren(...[...shown().filter(v=>v!=='real'),'same'].map(v=>{const b=el('button',v==='same'?'No difference':nameOf(v),()=>vote(v)); b.ariaPressed=String(mine?.best===v); b.disabled=!set; return b}));
+  $('hint').textContent=set?`Voting on: ${set}. Votes are kept for each song and stem choice.`:'Pick one of the stem buttons to vote.';
+  // blind until there is a vote worth reading: the tally names the versions only when asked
+  const all=Object.values(votes), used=Object.keys(page.names).filter(v=>page.songs.some(s=>s.versions.includes(v)));
+  $('votesnote').textContent=$('blind').checked?`${all.length} so far. Turn Blind off to see which version won.`:`${all.length} votes, ${all.filter(v=>v.blind).length} of them blind.`;
+  const cols=Object.keys(SETS);
+  if($('blind').checked) $('tally').replaceChildren();
+  else table($('tally'),['Voted best',...cols],[...used,'same'].map(v=>[v==='same'?'No difference':page.names[v],...cols.map(c=>all.filter(x=>counts(x)===v&&x.stems===c).length||'')]));
+}
+// (the hybrid's vocals and drums are Phrase's own: a vote for either is a vote for Phrase)
+const counts=x=>x.best==='hybrid'&&['Vocals','Drums'].includes(x.stems)?'phrase':x.best;
+function pick(v){ ver=v; if(playing)setGains(); draw(); }
+$('play').onclick=()=>playing?stop():play();
+$('song').onchange=e=>load(e.target.value);
+$('blind').onchange=()=>draw();
+$('pos').oninput=e=>{const p=playing; if(p)stop(); at=e.target.value*len(); if(p)play()};
+addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||e.target.tagName==='SELECT') return;
+  const s={v:'vocals',d:'drums',b:'bass',o:'other'}[e.key.toLowerCase()];
+  if(e.key===' '){e.preventDefault(); if(!loading) playing?stop():play()}
+  else if(shown()[+e.key-1]) pick(shown()[+e.key-1]);
+  else if(s){on.has(s)?on.delete(s):on.add(s); if(playing)setGains(); draw()}
+});
+setInterval(()=>{if(playing)$('pos').value=now()/len()},100);
+(async()=>{
+  page=await (await fetch('page.json')).json(); votes=await (await fetch('votes.json')).json();
+  try{order=JSON.parse(localStorage.stemOrder||'{}')}catch{}
+  $('song').replaceChildren(...page.songs.map(s=>{const o=el('option',`${s.kind}: ${s.label}`+(s.real?' (has real stems)':'')); o.value=s.key; return o}));
+  const real=page.songs.filter(s=>s.real), used=Object.keys(page.names).filter(v=>page.songs.some(s=>s.versions.includes(v)));
+  table($('scores'),['',...STEMS,'songs','time'],used.map(v=>{const r=real.filter(s=>s.sdr[v]); return [page.names[v],...STEMS.map(x=>med(r.map(s=>s.sdr[v][x]))),r.length,med(page.songs.map(s=>s.x[v]))+'×']}));
+  load(page.songs[0].key);
+})();
+</script></body></html>

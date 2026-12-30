@@ -16,6 +16,8 @@ Run from the project folder with the stems venv, on a quiet Mac (the timings are
   demucs   Demucs (htdemucs_6s as Cipher runs it, and htdemucs_ft) on each clip, scored the same way
   musdb    every engine on MUSDB18's 50 test excerpts (7 s each, work/stem-bench/musdb/test), against the real stems
   variants ways to improve Best on the same: fewer vocal passes, other models' bass (stembench/msst_run.py)
+  fission  Stem Fission (Meta) on the same against Best: Small, Large at medium and at highest, and Best with Large's bass
+           (stembench/fission_run.py; needs uv and ~8 GB of disk, sets itself up; Large at highest can take all night)
 
 Each phase skips what it has already done, so a run can be stopped and started again.
 """
@@ -439,6 +441,79 @@ def phase_variants():
         json.dump({"scores": scores, "speed": {k: round(v, 2) for k, v in speed.items()}, "models": extra, "leak": leak}, f, indent=1)
 
 
+FISSION_COMMIT = "68b464ecb92f6d6b60747e52a46279b77e401db5"
+# (name, model, quality), quickest first
+FISSION = (("fission_small", "v1-Small", "medium"), ("fission_large_medium", "v1-Large", "medium"),
+           ("fission_large_highest", "v1-Large", "highest"))
+
+
+def fission_venv():
+    """Stem Fission's own venv in work/ (made once): its Python. Without torchcodec, which WAVs don't need."""
+    venv = os.path.join(ROOT, "work", "fission-venv")
+    py = os.path.join(venv, "bin", "python")
+    if subprocess.run([py, "-c", "import stem_fission, soundfile"], capture_output=True).returncode if os.path.exists(py) else True:
+        log("fission: making work/fission-venv")
+        subprocess.run(["uv", "venv", "-q", "--clear", "--python", "cpython-3.12-macos-aarch64", venv], check=True)
+        pip = ["uv", "pip", "install", "-q", "--python", py]
+        subprocess.run([*pip, "torch==2.11.0", "torchaudio==2.11.0", "numpy", "soundfile"], check=True)
+        subprocess.run([*pip, "--no-deps", f"git+https://github.com/facebookresearch/stem-fission@{FISSION_COMMIT}"], check=True)
+    return py
+
+
+def phase_fission():
+    """Stem Fission against Best on MUSDB's real stems, each run on the mix; OTHER is the rest, as in the app. Also Best
+    with only its bass from Large at medium, and the vocals found on the two songs where nobody sings. The scores are
+    saved after each model, so Large at highest can be stopped and carried on later."""
+    import check_live_stems as clc
+    import soundfile as sf
+    d, names, tracks, index, mix, _ = musdb_setup()
+    mix_wav, mix_s = os.path.join(d, "mix.wav"), len(mix) / SR
+    bp = os.path.join(d, "best.stem.mp4")
+    meta = json.load(open(bp.replace(".stem.mp4", ".json"))) if os.path.exists(bp) else run_best("stembench-musdb", mix_wav, bp)
+    best = {k: clc.decode(bp, t) for t, k in zip((1, 2, 3, 4), ORDER)}
+    est, speed, models, leak = {"best": best}, {"best": mix_s / best_seconds(meta)}, {}, {}
+
+    def with_rest(v):
+        n = min(len(mix), *(len(x) for x in v.values()))
+        v = {k: x[:n] for k, x in v.items()}
+        v["other"] = mix[:n] - v["vocals"] - v["drums"] - v["bass"]
+        return v
+
+    quiet = [l for _, l, _ in CLIPS if KIND[l] == "Instrumental" and os.path.exists(clip_path(l)) and os.path.exists(best_path(l))]
+    if quiet:
+        leak["best"] = {l: level_db(clc.decode(best_path(l), 4), clc.decode(clip_path(l))) for l in quiet}
+    else:
+        log("fission: no instrumental clips here (--phase best makes them), so no vocal leak")
+    py = fission_venv()
+    for name, model, quality in FISSION:
+        od = os.path.join(d, name)
+        run = [py, os.path.join(ROOT, "stembench", "fission_run.py"), model, quality, od]
+        if subprocess.run([*run, "vocals,drums,bass", mix_wav]).returncode:   # (its progress goes to the terminal)
+            log(f"fission {name}: failed (its error is above)")
+            continue
+        rd = lambda song, stem: sf.read(os.path.join(od, song, stem + ".wav"), dtype="float32")[0]
+        took = json.load(open(os.path.join(od, "mix", "run.json")))
+        est[name] = with_rest({k: rd("mix", k) for k in ("vocals", "drums", "bass")})
+        speed[name] = mix_s / sum(r["seconds"] for r in took.values())
+        models[name] = {"seconds": {k: r["seconds"] for k, r in took.items()}, "gpu_peak_gb": max(r["gpu_peak_gb"] for r in took.values())}
+        if name == "fission_large_medium":
+            est["best_fission_bass"] = with_rest({"vocals": best["vocals"], "drums": best["drums"], "bass": est[name]["bass"]})
+            speed["best_fission_bass"] = mix_s / (best_seconds(meta) + took["bass"]["seconds"])
+        if quiet and quality == "medium":
+            stems = "vocals,drums,bass" if model == "v1-Small" else "vocals"
+            if subprocess.run([*run, stems, *(clip_path(l) for l in quiet)]).returncode == 0:
+                leak[name] = {l: level_db(rd(l, "vocals"), clc.decode(clip_path(l))) for l in quiet}
+        scores, _ = musdb_score(est, names, tracks, index, " fission")
+        closer = {e: {k: [sum(v[k] > scores["best"][n][k] for n, v in s.items() if k in v), sum(k in v for v in s.values())] for k in ORDER}
+                  for e, s in scores.items() if e != "best"}
+        for e, c in closer.items():
+            log(f"fission {e}: x{speed[e]:.2f} real time; closer than Best on " + ", ".join(f"{k} {a}/{b}" for k, (a, b) in c.items()))
+        with open(os.path.join(d, "fission.json"), "w") as f:
+            json.dump({"scores": scores, "closer": closer, "speed": {k: round(v, 3) for k, v in speed.items()}, "models": models, "leak": leak}, f, indent=1)
+    if len(est) == 1:
+        raise SystemExit("fission: every model failed")
+
+
 def quality_one(w, clc, label, kind, src, ref_path, sid, out_json, keep_wavs):
     import soundfile as sf
     mix = clc.decode(src)
@@ -509,7 +584,7 @@ def main():
         t0 = time.time()
         {"live": lambda: phase_live(bin_), "repeat": lambda: phase_repeat(bin_, nr, ns), "two": lambda: phase_two(bin_),
          "best": phase_best, "quality": phase_quality, "full": lambda: phase_quality(full=True), "demucs": phase_demucs,
-         "musdb": phase_musdb, "variants": phase_variants}[p]()
+         "musdb": phase_musdb, "variants": phase_variants, "fission": phase_fission}[p]()
         log(f"phase {p} done in {time.time() - t0:.0f} s")
 
 
