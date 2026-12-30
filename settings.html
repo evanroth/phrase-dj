@@ -331,9 +331,17 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="help">Load the model when Phrase DJ opens so stems are ready about three seconds sooner. Turn this off to save memory until a song needs it. The model unloads after five minutes of inactivity. Changes apply at the next launch.</div>
       </div>
       <div class="row">
+        <span class="lab" id="l-sq">Saved stems</span>
+        <div class="seg" role="radiogroup" aria-labelledby="l-sq">
+          <input type="radio" name="sq" id="sq-best" value="best" checked><label for="sq-best">Best</label>
+          <input type="radio" name="sq" id="sq-small" value="small"><label for="sq-small">Stem Fission (experimental)</label>
+        </div>
+        <div class="help" id="sq-help"></div>
+      </div>
+      <div class="row">
         <label class="lab" for="up-pl">Separate and save</label>
-        <div class="go"><select id="up-pl" aria-label="Playlist to separate and save"></select><button type="button" id="up-go">Separate at Best</button></div>
-        <div class="help" id="up-note">Saves Best stems (two vocal passes, then BS-RoFormer and SCNet for drums and bass: about 0.9× the song's length on an M3 Max, longer on older Macs) for the songs in that playlist (or folder) that have none, or older ones made at Fast or High. They play from the saved stems from then on, and Auto mode plans its fades from them. The stem queue (top left of the other pages) shows their progress.</div>
+        <div class="go"><select id="up-pl" aria-label="Playlist to separate and save"></select><button type="button" id="up-go">Separate</button></div>
+        <div class="help" id="up-note">Saves stems for the songs in that playlist (or folder) that have none, or older ones made at Fast or High. They play from the saved stems from then on, and Auto mode plans its fades from them. The stem queue (top left of the other pages) shows their progress.</div>
       </div>
     </section>
     <section id="decks" aria-labelledby="h-two">
@@ -1404,7 +1412,7 @@ $("mash-start").onclick = () => { go(`/mashup?${new URLSearchParams({ inst: MASH
 $("mash-export").onclick = () => { go(`/mashup?${new URLSearchParams({ inst: MASH.inst, voc: MASH.voc, export: AUTO.exportMin })}`); };
 autoUI();
 
-// real-time stems' engine (the server keeps it: songs loaded from then on use it) and saving Best stems for a playlist
+// real-time stems' engine (the server keeps it: songs loaded from then on use it) and saving stems for a playlist
 let LV = null;
 const lvUI = () => {
   if (!LV) return;
@@ -1433,12 +1441,28 @@ $("lv-preload").onchange = () => {
   fetch("/api/stems/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preload: $("lv-preload").checked }) })
     .then(x => x.json()).then(j => { if (j.engines) { LV = j; lvUI(); } }).catch(() => {});
 };
+// what songs are separated and saved with (the server keeps it: songs already waiting in the queue without their own use it too)
+let SQ = { quality: "best", small: { available: true } };
+const sqUI = () => {
+  $(`sq-${SQ.quality}`).checked = true; $("sq-small").disabled = !SQ.small.available;
+  $("sq-help").textContent = (SQ.quality === "small"
+    ? "Meta's Stem Fission, small model: often cleaner vocals and melodies than Best, in about half the time. Its drums can be less clean on house, disco and hip-hop. The model (1.8 GB) downloads with the first song you separate."
+    : "Two vocal passes, then BS-RoFormer and SCNet for drums and bass: about 0.9× the song's length on an M3 Max, longer on older Macs.") +
+    " Songs that already have stems keep them. To compare the two on a song, open it and choose Separate again." +
+    (SQ.small.available ? "" : " (Stem Fission needs a Mac with 16 GB of memory or more.)");
+};
+sqUI();
+fetch("/api/stems/quality").then(r => r.json()).then(j => { if (j.quality) { SQ = j; sqUI(); } }).catch(() => {});
+document.querySelectorAll('input[name="sq"]').forEach(r => r.onchange = () => {
+  fetch("/api/stems/quality", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quality: r.value }) })
+    .then(x => x.json()).then(j => { if (j.quality) SQ = j; sqUI(); }).catch(() => sqUI());
+});
 $("up-go").onclick = () => {
   const pl = $("up-pl").value; if (!pl) { $("up-note").textContent = "Choose a playlist first."; return; }
   $("up-go").disabled = true;
-  fetch("/api/stems/upgrade", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ playlist: pl, quality: "best" }) })
+  fetch("/api/stems/upgrade", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ playlist: pl }) })
     .then(x => x.json()).then(j => {
-      $("up-note").textContent = j.error ? j.error : `${j.queued} song${j.queued === 1 ? "" : "s"} queued to be separated at Best` + (j.already ? ` · ${j.already} already have Best stems` : "") + ". The stem queue (top left of the other pages) shows their progress.";
+      $("up-note").textContent = j.error ? j.error : `${j.queued} song${j.queued === 1 ? "" : "s"} queued to be separated` + (j.already ? ` · ${j.already} already have good stems` : "") + ". The stem queue (top left of the other pages) shows their progress.";
     }).catch(e => { $("up-note").textContent = `Couldn't queue them: ${e.message}`; }).finally(() => { $("up-go").disabled = false; });
 };
 const toggle = (name, key, then, defaultOn = true) => {

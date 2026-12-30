@@ -102,6 +102,7 @@ if BUNDLE:
     FEATURE_CACHE = os.path.join(CACHE_ROOT, "phrasing")
     PHRASING_OUT = os.path.join(CACHE_ROOT, "phrasing-out")
     STEM_MODELS = os.path.join(BUNDLE, "models")
+    MORE_MODELS = os.path.join(SUPPORT_DIR, "models")        # downloaded when first used (stems/fission)
     HELPER_PY = STEMS_PY = sys.executable                    # one Python for the server and every helper
     STEMS_RUN = [STEMS_PY]                                   # (native: the whole app is arm64)
     HELPER_RUN = [HELPER_PY]
@@ -112,7 +113,7 @@ else:
     STATE_DIR = WORK_DIR
     FEATURE_CACHE = os.path.join(PROJECT, "phrasing", "cache")
     PHRASING_OUT = os.path.join(PROJECT, "phrasing", "out")
-    STEM_MODELS = os.path.join(PROJECT, "stems", "models")
+    STEM_MODELS = MORE_MODELS = os.path.join(PROJECT, "stems", "models")
     HELPER_PY = os.path.join(PROJECT, "phrasing", ".venv", "bin", "python")   # numpy, scipy: the Auto-DJ, phrasing, peaks
     STEMS_PY = os.path.join(PROJECT, "stems", ".venv", "bin", "python")       # audio-separator, torch
     # Keep helpers native even when started manually from a Rosetta shell.

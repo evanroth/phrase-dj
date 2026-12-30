@@ -15,6 +15,9 @@ Run with the native ARM venv (the terminal runs under Rosetta):
    the real bass on 42 of MUSDB18's 50 test songs, ~0.1× the song's length more.
 4. Other = instrumental - drums - bass - those vocals, so the four stems sum to the original.
 
+--quality small (experimental) does all of that in one go instead, with Stem Fission's small model (stems/fission,
+downloaded the first time): vocals, drums and bass from the mix, and other = what's left.
+
 Memory: the Mac's GPU (MPS) shares its memory with everything else, and a model that takes too much of it can freeze
 the Mac (SCNet did, 2026-11-24). So PyTorch's MPS allocations are capped (PYTORCH_MPS_HIGH_WATERMARK_RATIO 0.5:
 about 5.9 GB on a 16 GB Mac); a model that runs out under the cap is run again on the CPU (slower).
@@ -48,12 +51,14 @@ sys.path.insert(0, os.path.dirname(HERE))  # project root (config.py)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "phrasing"))
 
 import config  # noqa: E402
+import fission  # noqa: E402
 import paths  # noqa: E402
 import scnet  # noqa: E402
 import stemfile  # noqa: E402
 
 VOCAL_MODEL = "vocals_mel_band_roformer.ckpt"
-QUALITIES = {"best": ["pass"]}   # what comes after the first Mel-Band RoFormer run
+# what comes after the first Mel-Band RoFormer run (small: Stem Fission, which has no such steps)
+QUALITIES: dict[str, list[str]] = {"best": ["pass"], "small": []}
 # drums + bass (+ the vocals the first step missed): ZFTurbo's Music-Source-Separation-Training, release v1.0.12,
 # with its config_bs_roformer_384_8_2_485100.yaml saved under the model's name (audio-separator looks for it there)
 DRUMS_BASS_MODEL = "model_bs_roformer_ep_17_sdr_9.6568.ckpt"
@@ -136,6 +141,34 @@ def scnet_bass(x):
         return scnet.bass(x, MODELS, "cpu")
 
 
+def fission_stems(mix, timings):
+    """Vocals, drums and bass by Stem Fission's small model (downloaded first if it isn't here), on the GPU; if it runs
+    out of memory under the cap, on the CPU (much slower)."""
+    t0 = time.time()
+    gb = fission.BYTES / 1e9
+    if fission.missing(config.MORE_MODELS):
+        fission.download(config.MORE_MODELS, lambda done: progress(
+            2 + 5 * done / fission.BYTES, f"Downloading Stem Fission, once ({done / 1e9:.1f} of {gb:.1f} GB)"))
+        timings["download"] = round(time.time() - t0, 1)
+    import torch
+    progress(8, "Separating all stems (Stem Fission Small)", (8, 88))
+    t0 = time.time()
+    said = lambda done: print(f"{100 * done:.0f}%|", flush=True)   # (as the other models' bars: the queue reads it)
+    dev = "mps" if torch.backends.mps.is_available() else "cpu"
+    try:
+        stems = fission.separate(mix, config.MORE_MODELS, dev, said)
+    except RuntimeError as e:
+        if dev == "cpu" or "out of memory" not in str(e):
+            raise
+        stems = None
+    if stems is None:   # (out here, the failed run's traceback no longer holds its memory)
+        print("Not enough GPU memory for Stem Fission; running it on the CPU (much slower)", file=sys.stderr, flush=True)
+        torch.mps.empty_cache()
+        stems = fission.separate(mix, config.MORE_MODELS, "cpu", said)
+    timings["stems"] = round(time.time() - t0, 1)
+    return stems
+
+
 def better_bass(bass, inst):
     """BS-RoFormer's bass averaged with SCNet's, both on the instrumental (stembench/best_variant.py turns it off to
     compare)."""
@@ -185,6 +218,53 @@ def bar_features(stems, uuid):
     return out
 
 
+def best_stems(mix, mix_wav, work, steps, timings, bass_fn):
+    """Best's four stems of `mix` (mix_wav: the same, as a file), by the steps at the top of this file."""
+    n = len(mix)
+    # the model steps share 8–88 %: a vocal pass ~0.4× the song's length, drums + bass ~0.8× (M2 Pro), so it counts 2
+    mid = 8 + 80 * len(steps) / (len(steps) + 2)
+    span = lambda i: (8 + (mid - 8) * i / len(steps), 8 + (mid - 8) * (i + 1) / len(steps))
+    t0 = time.time()
+    for i, step in enumerate(steps):
+        of = f", {i + 1} of {len(steps)}" if len(steps) > 1 else ""
+        if step == "first":
+            progress(span(i)[0], f"Separating vocals (Mel-Band RoFormer{of})", span(i))
+            out = run_model(VOCAL_MODEL, mix_wav, work, {"Vocals": "vocals0", "Other": "rest0"})
+            vocals = fit(read(out["vocals0"]), n)
+        else:                  # again, on what's left: the vocals missed so far
+            progress(span(i)[0], f"Separating vocals (again, on what's left{of})", span(i))
+            rest_wav = os.path.join(work, f"rest_pass{i}.wav")
+            sf.write(rest_wav, mix - vocals, SR, subtype="FLOAT")
+            out = run_model(VOCAL_MODEL, rest_wav, work, {"Vocals": f"vocals{i}", "Other": f"rest{i}"})
+            vocals = vocals + fit(read(out[f"vocals{i}"]), n)
+    timings["vocals"] = round(time.time() - t0, 1)
+
+    inst = mix - vocals
+    inst_wav = os.path.join(work, "instrumental.wav")
+    sf.write(inst_wav, inst, SR, subtype="FLOAT")
+
+    progress(mid, "Separating drums and bass (BS-RoFormer)", (mid, 88))
+    t0 = time.time()
+    # the model's own settings: 11 s pieces (dim_t 1101 × hop 441), overlap 2, one piece at a time
+    out = run_model(DRUMS_BASS_MODEL, inst_wav, work,
+                    {"Vocals": "d_vocals", "Drums": "d_drums", "Bass": "d_bass", "Other": "d_other"},
+                    mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": 1, "overlap": 2, "pitch_shift": 0})
+    drums = fit(read(out["d_drums"]), n)
+    bass = fit(read(out["d_bass"]), n)
+    timings["drums_bass"] = round(time.time() - t0, 1)
+    progress(84, "Separating the bass again (SCNet)")
+    t0 = time.time()
+    bass = bass_fn(bass, inst)
+    timings["bass"] = round(time.time() - t0, 1)
+    # the drums/bass model finds vocals too, in what the vocal model left: they go to the vocal stem, not into OTHER
+    # (OTHER is the remainder, so before pipeline 2 they ended up there: on "Lucifer", with Demucs, this took the
+    # voice left in OTHER from -21 to -52 dB; stems/QUALITY.md). The four stems still add up to the original.
+    missed = fit(read(out["d_vocals"]), n)
+    vocals = vocals + missed
+    other = inst - drums - bass - missed
+    return {"vocals": vocals, "drums": drums, "bass": bass, "other": other}
+
+
 def main(*, bass_fn=better_bass):
     # a cancel from the viewer sends SIGTERM: exit normally so the finally-block removes scratch files
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
@@ -193,7 +273,7 @@ def main(*, bass_fn=better_bass):
     ap.add_argument("--src", help="audio file (default: chosen from djay's known locations)")
     ap.add_argument("--dest", help="the .stem.mp4 to write (default: mirrored under MUSIC-LIBRARY-STEMS)")
     # (fast and high: jobs queued before 2026-11-26 (a re-render saved as High) run as Best, not fail)
-    ap.add_argument("--quality", default="best", choices=[*QUALITIES, "fast", "high"], help="vocal separation (best only, now)")
+    ap.add_argument("--quality", default="best", choices=[*QUALITIES, "fast", "high"], help="best, or small: Stem Fission Small (experimental)")
     ap.add_argument("--analysis-only", action="store_true",
                     help="keep only the small analysis files (for testing phrasing); write no FLACs")
     a = ap.parse_args()
@@ -230,49 +310,15 @@ def main(*, bass_fn=better_bass):
         n = len(mix)
         timings["decode"] = round(time.time() - t0, 1)
 
-        steps = ["first"] + QUALITIES[a.quality]
-        # the model steps share 8–88 %: a vocal pass ~0.4× the song's length, drums + bass ~0.8× (M2 Pro), so it counts 2
-        mid = 8 + 80 * len(steps) / (len(steps) + 2)
-        span = lambda i: (8 + (mid - 8) * i / len(steps), 8 + (mid - 8) * (i + 1) / len(steps))
-        t0 = time.time()
-        for i, step in enumerate(steps):
-            of = f", {i + 1} of {len(steps)}" if len(steps) > 1 else ""
-            if step == "first":
-                progress(span(i)[0], f"Separating vocals (Mel-Band RoFormer{of})", span(i))
-                out = run_model(VOCAL_MODEL, mix_wav, work, {"Vocals": "vocals0", "Other": "rest0"})
-                vocals = fit(read(out["vocals0"]), n)
-            else:                  # again, on what's left: the vocals missed so far
-                progress(span(i)[0], f"Separating vocals (again, on what's left{of})", span(i))
-                rest_wav = os.path.join(work, f"rest_pass{i}.wav")
-                sf.write(rest_wav, mix - vocals, SR, subtype="FLOAT")
-                out = run_model(VOCAL_MODEL, rest_wav, work, {"Vocals": f"vocals{i}", "Other": f"rest{i}"})
-                vocals = vocals + fit(read(out[f"vocals{i}"]), n)
-        timings["vocals"] = round(time.time() - t0, 1)
-
-        inst = mix - vocals
-        inst_wav = os.path.join(work, "instrumental.wav")
-        sf.write(inst_wav, inst, SR, subtype="FLOAT")
-
-        progress(mid, "Separating drums and bass (BS-RoFormer)", (mid, 88))
-        t0 = time.time()
-        # the model's own settings: 11 s pieces (dim_t 1101 × hop 441), overlap 2, one piece at a time
-        out = run_model(DRUMS_BASS_MODEL, inst_wav, work,
-                        {"Vocals": "d_vocals", "Drums": "d_drums", "Bass": "d_bass", "Other": "d_other"},
-                        mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": 1, "overlap": 2, "pitch_shift": 0})
-        drums = fit(read(out["d_drums"]), n)
-        bass = fit(read(out["d_bass"]), n)
-        timings["drums_bass"] = round(time.time() - t0, 1)
-        progress(84, "Separating the bass again (SCNet)")
-        t0 = time.time()
-        bass = bass_fn(bass, inst)
-        timings["bass"] = round(time.time() - t0, 1)
-        # the drums/bass model finds vocals too, in what the vocal model left: they go to the vocal stem, not into OTHER
-        # (OTHER is the remainder, so before pipeline 2 they ended up there: on "Lucifer", with Demucs, this took the
-        # voice left in OTHER from -21 to -52 dB; stems/QUALITY.md). The four stems still add up to the original.
-        missed = fit(read(out["d_vocals"]), n)
-        vocals = vocals + missed
-        other = inst - drums - bass - missed
-        stems = {"vocals": vocals, "drums": drums, "bass": bass, "other": other}
+        steps = [] if a.quality == "small" else ["first"] + QUALITIES[a.quality]
+        if a.quality == "small":
+            got = fission_stems(mix, timings)
+            stems = {k: got[k] for k in ("vocals", "drums", "bass")}
+            stems["other"] = mix - stems["vocals"] - stems["drums"] - stems["bass"]
+            models = {"all": fission.MODEL}
+        else:
+            stems = best_stems(mix, mix_wav, work, steps, timings, bass_fn)
+            models = {"vocals": [VOCAL_MODEL], "vocalSteps": steps, "drumsBass": DRUMS_BASS_MODEL, "bass": scnet.MODEL}
 
         if dest:
             progress(88, "Writing the STEM file")
@@ -294,14 +340,14 @@ def main(*, bass_fn=better_bass):
         if bars:
             np.savez_compressed(os.path.join(cache, "bars.npz"), **bars)
 
-        residual = float(np.abs(mix - (vocals + drums + bass + other)).max())
+        residual = float(np.abs(mix - sum(stems.values())).max())
         prev = paths.read_meta(a.uuid) or {}
         if not dest and prev.get("file"):  # analysis-only rerun: keep the record of a STEM file already saved
             dest = prev["file"]
         st = os.stat(src)
         meta = {
             "uuid": a.uuid, "file": dest, "source": src, "sourceMtime": st.st_mtime, "sourceSize": st.st_size,
-            "models": {"vocals": [VOCAL_MODEL], "vocalSteps": steps, "drumsBass": DRUMS_BASS_MODEL, "bass": scnet.MODEL},
+            "models": models,
             "quality": a.quality,
             "pipeline": PIPELINE,
             "format": "NI STEM (.stem.mp4), AAC 256 kbps", "tracks": ["mix", *paths.STEM_ORDER],

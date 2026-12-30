@@ -388,7 +388,7 @@ function songMenu(u, x, y) {
     if (LM) LM.sel.clear();
     toast(`${uuids.length > 1 ? "They show" : "It shows"} as a divider in every playlist (sorted by #). Right-click one to show it as a song again`); })], "-");
   extra.push([`Export DJSON${uuids.length > 1 ? ` for ${uuids.length} Songs` : ""}`, () => djsonBulk({ uuids, name: uuids.length > 1 ? `${uuids.length} songs` : "the song" })]);
-  // saved stems (Best) for the songs without them; the ones that have them are left as they are
+  // saved stems for the songs without them; the ones that have them are left as they are
   const noStems = uuids.filter(v => ((LIB.items || []).find(i => i.uuid === v) || {}).stem !== "done");
   if (noStems.length) extra.push([`Separate and Save Stems${noStems.length > 1 ? ` for ${noStems.length} Songs` : ""}`, () => separateStems(noStems)]);
   // a grid learned from djay Pro 6's screen: learned again in the next run of a playlist it's in (Settings ▸ Library)
@@ -785,7 +785,7 @@ const mss = s => { s = Math.round(s || 0); return s ? `${Math.floor(s / 60)}:${S
 const STEMS_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1.5" width="10" height="1.6" rx=".8"/><rect x="1" y="4.1" width="10" height="1.6" rx=".8"/><rect x="1" y="6.7" width="10" height="1.6" rx=".8"/><rect x="1" y="9.3" width="10" height="1.6" rx=".8"/></svg>';
 function dataIcons(it) {
   const s = it.stem, st = s === "done" ? ["on", "Stems saved (a STEM file)"] : s === "running" ? ["run", `Stems being made${it.pct != null ? ` (${Math.round(it.pct)}%)` : ""}`]
-    : s === "queued" ? ["run", "Stems queued"] : s === "error" ? ["bad", "Stems failed: click to try again"] : ["off", "No saved stems (real-time while it plays): click to separate and save them (Best)"];
+    : s === "queued" ? ["run", "Stems queued"] : s === "error" ? ["bad", "Stems failed: click to try again"] : ["off", "No saved stems (real-time while it plays): click to separate and save them"];
   const dj = it.grid6 === "seen" ? ["on", `djay Pro 6's beat grid, as djay draws it (learned by watching djay): ${it.grid6About}`]
     : it.grid6 === "rebuilt" || it.grid6 === "pinned" ? ["on", `djay Pro 6's beat grid, worked out from what djay 6 keeps readable: ${it.grid6About}`]
     : it.djay ? ["on", "djay Pro has analysed it: its BPM, beat grid and key"]
@@ -797,7 +797,7 @@ function dataIcons(it) {
     : `<span class="di-s ${st[0]}" title="${st[1]}" aria-label="${st[1]}">${STEMS_ICON}</span>`;
   return `<span class="di">${stem}<span class="di-d ${dj[0]}" title="${esc(dj[1])}" aria-label="${esc(dj[1])}">djay</span></span>`;
 }
-// saved stems (Best) for these songs, queued as a song's menu queues them (LibMarks.separateStems: it says what
+// saved stems for these songs, queued as a song's menu queues them (LibMarks.separateStems: it says what
 // happened, the activity menu follows them); the rows show them queued at once
 function separateStems(uuids) {
   const LM = window.LibMarks; if (!LM) return Promise.resolve();

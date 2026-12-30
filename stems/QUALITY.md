@@ -88,3 +88,26 @@ against the real stems, dB (higher: closer):
   allows it; small: 4.3 GB).
 - The horns and organ heard as vocals on instrumentals (Miles Davis, the Meters: −18 and −14 dB under the song) are the
   same with one, two or three passes.
+
+## Stem Fission Small, experimental (2026-12-30)
+
+`--quality small` (Settings ▸ Stems ▸ Saved stems): Meta's Stem Fission v1-Small (MIT) makes the stems in one go. Best
+stays the default. Compared on 18 clips (`stembench/listen.py`), M2 Pro with 16 GB; median SDR in dB on the ten 7 s
+MUSDB18 clips, which have real stems, and votes (mostly blind) on 16 of the 18:
+
+|                         | vocals | drums | bass | other |
+|-------------------------|--------|-------|------|-------|
+| Best                    | 9.9    | 10.5  | 4.3  | 3.9   |
+| Small                   | 10.8   | 12.8  | 8.4  | 7.5   |
+| Large, medium           | 12.1   | 15.0  | 11.1 | 8.2   |
+| votes: Best             | 1      | 4     | 1    | 1     |
+| votes: Small            | 7      | 1     | 3    | 7     |
+| votes: Large            | 3      | 3     | 9    | 2     |
+| votes: no difference    | 3      | 7     | 3    | 2     |
+
+- Drums are the open question: Best's won on the house, disco and hip-hop clips. Before Small could be the default:
+  `run_bench.py --phase fission` (all 50 MUSDB18 songs) and listening to drums on those styles.
+- Large took ~18× the clip's length on the M2 Pro, so it isn't offered.
+- Memory: ~5 GB with the attention in slices (separator.FRAMES), so Macs under 16 GB aren't offered it.
+- Whole songs on the M2 Pro: 3:12 in 2:46 and 8:10 in 6:43 (~0.85× the song's length; Best is ~1.75×), 4.9 and 5.4 GB
+  at most. The 8 s pieces overlap by half, and no clicks or level steps show where they join.

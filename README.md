@@ -78,7 +78,8 @@ sets, which you can export and share. The layouts are plain `"key": "action"` li
 - `phrasedj_server.py`: a local Python server (port 8777) that serves the pages and reads the library.
 - `phrasing/`: finds a song's sections (see `phrasing/README.md`).
 - `stems/`: stem separation. A song with no STEM file is separated while it plays (real-time stems:
-  `stems/LIVE.md`). Best stems are separated offline and saved, for good (`stems/separate.py`).
+  `stems/LIVE.md`). Saved stems are separated offline, for
+  good (`stems/separate.py`), at Best or with Meta's Stem Fission (`stems/fission`, experimental).
 - `controllers/`: MIDI mappings. The Traktor Kontrol S3 is read over HID (`app/Sources/PhraseDJ/KontrolS3.swift`). The
   controllers that work as soon as they're plugged in (DDJ-FLX4, DDJ-400, Mixtrack Platinum FX, Inpulse 500, Mixtour
   Pro …) are made by `tools/make_controllers.py` from djay Pro's and Mixxx's mappings, checked against each other
