@@ -221,6 +221,7 @@
     }).catch(e => M.toast(`Couldn't make the playlist: ${e.message}`));
   }
   M.fileOf = () => null;   // (each page sets this: a song's file by uuid)
+  M.hasStems = () => false;   // (and this: whether a song has saved stems)
   M.songMenu = (u, x, y, extra = []) => {
     closeMenu();
     const uuids = M.sel.has(u) && M.sel.size > 1 ? [...M.sel] : [u];
@@ -240,8 +241,11 @@
     const eng = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine;
     const file = uuids.length === 1 && eng ? M.fileOf(u) : undefined;
     const finder = uuids.length === 1 && eng ? ["Show in Finder", file ? () => { closeMenu(); eng.postMessage({ cmd: "app.reveal", path: file }); } : null] : null;
+    // stems: separated for the songs without them, separated again for those that have them
+    const having = uuids.filter(v => M.hasStems(v)), fresh = uuids.filter(v => !having.includes(v)), of = l => l.length > 1 ? ` of ${l.length} Songs` : "";
     menuEl = panel([[`Add ${uuids.length > 1 ? `${uuids.length} Songs ` : ""}to Playlist`, open, true],
-      [`Separate Stems${uuids.length > 1 ? ` of ${uuids.length} Songs` : ""}`, () => { closeMenu(); M.separateStems(uuids); }],
+      ...(fresh.length ? [[`Separate Stems${of(fresh)}`, () => { closeMenu(); M.separateStems(fresh); }]] : []),
+      ...(having.length ? [[`Separate Stems Again${of(having)}`, () => { closeMenu(); M.separateAgain(having); }]] : []),
       [`Analyse${uuids.length > 1 ? ` ${uuids.length} Songs` : ""}`, () => { closeMenu(); M.analyse(uuids); }],
       ...(finder ? [finder] : []), ...(extra.length ? ["-", ...extra.map(it => it === "-" || !it[1] ? it : [it[0], () => { closeMenu(); it[1](); }])] : [])], x, y);
     addEventListener("pointerdown", away, true); addEventListener("keydown", menuKey, true);
@@ -270,30 +274,52 @@
       if (r.queued) dispatchEvent(new Event("phrasedj:analysing"));   // (a library shows them analysing: library_panel.js)
     })
     .catch(e => say(`Couldn't analyse: ${e.message}`));
-  // ---- Separate Stems (a song's menu, a waveform's): the songs go into the stem queue (the chip at the top shows it);
-  // one that has stems, is already waiting, or whose file needs a place chosen for its stems is said, not queued.
-  // `say`: the page's own toast, if it has one
-  M.separateStems = (uuids, say = M.toast) => fetch("/api/stems/batch", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items: uuids.map(uuid => ({ uuid })) }) })
-    .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.status); return j; }))
-    .then(j => {
-      const res = j.results || [], n = k => res.filter(x => x.result === k).length;
-      const name = u => { const it = (j.items || []).find(i => i.uuid === u); return it && it.title ? `“${it.title}”` : "The song"; };
-      if (res.length === 1) {
-        const x = res[0];
-        say(x.result === "queued" ? `${name(x.uuid)} is in the stem queue${j.paused ? " (paused: Resume it in the stem queue)" : ""}`
-          : x.result === "has-stems" ? "It already has stems"
-          : x.result === "needs-dest" ? "Its file isn't in your music folder: open it in PHRASE EDITOR to choose where its stems go"
-          : `Couldn't separate it: ${x.error || "unknown error"}`);
-      } else {
-        const q = n("queued"), h = n("has-stems"), d = n("needs-dest"), e = n("error");
-        say([q && `${q} song${q === 1 ? "" : "s"} in the stem queue`, h && `${h} already ha${h === 1 ? "s" : "ve"} stems`,
-             d && `${d} need a place for their stems (PHRASE EDITOR)`, e && `${e} couldn't be separated`].filter(Boolean).join(" · ") || "Nothing to separate");
-      }
-      if (window.Activity) window.Activity.refresh();
-      return j;
-    })
-    .catch(e => say(`Couldn't separate stems: ${e.message}`));
+  // ---- Separate Stems (a song's menu, a playlist's, a waveform's): the songs go into the stem queue (the chip at the
+  // top shows it). One that has stems, is already waiting, or whose file needs a place chosen for its stems is said, not
+  // queued. what: {items} or {playlist: id}, and again: the songs that have stems, separated again with the kind chosen
+  // in Settings ▸ Stems. `say`: the page's own toast, if it has one. The page hears "phrasedj:stemsqueued"
+  const songs = n => `${n} song${n === 1 ? "" : "s"}`;
+  const stemsBatch = body => fetch("/api/stems/batch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.status); return j; }));
+  const stemsSaid = (what, j) => {
+    const res = j.results || [], n = k => res.filter(x => x.result === k).length, paused = j.paused ? " (paused: Resume it in the stem queue)" : "";
+    if (res.length === 1 && !what.playlist) {
+      const x = res[0], it = (j.items || []).find(i => i.uuid === x.uuid), name = it && it.title ? `“${it.title}”` : "The song";
+      return x.result === "queued" ? `${name} is in the stem queue${what.again ? ` again, for ${j.qualityName}` : ""}${paused}`
+        : x.result === "has-stems" ? "It already has stems"
+        : x.result === "same" ? `Its stems were already made with ${j.qualityName}. Choose another kind in Settings ▸ Stems first`
+        : x.result === "no-stems" ? "It has no saved stems yet"
+        : x.result === "waiting" ? "It's in the stem queue already"
+        : x.result === "needs-dest" ? "Its file isn't in your music folder: open it in PHRASE EDITOR to choose where its stems go"
+        : `Couldn't separate it: ${x.error || "unknown error"}`;
+    }
+    const q = n("queued"), h = n("has-stems"), s = n("same"), w = n("waiting"), d = n("needs-dest"), e = n("error");
+    return [q && `${songs(q)} in the stem queue${paused}`, h && `${h} already ha${h === 1 ? "s" : "ve"} stems`, s && `${s} already made with ${j.qualityName}`,
+            w && `${w} already waiting`, d && `${d} need${d === 1 ? "s" : ""} a place for their stems (PHRASE EDITOR)`, e && `${e} couldn't be separated`].filter(Boolean).join(" · ") || "Nothing to separate";
+  };
+  const stemsQueue = (what, say) => stemsBatch(what).then(j => {
+    say(stemsSaid(what, j));
+    if (window.Activity) window.Activity.refresh();
+    if (!what.again) dispatchEvent(new CustomEvent("phrasedj:stemsqueued", { detail: j.results.filter(x => x.result === "queued").map(x => x.uuid) }));
+    return j;
+  });
+  const about = s => s >= 5400 ? `about ${Math.round(s / 3600)} hours` : `about ${Math.max(1, Math.round(s / 60))} min`;
+  // many songs (a playlist, or a selection separated again): how many and how long, asked first
+  const stemsAsk = (what, name, say) => stemsBatch({ ...what, dry: true }).then(j => {
+    const q = j.results.filter(x => x.result === "queued").length;
+    if (!q) { say(stemsSaid(what, j)); return j; }
+    const rest = stemsSaid(what, { ...j, paused: false, results: j.results.filter(x => x.result !== "queued") });
+    if (!confirm(`Separate ${songs(q)}${name ? ` of “${name}”` : ""}${what.again ? " again" : ""} with ${j.qualityName}?\n\nIt takes ${about(j.seconds)}, one song at a time.`
+      + (what.again ? " Each song's stems stay until its new ones are ready, and are replaced then." : "") + (rest !== "Nothing to separate" ? `\n\nLeft as they are: ${rest}.` : ""))) return null;
+    return stemsQueue(what, say);
+  });
+  const failed = say => e => say(`Couldn't separate stems: ${e.message}`);
+  M.separateStems = (uuids, say = M.toast) => stemsQueue({ items: uuids.map(uuid => ({ uuid })) }, say).catch(failed(say));
+  M.separateAgain = (uuids, say = M.toast) => {
+    const what = { items: uuids.map(uuid => ({ uuid })), again: true };
+    return (uuids.length > 1 ? stemsAsk(what, "", say) : stemsQueue(what, say)).catch(failed(say));
+  };
+  M.separatePlaylist = (id, name, again, say = M.toast) => stemsAsk({ playlist: id, again }, name, say).catch(failed(say));
   // (rows of a library whose page has no menu of its own)
   document.addEventListener("contextmenu", e => {
     if (e.defaultPrevented) return;

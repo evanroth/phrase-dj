@@ -2673,7 +2673,7 @@ function buildDeck(k) {
 function waveMenu(k, e) {
   e.preventDefault();
   const u = D[k].uuid; if (!u || !window.LibMarks) return;
-  LibMarks.menu([D[k].hasStems ? ["Stems already separated", null] : ["Separate Stems", () => LibMarks.separateStems([u], toast)]], e.clientX, e.clientY);
+  LibMarks.menu([D[k].hasStems && !D[k].live ? ["Separate Stems Again", () => LibMarks.separateAgain([u], toast)] : ["Separate Stems", () => LibMarks.separateStems([u], toast)]], e.clientX, e.clientY);
 }
 function buildMixer() {
   const el = $("mixer");

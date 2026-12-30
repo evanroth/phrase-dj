@@ -78,6 +78,9 @@ SCNet small (scnet_checkpoint_musdb18), from Music Source Separation Training re
   https://github.com/ZFTurbo/Music-Source-Separation-Training (MIT License, licenses/bs-roformer-msst.txt); the SCNet
   model by starrytong, https://github.com/starrytong/SCNet. Copyright (c) 2024 starrytong. MIT License.
   licenses/scnet.txt
+Stem Fission small (stem-fission-v1-Small; its code is in the app, the model is downloaded when first used),
+  https://github.com/facebookresearch/stem-fission. Copyright (c) Meta Platforms, Inc. and affiliates. MIT License.
+  Its encoder is from PupuM2D, Copyright (c) 2026 PupuM2D contributors. MIT License. licenses/stem-fission.txt
 S-KEY (key detection), https://github.com/deezer/skey. Copyright (c) 2019-present, Deezer SA.
   ONNX export: https://huggingface.co/musetric/skey-onnx. MIT License. licenses/skey.txt
 Beat This! (final0), https://github.com/CPJKU/beat_this. Copyright (c) 2024 Institute of Computational

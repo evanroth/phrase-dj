@@ -1,7 +1,7 @@
 # Real-time stems
 
 A song with no STEM file is separated while it plays, a few seconds ahead of the playhead, and nothing is saved.
-Offline separation (Best, `separate.py`) is still there for keeps: Settings ▸ Stems ▸ Separate and save. A song with a
+Offline separation (`separate.py`: Best, or Stem Fission) is still there for keeps: Settings ▸ Stems ▸ Separate and save. A song with a
 STEM file always plays from it.
 
 ## How it works

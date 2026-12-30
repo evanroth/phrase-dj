@@ -590,6 +590,8 @@ def build():
     one = [(s, n, r) for s, n, r in runs if r["deck"] == 1 and s != "two decks"]
     vpath = os.path.join(OUT, "musdb", "variants.json")
     variants = json.load(open(vpath)) if os.path.exists(vpath) else None
+    fpath = os.path.join(OUT, "musdb", "fission.json")
+    fission = json.load(open(fpath)) if os.path.exists(fpath) else None
 
     def sdr(e, stem):          # against Best, our music
         return med([q[e]["sdr_vs_offline"][stem] for q in quality.values() if e in q])
@@ -659,7 +661,7 @@ def build():
         return sum(r["renderMaxMs"] > r["budgetMs"] for r in d1), len(d1), max([r["renderMaxMs"] for r in d1] + [0])
 
     busy = live_runs("after-busy")
-    st = dict(sdr=sdr, truth=truth, wait=wait, cover=cover, overs=overs, deck2=deck2, speed=speed, leak=leak, variants=variants,
+    st = dict(sdr=sdr, truth=truth, wait=wait, cover=cover, overs=overs, deck2=deck2, speed=speed, leak=leak, variants=variants, fission=fission,
               before_wait=lambda w: waits(before, w) if before else PR7_WAIT_BEFORE[w],
               after_wait=lambda w: waits(fixed, w) if fixed else PR7_WAIT["roformer"][w],
               overs_before=overs_in(before) if before else PR7_OVERS_BEFORE,
@@ -766,6 +768,28 @@ either alone. SCNet large is close, but takes {gb.get('scnet_large', {}).get('gp
 </ul>"""
 
 
+FISSION_NAMES = {"best": "Best now", "fission_small": "Fission Small", "fission_large_medium": "Fission Large, medium",
+                 "fission_large_highest": "Fission Large, highest", "best_fission_bass": "Best, with Fission Large's bass"}
+
+
+def fission_text(f):
+    """Stem Fission against Best on MUSDB's real stems (run_bench.py fission): SDR, songs closer than Best, time, memory."""
+    if not f:
+        return ""
+    rows = []
+    for e in (e for e in FISSION_NAMES if e in f["scores"]):
+        s, row = f["scores"][e], [FISSION_NAMES[e]]
+        for stem in ORDER:
+            won = f["closer"].get(e, {}).get(stem)
+            row.append(f"{med([x[stem] for x in s.values() if stem in x]):.1f}" + (f" ({won[0]}/{won[1]})" if won else ""))
+        gb = f["models"].get(e, {}).get("gpu_peak_gb")
+        leak = "; ".join(f"{html.escape(k.split(' - ')[0])} {x:.0f}" for k, x in f["leak"].get(e, {}).items())
+        rows.append(row + [f"{1 / f['speed'][e]:.2f}", f"{gb:.1f}" if gb else "", leak])
+    return ("<h2>Stem Fission</h2><p>Meta's Stem Fission (MIT, December 2026) against Best, on MUSDB18's real stems: median SDR "
+            "in dB, and in brackets on how many songs it was closer than Best. OTHER is the mix less the other three stems.</p>"
+            + table(["", *ORDER, "time, × the song's length", "GPU memory, GB", "vocals where nobody sings, dB under the song"], rows))
+
+
 def text(st, quality, full, musdb, runs, charts, tables):
     """The page's words around the charts. `st`: the numbers the scorecard uses."""
     truth = st["truth"]
@@ -831,6 +855,7 @@ separate around hot cues first, so a jump to one finds stems waiting.</li>
 <h2>Improving Best</h2>
 {charts['variants']}
 {variants_text(st)}
+{fission_text(st['fission'])}
 
 <h2>How to read this</h2>
 <ul>

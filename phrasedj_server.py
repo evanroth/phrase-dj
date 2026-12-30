@@ -593,8 +593,8 @@ STAGE_SPANS = {"Separating vocals": (8, 50), "Separating drums and bass": (50, 8
 
 
 PAUSE_FILE = os.path.join(config.STATE_DIR, "stem_queue_paused")  # exists = paused (survives restarts)
-# offline separation (stems/separate.py --quality), saved as STEM files: Best only since real-time stems (2026-11-25)
-# replaced Fast and High for playing. est: time against the song's length
+# offline separation (stems/separate.py --quality), saved as STEM files: Best, or Stem Fission's small model (Settings ▸
+# Stems, experimental: 2026-12-30); real-time stems (2026-11-25) replaced Fast and High. est: time against the song's length
 # (2026-11-24, BS-RoFormer for drums + bass, M2 Pro 16 GB: a vocal pass ~0.3× the song, drums + bass ~0.75×, writing ~0.07×;
 # Best measured 1.71× and 1.76×)
 class _Quality(TypedDict):
@@ -602,14 +602,37 @@ class _Quality(TypedDict):
     est: float
 
 
-QUALITIES: dict[str, _Quality] = {"best": {"name": "Best", "est": 1.75}}
+QUALITIES: dict[str, _Quality] = {"best": {"name": "Best", "est": 1.75}, "small": {"name": "Stem Fission Small", "est": 0.95}}
 PIPELINE = 3   # stems/separate.py's "pipeline": stems made before it are worth separating again (2: Demucs, whose weights
 #   can't be sold, and loud songs lost part of each stem to OTHER; 1: more voice left in OTHER)
-QUALITY_RANK = {"fast": 0, "high": 1, "best": 2}   # (songs separated at Fast or High before: Best is worth doing)
+QUALITY_RANK = {"fast": 0, "high": 1, "best": 2, "small": 2}   # (songs separated at Fast or High before: worth doing again)
+QUALITY_FILE = os.path.join(config.STATE_DIR, "stem_quality")
+SMALL_MIN_GB = 15   # Stem Fission takes ~5 GB of the GPU's memory: a 16 GB Mac has it to spare, an 8 GB one doesn't
 
 
 def stem_quality():
-    return "best"
+    """What songs are separated and saved with: the one chosen in Settings ▸ Stems (Best, unless this Mac can run it)."""
+    try:
+        with open(QUALITY_FILE) as f:
+            q = f.read().strip()
+    except OSError:
+        q = ""
+    return q if q == "small" and MAC_GB >= SMALL_MIN_GB else "best"
+
+
+def set_stem_quality(q):
+    if q not in QUALITIES:
+        raise ValueError("quality must be best or small")
+    if q == "small" and MAC_GB < SMALL_MIN_GB:
+        raise ValueError("Stem Fission needs a Mac with 16 GB of memory or more")
+    os.makedirs(config.STATE_DIR, exist_ok=True)
+    with open(QUALITY_FILE, "w") as f:
+        f.write(q)
+
+
+def quality_settings():
+    """For Settings: the quality chosen, and whether this Mac can run the other one."""
+    return {"quality": stem_quality(), "small": {"available": MAC_GB >= SMALL_MIN_GB}}
 
 
 # real-time stems (stems/live.py, which the app runs): a song without a STEM file is separated as it plays, by the
@@ -2106,7 +2129,8 @@ def stems_status(uuid):
     job = JOBS.get(uuid)
     if meta and meta.get("file") and os.path.isfile(meta["file"]):
         out.update(state="done", file=meta["file"], bytes=meta.get("bytes"), seconds=meta.get("seconds"),
-                   stems=list(stempaths.STEM_ORDER), quality=meta.get("quality") or "fast", outdated=(meta.get("pipeline") or 1) < PIPELINE)
+                   stems=list(stempaths.STEM_ORDER), quality=meta.get("quality") or "fast", outdated=(meta.get("pipeline") or 1) < PIPELINE,
+                   setting=stem_quality())   # (another quality than the song's: the page offers to separate it again)
         if job and job["state"] in ("queued", "running"):   # being separated again (another quality): these stems stay till then
             out["reseparating"] = {k: v for k, v in job.items() if k in ("state", "pct", "msg", "quality", "est")}
         return out
@@ -2125,7 +2149,8 @@ def stems_status(uuid):
     return out
 
 
-def start_stems(uuid, body):
+def start_stems(uuid, body, dry=False):
+    """Queue a song's separation; ValueError says why it can't be. dry: only check that it can."""
     t = track_by_id(uuid)
     src = stempaths.pick_source((t or {}).get("paths", []))
     if not src:
@@ -2146,6 +2171,8 @@ def start_stems(uuid, body):
     dur = (t or {}).get("duration") or 0
     if dur > MAX_STEM_SECONDS:
         raise ValueError(f"it's {dur / 60:.0f} minutes long: recordings over {MAX_STEM_SECONDS // 60} minutes (mixes) aren't separated, they need more memory than the Mac has")
+    if dry:
+        return
     q = body.get("quality") if body.get("quality") in QUALITIES else None   # None: the setting when it runs
     JOBS[uuid] = {"uuid": uuid, "title": (t or {}).get("title"), "artist": (t or {}).get("artist"),
                   "state": "queued", "pct": 0, "msg": "Waiting", "src": src, "dest": dest, "quality": q,
@@ -2172,12 +2199,12 @@ def cancel_stems(uuid):
 
 
 def upgrade_stems(body):
-    """Separate and save, at `quality` (Best), the songs of a playlist (or folder) with no STEM file yet, or one made at
-    a lower quality or by an older pipeline (`all`: every one of them). Stems already there stay till the new ones are
-    written."""
-    q = body.get("quality") or "best"
+    """Separate and save, at `quality` (the setting's), the songs of a playlist (or folder) with no STEM file yet, or one
+    made at a lower quality (Best and Stem Fission don't replace each other) or by an older pipeline (`all`: every one of
+    them). Stems already there stay till the new ones are written."""
+    q = body.get("quality") or stem_quality()
     if q not in QUALITIES:
-        raise ValueError("quality must be best")
+        raise ValueError("quality must be best or small")
     with LOCK:
         pl = find_playlist(str(body.get("playlist") or ""))
     if not pl:
@@ -2199,27 +2226,47 @@ def upgrade_stems(body):
     return {"queued": queued, "already": skipped, **stems_queue()}
 
 
-def batch_stems(items):
-    """Queue several tracks. Each item: {"uuid", optional "dest"}. Returns one result per item."""
-    out = []
+def batch_stems(body):
+    """Queue several tracks: `items`, each {"uuid", optional "dest"}, or every song of a `playlist` (or folder). Songs
+    with stems are left alone, or with `again` they're the ones separated: at the setting's quality, unless that made
+    their stems already (they stay till the new ones are written). `dry`: queue nothing, only say what would be.
+    Returns one result per song, the quality, and about how long the queued ones take."""
+    again, dry, whole, q = bool(body.get("again")), bool(body.get("dry")), bool(body.get("playlist")), stem_quality()
+    items = body.get("items") or []
+    if whole:
+        with LOCK:
+            pl = find_playlist(str(body["playlist"]))
+        if not pl:
+            raise ValueError("no such playlist")
+        divs = sidebar.song_dividers()   # (silent tracks shown as dividers)
+        items = [{"uuid": u} for u in dict.fromkeys(pl["tracks"]) if u not in divs]
+    out, secs = [], 0
     for it in items:
         uuid = str(it.get("uuid", ""))
         if not re.fullmatch(r"[0-9a-f]{32}", uuid):
             out.append({"uuid": uuid, "result": "error", "error": "bad track id"})
             continue
+        if (again or whole) and JOBS.get(uuid, {}).get("state") in ("queued", "running"):
+            out.append({"uuid": uuid, "result": "waiting"})
+            continue
         st = stems_status(uuid)
-        if st.get("state") == "done":
+        done = st.get("state") == "done"
+        if done and not again:
             out.append({"uuid": uuid, "result": "has-stems", "file": st.get("file")})
             continue
+        if again and (not done or (st["quality"] == q and not st["outdated"])):
+            out.append({"uuid": uuid, "result": "same" if done else "no-stems"})
+            continue
         try:
-            start_stems(uuid, {"dest": it.get("dest")} if it.get("dest") else {})
+            start_stems(uuid, {**({"dest": it["dest"]} if it.get("dest") else {}), **({"quality": q} if again else {})}, dry)
             out.append({"uuid": uuid, "result": "queued"})
+            secs += QUALITIES[q]["est"] * (st.get("duration") or 0) + 10
         except ValueError as e:
             res = {"uuid": uuid, "result": "error", "error": str(e)}
             if st.get("needsDest") and not it.get("dest"):
                 res.update(result="needs-dest", dest=st.get("dest"))
             out.append(res)
-    return out
+    return {"results": out, "quality": q, "qualityName": QUALITIES[q]["name"], "seconds": round(secs)}
 
 
 def missing_stems(queue=False):
@@ -3991,6 +4038,8 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 LIB.refresh()
                 return self.send(200, json.dumps({"items": grid_checks()}))
+        if u.path == "/api/stems/quality":   # what songs are separated and saved with
+            return self.send(200, json.dumps(quality_settings()))
         if u.path == "/api/stems/live":   # real-time stems: the engine chosen, each one's, and whether it loads at launch
             return self.send(200, json.dumps(live_settings()))
         if u.path == "/api/estimate":   # ?uuid=: how that song is doing; ?candidates=1: how many songs could have one
@@ -4379,9 +4428,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, json.dumps({"error": str(e)}))
         if path == "/api/stems/missing/queue":   # queue every library song without stems
             return self.send(200, json.dumps(missing_stems(queue=True)))
-        if path in ("/api/stems/live", "/api/stems/upgrade"):
+        if path in ("/api/stems/live", "/api/stems/upgrade", "/api/stems/quality"):
             try:
                 body = self.json_body()
+                if path == "/api/stems/quality":   # {"quality": best or small}
+                    set_stem_quality(body["quality"])
+                    return self.send(200, json.dumps(quality_settings()))
                 if path == "/api/stems/live":   # {"engine"}, {"preload"}, {"measured"} (the app) and / or {"advised"} (the advice was shown)
                     if "engine" in body:
                         set_live_engine(body["engine"])
@@ -4409,7 +4461,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 body = self.json_body()
                 if path == "/api/stems/batch":
-                    return self.send(200, json.dumps({"results": batch_stems(body.get("items", [])), **stems_queue()}))
+                    return self.send(200, json.dumps({**batch_stems(body), **stems_queue()}))
                 if path == "/api/stems/queue/cancel-waiting":
                     for k in [k for k, j in JOBS.items() if j["state"] == "queued"]:
                         cancel_stems(k)

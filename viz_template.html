@@ -2925,10 +2925,9 @@ gcLoad().then(() => { let run = false; try { run = !!sessionStorage.getItem("dja
 const gb1 = n => (n / 1024 ** 3).toFixed(1);
 const decodeB64 = b64 => { const s2 = atob(b64), a = new Uint8Array(s2.length); for (let i = 0; i < s2.length; i++) a[i] = s2.charCodeAt(i); return a; };
 let stemPoll = 0, stemBusy = false, stemAgain = false;
-// separation quality: offline separation is Best now (Fast and High were the others until real-time stems took over
-// playing songs without a STEM file); a song made at one of those can be separated again
-const SQ_NAME = { fast: "Fast", high: "High", best: "Best" }, SQ_RANK = { fast: 0, high: 1, best: 2 };
-const SQ_SETTING = "best";
+// separation quality: Best or Stem Fission, chosen in Settings ▸ Stems (Fast and High were others until real-time stems
+// took over playing songs without a STEM file); a song made at another one than the setting can be separated again
+const SQ_NAME = { fast: "Fast", high: "High", best: "Best", small: "Stem Fission" };
 function loadStemPeaks() {
   return fetch(`/api/stems/${D.uuid}/peaks`).then(r => (r.ok ? r.json() : null)).then(p => {
     if (!p) return;
@@ -2957,15 +2956,15 @@ function renderStems(st) {
   if (st.state === "done") {
     if (wasBusy) $("tp-msg").textContent = "Stems are ready: the STEM file is saved and the stem lanes are loading.";
     const secs = st.seconds ? Object.values(st.seconds).reduce((a, b) => a + b, 0) : null;
-    const q = st.quality || "fast", rs = st.reseparating;
-    msg.textContent = `STEM file · ${(st.bytes / 1e6).toFixed(0)} MB${secs ? ` · separated in ${Math.round(secs)} s` : ""} · ${SQ_NAME[q]} quality${st.outdated ? " (older: some voice in OTHER)" : ""}`;
+    const q = st.quality || "fast", rs = st.reseparating, set = st.setting || "best";
+    msg.textContent = `STEM file · ${(st.bytes / 1e6).toFixed(0)} MB${secs ? ` · separated in ${Math.round(secs)} s` : ""} · ${SQ_NAME[q] || q}${st.outdated ? " (older: some voice in OTHER)" : ""}`;
     msg.title = `${st.file}\nLoads in Traktor and Mixxx`;
     if (!STEMS) { loadStemPeaks().then(() => loadPhrasing()); if (typeof loadList === "function") loadList(true); }
     initStemAudio();
     if (rs) {   // being separated again: these stems play until the new ones are written
       stemAgain = true;
       prog.hidden = rs.state !== "running"; prog.firstElementChild.style.width = `${Math.max(2, rs.pct || 0)}%`;
-      msg.textContent = `Separating again at ${SQ_NAME[rs.quality || SQ_SETTING]} quality: ${rs.state === "running" ? `${rs.msg || "working"}… ${Math.round(rs.pct || 0)}%` : "waiting in the stem queue"} · these stems play until then`;
+      msg.textContent = `Separating again (${SQ_NAME[rs.quality || set]}): ${rs.state === "running" ? `${rs.msg || "working"}… ${Math.round(rs.pct || 0)}%` : "waiting in the stem queue"} · these stems play until then`;
       stemPoll = setTimeout(pollStems, rs.state === "running" ? 1500 : 4000);
       return;
     }
@@ -2975,11 +2974,11 @@ function renderStems(st) {
       msg.textContent += " · new stems ready";
       return;
     }
-    if (st.outdated || SQ_RANK[q] < SQ_RANK[SQ_SETTING]) {   // older stems, or a lower quality than the setting: offer to separate it again
-      go.hidden = false; go.textContent = `Separate again (${SQ_NAME[SQ_SETTING]})`;
-      go.title = st.outdated ? `Its stems were made before vocals stopped leaking into OTHER. Separating again at ${SQ_NAME[SQ_SETTING]} leaves far less voice there; these stems stay until the new ones are ready`
-        : `Its stems were made at ${SQ_NAME[q]} quality. Separating again at ${SQ_NAME[SQ_SETTING]} takes longer and leaves less voice in OTHER; these stems stay until the new ones are ready`;
-      go.onclick = () => startStems({ quality: SQ_SETTING });
+    if (st.outdated || q !== set) {   // older stems, or another quality than the setting: offer to separate it again
+      go.hidden = false; go.textContent = `Separate again (${SQ_NAME[set]})`;
+      go.title = st.outdated ? `Its stems were made before vocals stopped leaking into OTHER. Separating again leaves far less voice there; these stems stay until the new ones are ready`
+        : `Its stems were made with ${SQ_NAME[q] || q}. These stay until the ones made with ${SQ_NAME[set]} are ready, and are replaced then`;
+      go.onclick = () => startStems({ quality: set });
     }
     return;
   }
