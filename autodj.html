@@ -3126,6 +3126,8 @@ function dropExcluded() {
 }
 if (window.LibMarks) {
   LibMarks.fileOf = u => { for (const l of LIB.items) { const it = (l || []).find(i => i.uuid === u); if (it) return it.file || null; } return null; };
+  LibMarks.toast = note;
+  LibMarks.hasStems = u => LIB.items.some(l => (l || []).some(i => i.uuid === u && i.stem === "done"));
   LibMarks.onChange(() => { LMV++; D.forEach((_, k) => renderLib(k)); dropExcluded(); });
   setInterval(() => { if (!X.on) D.forEach(d => { if (d.playing && d.uuid) LibMarks.heard(d.uuid, 1); }); }, 1000);
 }

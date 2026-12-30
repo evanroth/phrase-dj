@@ -2149,7 +2149,8 @@ def stems_status(uuid):
     return out
 
 
-def start_stems(uuid, body):
+def start_stems(uuid, body, dry=False):
+    """Queue a song's separation; ValueError says why it can't be. dry: only check that it can."""
     t = track_by_id(uuid)
     src = stempaths.pick_source((t or {}).get("paths", []))
     if not src:
@@ -2170,6 +2171,8 @@ def start_stems(uuid, body):
     dur = (t or {}).get("duration") or 0
     if dur > MAX_STEM_SECONDS:
         raise ValueError(f"it's {dur / 60:.0f} minutes long: recordings over {MAX_STEM_SECONDS // 60} minutes (mixes) aren't separated, they need more memory than the Mac has")
+    if dry:
+        return
     q = body.get("quality") if body.get("quality") in QUALITIES else None   # None: the setting when it runs
     JOBS[uuid] = {"uuid": uuid, "title": (t or {}).get("title"), "artist": (t or {}).get("artist"),
                   "state": "queued", "pct": 0, "msg": "Waiting", "src": src, "dest": dest, "quality": q,
@@ -2223,27 +2226,47 @@ def upgrade_stems(body):
     return {"queued": queued, "already": skipped, **stems_queue()}
 
 
-def batch_stems(items):
-    """Queue several tracks. Each item: {"uuid", optional "dest"}. Returns one result per item."""
-    out = []
+def batch_stems(body):
+    """Queue several tracks: `items`, each {"uuid", optional "dest"}, or every song of a `playlist` (or folder). Songs
+    with stems are left alone, or with `again` they're the ones separated: at the setting's quality, unless that made
+    their stems already (they stay till the new ones are written). `dry`: queue nothing, only say what would be.
+    Returns one result per song, the quality, and about how long the queued ones take."""
+    again, dry, whole, q = bool(body.get("again")), bool(body.get("dry")), bool(body.get("playlist")), stem_quality()
+    items = body.get("items") or []
+    if whole:
+        with LOCK:
+            pl = find_playlist(str(body["playlist"]))
+        if not pl:
+            raise ValueError("no such playlist")
+        divs = sidebar.song_dividers()   # (silent tracks shown as dividers)
+        items = [{"uuid": u} for u in dict.fromkeys(pl["tracks"]) if u not in divs]
+    out, secs = [], 0
     for it in items:
         uuid = str(it.get("uuid", ""))
         if not re.fullmatch(r"[0-9a-f]{32}", uuid):
             out.append({"uuid": uuid, "result": "error", "error": "bad track id"})
             continue
+        if (again or whole) and JOBS.get(uuid, {}).get("state") in ("queued", "running"):
+            out.append({"uuid": uuid, "result": "waiting"})
+            continue
         st = stems_status(uuid)
-        if st.get("state") == "done":
+        done = st.get("state") == "done"
+        if done and not again:
             out.append({"uuid": uuid, "result": "has-stems", "file": st.get("file")})
             continue
+        if again and (not done or (st["quality"] == q and not st["outdated"])):
+            out.append({"uuid": uuid, "result": "same" if done else "no-stems"})
+            continue
         try:
-            start_stems(uuid, {"dest": it.get("dest")} if it.get("dest") else {})
+            start_stems(uuid, {**({"dest": it["dest"]} if it.get("dest") else {}), **({"quality": q} if again else {})}, dry)
             out.append({"uuid": uuid, "result": "queued"})
+            secs += QUALITIES[q]["est"] * (st.get("duration") or 0) + 10
         except ValueError as e:
             res = {"uuid": uuid, "result": "error", "error": str(e)}
             if st.get("needsDest") and not it.get("dest"):
                 res.update(result="needs-dest", dest=st.get("dest"))
             out.append(res)
-    return out
+    return {"results": out, "quality": q, "qualityName": QUALITIES[q]["name"], "seconds": round(secs)}
 
 
 def missing_stems(queue=False):
@@ -4438,7 +4461,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 body = self.json_body()
                 if path == "/api/stems/batch":
-                    return self.send(200, json.dumps({"results": batch_stems(body.get("items", [])), **stems_queue()}))
+                    return self.send(200, json.dumps({**batch_stems(body), **stems_queue()}))
                 if path == "/api/stems/queue/cancel-waiting":
                     for k in [k for k, j in JOBS.items() if j["state"] == "queued"]:
                         cancel_stems(k)

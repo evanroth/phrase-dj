@@ -188,6 +188,8 @@ function rowMenu(n, x, y) {
   if (n.own) its.push(["Rename", () => { SIDE.rename = n.id; renderSide(); }], ["Delete…", () => deleteItem(n)]);
   else its.push([`djay's ${n.kind}: read only (it can be moved)`, null]);
   if (n.kind === "playlist") its.push("-", n.own ? ["Re-order by BPM (Lowest First)…", () => bpmReorder(n)] : ["Copy as a New Playlist in BPM Order", () => bpmReorder(n)]);
+  const LM = window.LibMarks;
+  if (LM) its.push("-", ["Separate Stems of Its Songs…", () => LM.separatePlaylist(n.id, n.name, false, toast)], ["Separate Stems Again…", () => LM.separatePlaylist(n.id, n.name, true, toast)]);
   its.push("-", ["Export for djay…", () => exportM3U({ id: n.id }, n.name)]);
   its.push("-", ["Export DJSON for Its Songs", () => djsonBulk({ playlist: n.id })], ["Export DJSON: Only Songs You've Fixed", () => djsonBulk({ playlist: n.id, only: "edited" })]);
   sideMenu(x, y, its);
@@ -388,9 +390,6 @@ function songMenu(u, x, y) {
     if (LM) LM.sel.clear();
     toast(`${uuids.length > 1 ? "They show" : "It shows"} as a divider in every playlist (sorted by #). Right-click one to show it as a song again`); })], "-");
   extra.push([`Export DJSON${uuids.length > 1 ? ` for ${uuids.length} Songs` : ""}`, () => djsonBulk({ uuids, name: uuids.length > 1 ? `${uuids.length} songs` : "the song" })]);
-  // saved stems for the songs without them; the ones that have them are left as they are
-  const noStems = uuids.filter(v => ((LIB.items || []).find(i => i.uuid === v) || {}).stem !== "done");
-  if (noStems.length) extra.push([`Separate and Save Stems${noStems.length > 1 ? ` for ${noStems.length} Songs` : ""}`, () => separateStems(noStems)]);
   // a grid learned from djay Pro 6's screen: learned again in the next run of a playlist it's in (Settings ▸ Library)
   const seen = uuids.filter(v => ((LIB.items || []).find(i => i.uuid === v) || {}).grid6 === "seen");
   if (seen.length) extra.push([`Learn djay 6 Grid Again${seen.length > 1 ? ` for ${seen.length} Songs` : ""}`, () => api("/api/djay-learn/again", { uuids: seen })
@@ -554,7 +553,11 @@ addEventListener("phrase:songs", e => {
 // a song added to one of our playlists from a menu: the sidebar's counts (and the list, if it's that one)
 // songs added to a playlist: the list again if it's the one shown, or one being hidden (they leave the list)
 const showsChange = id => { if (LIB.pl === id) return true; const h = hideIds(); for (let n = SIDE.by.get(id); n; n = SIDE.by.get(n.parent)) if (h.includes(n.id)) return true; return false; };
-if (window.LibMarks) LibMarks.fileOf = u => ((LIB.items || []).find(i => i.uuid === u) || {}).file || null;
+if (window.LibMarks) {
+  LibMarks.toast = toast;   // (what a song's menu did, said on the page)
+  LibMarks.fileOf = u => ((LIB.items || []).find(i => i.uuid === u) || {}).file || null;
+  LibMarks.hasStems = u => ((LIB.items || []).find(i => i.uuid === u) || {}).stem === "done";
+}
 if (window.LibMarks) LibMarks.onPlaylists(id => loadPlaylists().then(() => { if (showsChange(id)) loadList(true); }));
 // ---- songs being analysed (Analyse in a song's menu, or a song djay hasn't analysed loaded on a deck): a bar where
 // the BPM is, filling by the time it should take; "waiting" for the ones behind it. The list again when the queue is
@@ -798,14 +801,17 @@ function dataIcons(it) {
   return `<span class="di">${stem}<span class="di-d ${dj[0]}" title="${esc(dj[1])}" aria-label="${esc(dj[1])}">djay</span></span>`;
 }
 // saved stems for these songs, queued as a song's menu queues them (LibMarks.separateStems: it says what
-// happened, the activity menu follows them); the rows show them queued at once
+// happened, the activity menu follows them); the rows show them queued at once, from whichever menu they were
+const stemRows = () => { if (spOn()) spRender(); else renderLib(); };
 function separateStems(uuids) {
   const LM = window.LibMarks; if (!LM) return Promise.resolve();
-  return LM.separateStems(uuids, toast).then(j => {
-    for (const x of (j && j.results) || []) if (x.result === "queued") for (const it of [...(LIB.items || []), ...(SP.tracks || [])]) if (it.uuid === x.uuid) it.stem = "queued";
-    if (spOn()) spRender(); else renderLib();
-  });
+  return LM.separateStems(uuids, toast).then(j => { if (!j) stemRows(); });   // (failed: the row's button again)
 }
+addEventListener("phrasedj:stemsqueued", e => {
+  const q = new Set(e.detail);
+  for (const it of [...(LIB.items || []), ...(SP.tracks || [])]) if (q.has(it.uuid)) it.stem = "queued";
+  stemRows();
+});
 // (once, on the list: its rows are drawn again and again; a click on the button never selects or loads its row)
 function wireStems() {
   const lt = $("lt"); if (!lt || lt.dataset.stemWired) return;
