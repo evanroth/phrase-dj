@@ -338,6 +338,10 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         </div>
         <div class="help" id="sq-help"></div>
       </div>
+      <div class="row" id="sq-model" hidden>
+        <span class="lab">Stem Fission model</span>
+        <div class="go"><button type="button" id="sq-remove">Remove</button><small id="sq-model-note" role="status"></small></div>
+      </div>
       <div class="row">
         <label class="lab" for="up-pl">Separate and save</label>
         <div class="go"><select id="up-pl" aria-label="Playlist to separate and save"></select><button type="button" id="up-go">Separate</button></div>
@@ -1442,14 +1446,18 @@ $("lv-preload").onchange = () => {
     .then(x => x.json()).then(j => { if (j.engines) { LV = j; lvUI(); } }).catch(() => {});
 };
 // what songs are separated and saved with (the server keeps it: songs already waiting in the queue without their own use it too)
-let SQ = { quality: "best", small: { available: true } };
+let SQ = { quality: "best", small: { available: true, bytes: 0 } };
+const SQ_BYTES = 1774401470;   // (Stem Fission's model, whole: stems/fission BYTES)
 const sqUI = () => {
   $(`sq-${SQ.quality}`).checked = true; $("sq-small").disabled = !SQ.small.available;
   $("sq-help").textContent = (SQ.quality === "small"
-    ? "Meta's Stem Fission, small model: often cleaner vocals and melodies than Best, in about half the time. Its drums can be less clean on house, disco and hip-hop. The model (1.8 GB) downloads with the first song you separate."
+    ? "Meta's Stem Fission, small model: often cleaner vocals and melodies than Best, and faster (about 1.2 to 1.6× in our tests). Its drums can be less clean on house, disco and hip-hop. " +
+      (SQ.small.bytes >= SQ_BYTES ? "Its model is downloaded." : "Its model (1.8 GB) downloads with the first song you separate.")
     : "Two vocal passes, then BS-RoFormer and SCNet for drums and bass: about 0.9× the song's length on an M3 Max, longer on older Macs.") +
     " Songs that already have stems keep them. To change a song's or a playlist's, right-click it and choose Separate Stems Again." +
     (SQ.small.available ? "" : " (Stem Fission needs a Mac with 16 GB of memory or more.)");
+  $("sq-model").hidden = !SQ.small.bytes;
+  $("sq-model-note").textContent = `${(SQ.small.bytes / 1e9).toFixed(1)} GB on this Mac${SQ.small.bytes < SQ_BYTES ? " (not all of it downloaded yet)" : ""}`;
 };
 sqUI();
 fetch("/api/stems/quality").then(r => r.json()).then(j => { if (j.quality) { SQ = j; sqUI(); } }).catch(() => {});
@@ -1457,6 +1465,13 @@ document.querySelectorAll('input[name="sq"]').forEach(r => r.onchange = () => {
   fetch("/api/stems/quality", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quality: r.value }) })
     .then(x => x.json()).then(j => { if (j.quality) SQ = j; sqUI(); }).catch(() => sqUI());
 });
+$("sq-remove").onclick = () => {
+  if (!confirm("Remove Stem Fission's model from this Mac?\n\nSaved stems stay, and new ones are made with Best. If you choose Stem Fission again, the model (1.8 GB) downloads again.")) return;
+  $("sq-remove").disabled = true;
+  fetch("/api/stems/quality", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ removeModel: true }) })
+    .then(x => x.json()).then(j => { if (j.error) $("sq-model-note").textContent = j.error; else { SQ = j; sqUI(); } })
+    .catch(e => { $("sq-model-note").textContent = `Couldn't remove it: ${e.message}`; }).finally(() => { $("sq-remove").disabled = false; });
+};
 $("up-go").onclick = () => {
   const pl = $("up-pl").value; if (!pl) { $("up-note").textContent = "Choose a playlist first."; return; }
   $("up-go").disabled = true;
