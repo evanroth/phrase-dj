@@ -630,9 +630,26 @@ def set_stem_quality(q):
         f.write(q)
 
 
+def small_model_files():
+    """Stem Fission's downloaded weights (stems/fission), a stopped download's .part too."""
+    return glob.glob(os.path.join(glob.escape(config.MORE_MODELS), "stem-fission-v1-Small-*.pt*"))
+
+
 def quality_settings():
-    """For Settings: the quality chosen, and whether this Mac can run the other one."""
-    return {"quality": stem_quality(), "small": {"available": MAC_GB >= SMALL_MIN_GB}}
+    """For Settings: the quality chosen, whether this Mac can run the other one, and how much of its model is here."""
+    return {"quality": stem_quality(), "small": {"available": MAC_GB >= SMALL_MIN_GB,
+                                                 "bytes": sum(os.path.getsize(f) for f in small_model_files())}}
+
+
+def remove_small_model():
+    """Delete Stem Fission's model (it downloads again if it's used again) and go back to Best, so the next song doesn't
+    download it. ValueError while a song is being separated with it, or waiting to be."""
+    if any(j["state"] in ("queued", "running") and (j.get("quality") or stem_quality()) == "small" for j in list(JOBS.values())):
+        raise ValueError("Songs in the stem queue use Stem Fission. Wait until they're done, or cancel them, then remove it.")
+    set_stem_quality("best")
+    for f in small_model_files():
+        os.remove(f)
+    print("stems: Stem Fission's model removed", file=sys.stderr, flush=True)
 
 
 # real-time stems (stems/live.py, which the app runs): a song without a STEM file is separated as it plays, by the
@@ -2130,9 +2147,12 @@ def stems_status(uuid):
     if meta and meta.get("file") and os.path.isfile(meta["file"]):
         out.update(state="done", file=meta["file"], bytes=meta.get("bytes"), seconds=meta.get("seconds"),
                    stems=list(stempaths.STEM_ORDER), quality=meta.get("quality") or "fast", outdated=(meta.get("pipeline") or 1) < PIPELINE,
-                   setting=stem_quality())   # (another quality than the song's: the page offers to separate it again)
+                   setting=stem_quality(),   # (another quality than the song's: the page offers to separate it again)
+                   made=os.path.getmtime(meta["file"]))   # (changed: new stems since the page loaded them)
         if job and job["state"] in ("queued", "running"):   # being separated again (another quality): these stems stay till then
             out["reseparating"] = {k: v for k, v in job.items() if k in ("state", "pct", "msg", "quality", "est")}
+        elif job and job["state"] in ("cancelled", "error"):   # that ended without new ones
+            out["againEnded"] = {"state": job["state"], "error": job.get("error")}
         return out
     if job and job["state"] in ("queued", "running", "error"):
         out.update({k: v for k, v in job.items() if k != "proc"})
@@ -4431,8 +4451,11 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/stems/live", "/api/stems/upgrade", "/api/stems/quality"):
             try:
                 body = self.json_body()
-                if path == "/api/stems/quality":   # {"quality": best or small}
-                    set_stem_quality(body["quality"])
+                if path == "/api/stems/quality":   # {"quality": best or small}, or {"removeModel": true}: Stem Fission's
+                    if body.get("removeModel"):
+                        remove_small_model()
+                    else:
+                        set_stem_quality(body["quality"])
                     return self.send(200, json.dumps(quality_settings()))
                 if path == "/api/stems/live":   # {"engine"}, {"preload"}, {"measured"} (the app) and / or {"advised"} (the advice was shown)
                     if "engine" in body:
@@ -4443,7 +4466,7 @@ class Handler(BaseHTTPRequestHandler):
                         set_live_measured(body.get("measured"), body.get("advised"))
                     return self.send(200, json.dumps(live_settings()))
                 return self.send(200, json.dumps(upgrade_stems(body)))
-            except (ValueError, KeyError, TypeError) as e:
+            except (ValueError, KeyError, TypeError, OSError) as e:
                 return self.send(400, json.dumps({"error": str(e)}))
         if path in ("/api/stems/queue/pause", "/api/stems/queue/resume"):   # ?why=music: the app, while music plays
             set_queue_paused(path.endswith("pause"), (parse_qs(urlparse(self.path).query).get("why") or [""])[0])
