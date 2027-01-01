@@ -120,6 +120,10 @@ body:not(.static) .wv canvas { cursor: grab; }
 .deck > .ov, .dcore > .ov { margin-left: calc(var(--plat) + 10px); width: calc(100% - var(--plat) - 10px); }
 .deck .drow.tp { margin-left: calc(var(--plat) + 10px); }
 .four .deck { --plat: 72px; }
+/* Settings ▸ Rotate gradient when playing: the deck's gradient on a layer of its own behind what's on the deck (turnGrad),
+   so a frame redraws it alone */
+.deck.gspin { isolation: isolate; }
+.deck > .gturn { position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; will-change: transform; }
 .four .drow.tp { flex-wrap: nowrap; gap: 6px; }   /* (one line beside the record) */
 .four .drow.tp .gap { flex: 1 1 0; min-width: 0; }
 .four .drow.tp > :not(.gap) { flex-shrink: 0; }
@@ -262,11 +266,13 @@ body:not(.static) .wv canvas { cursor: grab; }
 .fx.sel select { outline: 2px solid var(--seq); outline-offset: 1px; }
 /* a filter or an effect that's on: its box pulses until it's turned off (activePulse) */
 .knob.actpulse { border-radius: 8px; }
-.actpulse { animation: actpulse 1.6s ease-in-out infinite; }
-@keyframes actpulse {
-  0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--seq) 30%, transparent); }
-  50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--seq) 90%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .actpulse { animation: none; box-shadow: 0 0 0 2px var(--seq); } }
+/* (a faint ring, and a strong one over it that fades: only opacity moves, so nothing is painted again each frame) */
+.actpulse { position: relative; box-shadow: 0 0 0 1px color-mix(in srgb, var(--seq) 30%, transparent); }
+.actpulse::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; will-change: opacity; animation: actpulse 1.6s ease-in-out infinite;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--seq) 90%, transparent); }
+.fx.actpulse::after { inset: -1px; }   /* (from its border's outer edge) */
+@keyframes actpulse { 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .actpulse { box-shadow: 0 0 0 2px var(--seq); } .actpulse::after { display: none; } }
 .fx .fxon[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
 /* (it reads ARM: filled while armed; heard (live) it blinks on the deck's half beats: blinkFX) */
 .fx .fxon { width: 3.6em; padding: 0; text-align: center; }
@@ -1341,6 +1347,46 @@ const tShow = k => { const dk = D[k]; if (dk.grab && dk.et != null) return Math.
   if (dk.dv != null) return Math.max(-PREROLL, dk.t - LAGOUT + dk.dv * (Math.min(0.05, (performance.now() - dk.at) / 1000) - (LAG - LAGOUT)));
   if (dk.rep != null && dk.playing !== dk.rep && !dk.coast) return dk.rep ? Math.max(-PREROLL, dk.t - LAG * (dk.rate || 1)) : dk.t;
   return dk.playing ? Math.max(-PREROLL, tNow(k) - LAG * (dk.rate || 1)) : tNow(k); };
+// ---- the drawing's clock. The engine's reports come unevenly (they wait behind whatever the page or the app is
+// doing), and the frames' own times are whole milliseconds: drawn straight from them, the waveforms trembled. So each
+// playing deck's place is carried on from frame to frame at its speed, by the screen's own steady beat, and only eased
+// towards the reports; a real jump (a cue, a loop coming round) is taken at once.
+// VS: the screen: its refresh (ms), and the time of the frame being drawn, in whole refreshes. Late frames say nothing
+// of the refresh: it's only trimmed by those on time, and changed (another screen) once most of a second's agree on another
+const VS = { p: 1000 / 60, t: 0, raw: 0, n: 0, odd: [] };
+function vsync(now) {
+  const dt = now - VS.raw, n = Math.max(1, Math.round(dt / VS.p)); VS.raw = now;
+  if (Math.abs(dt - VS.p) < 1.5) { VS.p += (dt - VS.p) * 0.01; VS.odd.length = 0; }
+  else if (dt > 5 && dt < 25 && VS.odd.push(dt) >= 45) {
+    const m = [...VS.odd].sort((x, y) => x - y)[VS.odd.length >> 1];
+    if (VS.odd.filter(x => Math.abs(x - m) < 1.5).length > 36) VS.p = m;
+    VS.odd.length = 0;
+  }
+  VS.t += n * VS.p;
+  const off = now - VS.t; VS.t = Math.abs(off) > 25 || dt > 200 ? now : VS.t + off * 0.05;
+}
+// the app's clock (a report's `at`) in the page's: the least delay seen over the last few seconds (the reports that
+// didn't have to wait)
+const APPT = { a: Infinity, b: Infinity, since: 0 };
+function appTime(at, now) {
+  if (now - APPT.since > 2000) { APPT.b = APPT.a; APPT.a = Infinity; APPT.since = now; }
+  APPT.a = Math.min(APPT.a, now - at);
+  return at + Math.min(APPT.a, APPT.b);
+}
+const EASE_MS = 300, JUMP_S = 0.03;
+// (once a frame, before anything's drawn)
+function stepShown(k) {
+  const dk = D[k], r = dk.sRep, c = dk.shown;
+  if (!r || !dk.playing || dk.coast || dk.grab || dk.dv != null || dk.playing !== dk.rep) { dk.shown = null; return; }
+  const aim = r.t + Math.max(-0.05, Math.min(0.25, (VS.t - r.at) / 1000)) * r.rate;
+  if (!c) { dk.shown = { t: aim, at: VS.t, rate: r.rate }; return; }
+  const dt = Math.max(0, VS.t - c.at); c.at = VS.t;
+  c.rate += Math.abs(r.rate - c.rate) > 0.01 ? r.rate - c.rate : (r.rate - c.rate) * 0.1;   // (a synced deck's speed wobbles as it's kept on the beat)
+  c.t += dt / 1000 * c.rate;
+  const off = aim - c.t; c.t += Math.abs(off) > JUMP_S ? off : off * (1 - Math.exp(-dt / EASE_MS));
+}
+// what's heard now, as it's drawn
+const tDraw = k => { const c = D[k].shown; return c ? Math.max(-PREROLL, c.t - LAG * c.rate) : tShow(k); };
 const bpmOf = k => D[k].info ? D[k].info.bpm : 0;
 // the speed a deck plays at as you see it (synced: matched to the master)
 const pitchRate = k => 1 + D[k].pitch / 100;
@@ -1371,7 +1417,8 @@ window.__adjEvent = (name, d) => {
   else if (name === "error") { const dk = D[d.deck]; if (dk && dk.wait) { dk.wait.rej(new Error(d.message)); dk.wait = null; } else toast(d.message); }
   else if (name === "tick") tick(d);
   else if (name === "midi") __midiAction(d);
-  else if (name === "controller") { CTRL = d; DECKS.forEach(applyVol); ctrlUI(); sendXF(); }
+  else if (name === "lineFader") { (CTRL.lines = CTRL.lines || [])[d.deck] = d.v; leadSoon(); }   // (the Rane's own faders)
+  else if (name === "controller") { if (d.name !== CTRL.name) DECKS.forEach(stepStop); CTRL = d; DECKS.forEach(applyVol); ctrlUI(); sendXF(); }
   else if (name === "devices") { HP.dev = d; outputsUI(); }
   else if (name === "outputError") toast(d.message);
   else if (name === "rec") recState(d);
@@ -1406,11 +1453,13 @@ $("rec-show").onclick = () => post({ cmd: "dd.recReveal", path: REC.last });
 if (window.webkit && window.webkit.messageHandlers) post({ cmd: "dd.recState" }); else $("rec").disabled = true;
 function tick(d) {
   const now = performance.now(); LAG = d.lag || 0; LAGOUT = d.lagOut || 0;
+  const appNow = d.at ? appTime(d.at, now) : now;
   d.decks.forEach((x, i) => {
     const dk = D[i]; if (!dk) return;
     const was = dk.playing;
     dk.et = x.t;   // (the engine's place, held by hand too: drawn from)
     if (dk.grab) { dk.at = now; dk.playing = false; dk.rep = x.playing; dk.dv = null; return; }   // held by hand (Scroll view): the drag says where it is
+    dk.sRep = x.s == null ? null : { t: x.s, at: appNow, rate: (d.rates && d.rates[i]) || 1 };   // (to draw from: stepShown)
     dk.t = x.t; dk.at = now; dk.dv = x.v; dk.playing = x.playing; dk.rep = x.playing; dk.dec = x.dec == null ? null : x.dec;
     if (x.live || dk.liveInfo) { const was = liveText(dk); dk.liveInfo = x.live || null; liveHealth(i, now); if (liveText(dk) !== was) renderHead(i); }
     // a report made before PLAY / STOP reached the engine says the opposite for a moment: the last press stands (else a
@@ -1598,19 +1647,14 @@ async function loadDeck(k, uuid, opts = {}) {
   const tok = dk.loadTok = (dk.loadTok || 0) + 1;   // a newer load on this deck takes over (an older one stops where it is)
   preClear(k);   // (what was queued was for the song before)
   dk.an = null; dk.gridReady = null;
-  // sync carries on: this deck syncs again once its new song is in; decks synced to it (the master) stay synced. A
-  // synced deck playing while a song goes onto the master takes the crown at the tempo it plays (its speed doesn't
-  // change under you), and this deck is synced to it. (Was: that deck's sync went off.)
+  // sync carries on: this deck syncs again once its new song is in. A song going onto the master: a deck synced to it
+  // (a playing one first) takes the crown at the tempo it has (its speed doesn't change under you), and this deck is
+  // synced to it. (Was: only if that deck was playing; paused, it was matched to the new song.)
   let resync = dk.sync;   // (not for a song with no grid yet: below, once it's in)
   if (dk.sync) { dk.sync = false; post({ cmd: "dd.sync", deck: k, on: false }); }
   if (k === LEAD) {
-    const f = followers().find(j => D[j].playing && D[j].info);
-    if (f != null) {
-      setSync(f, false); LEAD = f;   // (its pitch fader to the tempo it was synced to)
-      for (const j of followers()) { D[j].mul = bestMul(j); post({ cmd: "dd.pitch", deck: j, rate: matchRate(j) }); post({ cmd: "dd.sync", deck: j, on: true, mul: D[j].mul, bars: BARSYNC, master: f }); renderTransport(j); }
-      resync = true; renderTransport(f);
-      post({ cmd: "log", msg: `twodeck: deck ${k + 1} (the sync master) loading while deck ${f + 1} plays synced: deck ${f + 1} is the master now, deck ${k + 1} synced to it` });
-    }
+    const c = followers().filter(j => D[j].info && !D[j].info.noGrid), f = c.find(j => D[j].playing) ?? c[0];
+    if (f != null) { handOver(f, `a song loading on deck ${k + 1}`, { loading: true }); resync = true; }
   }
   // the old song goes at once (the new one may take a while: a song with no beat grid yet gets one first), and the deck
   // says what's coming; a song carried over from another mode (already in the engine) stays as it is
@@ -1784,9 +1828,9 @@ function play(k, opt = {}) {
   const dk = D[k];
   // (latched: the preview is over, so a pad's release, or a lost one, can't hold the deck in it: a later PLAY stops it)
   // (the pad's release then lines a synced deck up with the other's beat: dd.cueUp; till then it plays on from the cue)
-  if (dk.preview && !opt.instant) { dk.cueLatch = dk.preview.n; dk.preview = null; held(k, false); post({ cmd: "log", msg: `twodeck: deck ${k + 1} PLAY during a hot cue preview: it plays on` }); return; }
+  if (dk.preview && !opt.instant) { dk.cueLatch = dk.preview.n; dk.preview = null; held(k, false); leadSoon(); post({ cmd: "log", msg: `twodeck: deck ${k + 1} PLAY during a hot cue preview: it plays on` }); return; }
   if (!dk.info || dk.loading) { post({ cmd: "log", msg: `twodeck: deck ${k + 1} PLAY ignored (${!dk.info ? "no song" : "still loading"})` }); if (dk.loading) toast(`Deck ${k + 1} is still loading`); return; }
-  LAST_DECK = k;
+  LAST_DECK = k; leadSoon();
   const start = opt.instant ? 0 : vinyl().start;
   post({ cmd: "dd.play", deck: k, bars: BARSYNC, start, primed: !!opt.instant });   // (primed: heard at once, from the cue)   // (a preview: from the hot cue itself)   // synced, with its master playing, the engine starts it on that deck's beat; else exactly where it stands
   if (start > 0.01) dk.coast = { play: true, until: performance.now() + start * 1000 + 800 };   // (spinning up: shown as playing)
@@ -1797,7 +1841,9 @@ function play(k, opt = {}) {
     post({ cmd: "dd.state", why: `deck ${k + 1} PLAY didn't start · page: ${dk.uuid} sync ${dk.sync} pitch ${dk.pitch.toFixed(2)} t ${dk.t.toFixed(3)} · last report ${Math.round(performance.now() - D[k].at)} ms ago` });
   }, 700 + start * 1000); dk.playing = true; dk.at = performance.now(); renderTransport(k);
 }
-function pause(k, opt = {}) { LAST_DECK = k; D[k].coast = null; post({ cmd: "dd.pause", deck: k, stop: opt.instant ? 0 : vinyl().stop }); D[k].playing = false; D[k].pausedAt = performance.now(); renderTransport(k);
+function pause(k, opt = {}) { LAST_DECK = k; D[k].coast = null;
+  if (k === LEAD) for (const j of followers()) if (D[j].playing && !BEND[j]) post({ cmd: "dd.pitch", deck: j, rate: heardRate(j) });   // (the master stopping: a deck synced to it plays on at the speed it has)
+  post({ cmd: "dd.pause", deck: k, stop: opt.instant ? 0 : vinyl().stop }); D[k].playing = false; D[k].pausedAt = performance.now(); renderTransport(k);
   if (D[k].gridReady && !opt.instant) setTimeout(() => regrid(k), (opt.instant ? 0 : vinyl().stop * 1000) + 150); }   // (its beat grid, once stopped)
 // where a click on a scrolling waveform lands: with Beat lock, the nearest line of its grid (every n beats; bars and
 // phrases from the first downbeat), as the static waveform's; without, the time itself
@@ -1875,6 +1921,48 @@ function setSync(k, on) {
     post({ cmd: "dd.sync", deck: k, on: false });
   }
   renderTransport(k);
+}
+// the speed a synced deck really plays at: the engine's, where its song's tempo isn't its average there (a song that
+// changes tempo, a live one: matched by the averages, such a deck made master jumped to another speed)
+function heardRate(k) {
+  const dk = D[k], r = matchRate(k); if (!dk.playing || !dk.rep || dk.dv != null || !dk.rate) return r;
+  const e = Math.abs(dk.rate / dk.shownRate - 1) < 0.02 ? dk.shownRate : dk.rate;   // (smoothed, once it's settled)
+  return Math.abs(e / r - 1) < 0.005 ? r : e;
+}
+// the crown handed to deck `to`, synced to the master until now: it keeps the tempo it plays at (past its fader's range
+// too: nothing heard changes), and the old master, with every other deck synced to it, follows it from where it is, no
+// jump. `loading`: a song is going onto the old master, which syncs again itself once that's in
+function handOver(to, why, { loading = false } = {}) {
+  const from = LEAD, dk = D[to], rate = heardRate(to), m = mulOf(to), rest = followers().filter(j => j !== to);
+  if (from < 0 || from === to || !dk.sync) return;
+  dk.sync = false; dk.pitch = (rate - 1) * 100; dk.ctlFree = true; LEAD = to;
+  post({ cmd: "dd.pitch", deck: to, rate: rate * (BEND[to] || 1) });
+  post({ cmd: "dd.sync", deck: to, on: false });
+  if (!loading && D[from].info && !D[from].info.noGrid) { D[from].sync = true; D[from].mul = 1; rest.push(from); }
+  for (const j of rest) {   // (each one's beats per beat of the new master: as they were, so no speed changes)
+    const x = D[j].mul / m; D[j].mul = [0.5, 1, 2].includes(x) ? x : bestMul(j);
+    post({ cmd: "dd.pitch", deck: j, rate: matchRate(j) });
+    post({ cmd: "dd.sync", deck: j, on: true, mul: D[j].mul, bars: BARSYNC, master: to, hold: true });
+  }
+  DECKS.forEach(renderTransport);
+  post({ cmd: "log", msg: `twodeck: ${why}: deck ${to + 1} is the master now (${pitchText(dk.pitch)}), synced to it: ${followers().map(j => j + 1).join(", ") || (loading ? `deck ${from + 1} once it's loaded` : "none")}` });
+}
+// The master is the deck that's up: its channel fader all the way down while a deck synced to it plays with its own up,
+// that one takes the crown. Looked at once a fader has been still for a moment, or a deck starts (so a quick cut
+// doesn't pass it back and forth), not at other times: SYNC pressed by hand stands till then. Not while the deck to
+// take it is held, scratched, speeding up or slowing, or previewing a cue (its tempo isn't its own): looked at again after
+const LINE_DOWN = 0.02, LINE_UP = 0.25, LEAD_WAIT = 400;
+// (the Rane's own line faders, as far as they've been seen to move: up till then)
+const lineOf = k => CTRL.externalMixer ? (CTRL.lines && CTRL.lines[k]) ?? 1 : D[k].fader;
+let LEAD_T = 0;
+const leadSoon = () => { clearTimeout(LEAD_T); LEAD_T = setTimeout(leadByFader, LEAD_WAIT); };
+function leadByFader() {
+  if (LEAD < 0 || lineOf(LEAD) > LINE_DOWN) return;
+  const c = followers().filter(j => D[j].playing && D[j].info && !D[j].loading && lineOf(j) >= LINE_UP); if (!c.length) return;
+  const free = j => !D[j].grab && D[j].dv == null && !D[j].coast && !D[j].preview && !CUEHOLD[j] && !ROLL[j] && !BEND[j];
+  const to = c.find(free);
+  if (to == null) { leadSoon(); return; }
+  handOver(to, `deck ${LEAD + 1}'s fader down, deck ${to + 1}'s up`);
 }
 // from: where the fader was before this move (the screen's, a controller's). A synced deck's fader then moves the
 // tempo by as much as it moved, from where the deck is: synced, its speed can be outside its own fader's range (×2 of
@@ -1956,16 +2044,30 @@ const PLATTER_SVG = (() => {
     + `<g class="pt"><rect x="48.6" y="1" width="2.8" height="24" fill="currentColor"/></g>`
     + `<g class="pp">${pie}<circle cx="50" cy="50" r="1.8" fill="#000"/></g></svg>`;
 })();
+// Settings ▸ Display & themes ▸ Rotate gradient when playing: in the Gradient theme, the deck's gradient (--er-g, the
+// app's theme script) turns clockwise with the record, from the angle it was dealt
+let GRADSPIN = (() => { try { return localStorage.getItem("djay.gradSpin") === "1"; } catch (_) { return false; } })();
+const GTURN = {};   // (per deck: the gradient as dealt, its parts, the angle shown)
+function turnGrad(k, el, deg) {
+  const g = GRADSPIN && !STILL.matches && document.documentElement.dataset.palette === "grad" ? el.style.getPropertyValue("--er-g") : "";
+  let b = el.querySelector(":scope > .gturn"), T = GTURN[k];
+  if (!T || T.g !== g) { const m = /^\s*linear-gradient\(\s*(-?[\d.]+)deg\s*,(.*)\)\s*$/.exec(g); T = GTURN[k] = { g, a: m ? +m[1] : null, rest: m ? m[2] : "", at: null }; }
+  if (T.a == null) { if (b) { b.remove(); el.classList.remove("gspin"); } return; }
+  if (!b) { b = document.createElement("div"); b.className = "gturn"; b.setAttribute("aria-hidden", "true"); el.prepend(b); el.classList.add("gspin"); T.at = null; }
+  const at = (((T.a + deg) % 360 + 360) % 360).toFixed(1);
+  if (at !== T.at) { T.at = at; b.style.backgroundImage = `linear-gradient(${at}deg,${T.rest})`; }
+}
 function spin(k) {
   const el = $(`deck${k}`), pl = el && el.querySelector(".platter"); if (!pl) return;
   if (!pl.firstChild) pl.innerHTML = PLATTER_SVG;
   const ov = el.querySelector(".ov");   // (its size is fixed, --plat: measured, it pushed the row it sizes to)
   if (ov && pl.dataset.top !== String(ov.offsetTop)) { pl.style.top = `${ov.offsetTop}px`; pl.dataset.top = ov.offsetTop; }
-  const dk = D[k], deg = dk.info ? (tShow(k) / RPM_SECS * 360) % 360 : 0;
+  const dk = D[k], deg = dk.info ? (tDraw(k) / RPM_SECS * 360) % 360 : 0;
   if (!pl.dataset.bg) { const d = pl.querySelector(".pd"); if (d) d.setAttribute("fill", "#000000"); pl.style.color = "#FFFFFF"; pl.dataset.bg = "1"; }   // (a black disc, its tick white, on any deck)
   const t = pl.querySelector(".pt"), q = pl.querySelector(".pp");
   if (t && q) { t.setAttribute("transform", `rotate(${deg.toFixed(2)} 50 50)`); q.setAttribute("transform", `rotate(${(-deg).toFixed(2)} 50 50)`); }
   pl.classList.toggle("idle", !dk.info);
+  turnGrad(k, el, deg);   // (clockwise, as the record: the label goes the other way)
 }
 function boxStart(k, b) {
   const I = D[k].info, n = D[k].loopN, bpb = I.beatsPerBar, fd = I.firstDownBeatIndex, u = n >= bpb ? bpb : n;
@@ -2289,6 +2391,8 @@ function knob(label, { min, max, def, get, set, fmt, bipolar = true, cls = "" })
     else if (e.key === "ArrowDown" || e.key === "ArrowLeft") { put(get() - st); e.preventDefault(); }
     else if (e.key === "Home" || e.key === "0") { put(def); e.preventDefault(); }
   };
+  // (its values from end to end, for the magnifier's width: hw_highlight.js)
+  el.hwhAll = () => Array.from({ length: 101 }, (_, i) => fmt(min + (max - min) * i / 100));
   el.redraw = draw; draw();
   return el;
 }
@@ -2698,8 +2802,8 @@ function buildMixer() {
     if (k === 1 && !FOUR) fv.append(fv.firstElementChild);   // deck 2's meter on its outer side
     ch.append(fv);
     const f = fv.querySelector("input");
-    f.oninput = () => { dk.fader = +f.value; applyVol(k); };
-    f.ondblclick = () => { f.value = 1; dk.fader = 1; applyVol(k); };
+    f.oninput = () => { dk.fader = +f.value; applyVol(k); leadSoon(); };
+    f.ondblclick = () => { f.value = 1; dk.fader = 1; applyVol(k); leadSoon(); };
     const pfl = Object.assign(document.createElement("button"), { type: "button", className: "pfl", innerHTML: HPICON });
     pfl.dataset.k = k; pfl.setAttribute("aria-pressed", "false"); pfl.setAttribute("aria-label", `Deck ${k + 1} to the headphones`);
     pfl.onclick = () => setPfl(k, !HP.pfl[k]);
@@ -2742,7 +2846,7 @@ function buildWaves() {
     const timeAt = e => {
       const [p, len] = along(e);
       if (STATIC()) { const W = winOf(k); return W.t0 + p / len * (W.t1 - W.t0); }
-      return tShow(k) + (p - playX(cv, len)) / (len / UI.zoom) * drawRate(k);   // (under the pointer as drawn)
+      return tDraw(k) + (p - playX(cv, len)) / (len / UI.zoom) * drawRate(k);   // (under the pointer as drawn)
     };
     let drag = null;
     // how fast the hand was moving the record as it let go (× normal speed): over its last 60 ms of moves (none in the
@@ -3035,7 +3139,8 @@ function cueFlag(ctx, x, n, name, room, mono) {
 }
 // the cues left to right, each with the room to the next one's flag (px), for cueFlag
 function cueFlags(k, toX) {
-  const cs = [...cuesOf(k)].map(([n, c]) => ({ n, c, x: Math.round(toX(c.time)) })).sort((a, b) => a.x - b.x);
+  const dpr = devicePixelRatio || 1;
+  const cs = [...cuesOf(k)].map(([n, c]) => ({ n, c, x: Math.round(toX(c.time) * dpr) / dpr })).sort((a, b) => a.x - b.x);
   cs.forEach((f, i) => { f.room = i + 1 < cs.length ? cs[i + 1].x - f.x : Infinity; });
   return cs;
 }
@@ -3212,6 +3317,7 @@ function playX(cv, w) {
   const x = document.documentElement.clientWidth / 2 - cv.getBoundingClientRect().left;
   return x > w * 0.25 && x < w * 0.75 ? x : w / 2;
 }
+const playW = k => { const cv = $(`wv${k}`).querySelector("canvas"); return VERTV ? cv.clientHeight : cv.clientWidth; };
 function drawWave(k) {
   if (STATIC()) return drawStatic(k);
   const cv = $(`wv${k}`).querySelector("canvas"), g = sizeWave(cv, k); if (!g) return;
@@ -3220,7 +3326,11 @@ function drawWave(k) {
               loop: css("--loop"), loopEdge: css("--loop-edge"), mono: css("--mono"), panel: css("--panel"), sel: css("--select"), ink: css("--ink") };
   ctx.font = `10.5px ${C.mono}`; ctx.textBaseline = "middle";
   if (!I) { placePlayhead(k, null, 0); ctx.fillStyle = C.muted; ctx.textAlign = "center"; fillTextU(ctx, dk.loading ? "Loading…" : "Drop a song here", w / 2, h / 2); return; }
-  const t = tShow(k), rate = drawRate(k), pps = w / UI.zoom, X0 = playX(cv, w);
+  // the place drawn is a whole number of the screen's own pixels along, and everything on the waveform is placed from it
+  // at the strips' scale: beat lines, cues and sections keep still on the waveform (each rounded by itself, to whole
+  // points, they wandered a point from it as it moved, and it moved in uneven steps)
+  const dpr = devicePixelRatio || 1, px = x => Math.round(x * dpr) / dpr, pps = w / UI.zoom, X0 = px(playX(cv, w));
+  const WS = waveStrips(k, drawRate(k), pps, dpr), colT = WS.colT, rate = WS.rate, shift = px(X0 - tDraw(k) / colT), t = (X0 - shift) * colT;
   // the box (not looping): where Loop would put the loop now, the loop's length from the bar the playhead is in (beat
   // lock off: from the playhead), as Static mode shows it
   if (!dk.loop) {
@@ -3242,15 +3352,16 @@ function drawWave(k) {
   const fd = I.firstDownBeatIndex, bpb = I.beatsPerBar, b0 = Math.floor(beatIndexAt(I, t - X0 / pps * rate)), b1 = Math.ceil(beatIndexAt(I, t + X0 / pps * rate));
   const beatPx = pps * (timeAtBeat(I, b0 + 1) - timeAtBeat(I, b0)) / rate, every = [1, 2, 4, 8, 16].find(n => n * bpb * beatPx >= 40) || 32;
   for (let bb = b0; bb <= b1; bb++) {
-    const x = Math.round(toX(timeAtBeat(I, bb))), inBar = ((bb - fd) % bpb + bpb) % bpb;
+    const x = px(toX(timeAtBeat(I, bb))), inBar = ((bb - fd) % bpb + bpb) % bpb;
     if (inBar) { if (beatPx > 6) { ctx.fillStyle = C.grid; ctx.fillRect(x, top, 1, bottom - top); } continue; }
     ctx.fillStyle = C.line; ctx.fillRect(x, 0, 1, h);
     const bar = (bb - fd) / bpb;
     if (bar % every === 0) { ctx.fillStyle = C.muted; ctx.textAlign = "left"; fillTextU(ctx, barLabel(bar), x + 3, 6); }
   }
   // waveform: columns pinned to the song (no flicker as it scrolls), tinted by section; from the cached strips
-  const WS = waveStrips(k, rate, pps, devicePixelRatio || 1), colT = WS.colT, shift = Math.round(X0 - t / colT), secs = I.sections || [];
-  const jp = Math.ceil(t / colT), J0 = -shift, J1 = J0 + w;   // (the first column ahead of the playhead; the visible ones)
+  const secs = I.sections || [];
+  if (window.__motion) window.__motion.push([k, LAST_FRAME, tDraw(k), -shift, px(toX(timeAtBeat(I, b0 + 4))) - (timeAtBeat(I, b0 + 4) / colT + shift)]);   // (selftest=smooth)
+  const jp = Math.ceil(t / colT), J0 = Math.floor(-shift), J1 = Math.ceil(w - shift);   // (the first column ahead of the playhead; the visible ones)
   const lanes = stems ? stemLanes(ctx, top, bottom) : [{ g: null, y0: top, hh: bottom - top }];
   for (const L of lanes) {
     const env = L.g ? dk.stems && dk.stems[L.g] : WS.mix, rateE = L.g ? dk.stems && dk.stems.rate : WS.mix && WS.mix.rate;
@@ -3283,9 +3394,9 @@ function drawWave(k) {
     ctx.fillStyle = cueColor(n); ctx.fillRect(x - 1, 0, 2, h - BAND);
     cueFlag(ctx, x, n, c.name, room, C.mono);
   }
-  drawSecTags(ctx, I, tt => Math.round(toX(tt)), w, h - BAND, C, tagNear(h, stems), t, false);
+  drawSecTags(ctx, I, tt => px(toX(tt)), w, h - BAND, C, tagNear(h, stems), t, false);
   // a jump waiting for its grid line
-  if (dk.pending) { const x = Math.round(toX(dk.pending.to)); ctx.fillStyle = C.play; ctx.globalAlpha = 0.6; ctx.fillRect(x - 1, 0, 2, h); ctx.globalAlpha = 1; }
+  if (dk.pending) { const x = px(toX(dk.pending.to)); ctx.fillStyle = C.play; ctx.globalAlpha = 0.6; ctx.fillRect(x - 1, 0, 2, h); ctx.globalAlpha = 1; }
   // the pointer over it: a ghost of the playhead where a click would put it (under the pointer; with Beat lock, on the
   // nearest grid line)
   if (dk.hoverF != null && !dk.grab) {
@@ -3304,7 +3415,7 @@ function drawStatic(k) {
               wave: css("--wave-free"), loop: css("--loop"), loopEdge: css("--loop-edge"), sel: css("--select"), mono: css("--mono") };
   ctx.font = `10.5px ${C.mono}`; ctx.textBaseline = "middle";
   if (!I) { placePlayhead(k, null, 0); ctx.fillStyle = C.muted; ctx.textAlign = "center"; fillTextU(ctx, dk.loading ? "Loading…" : "Drop a song here", w / 2, h / 2); return; }
-  const W = winOf(k), span = W.t1 - W.t0, x = t => (t - W.t0) / span * w, t = tShow(k);
+  const W = winOf(k), span = W.t1 - W.t0, x = t => (t - W.t0) / span * w, t = tDraw(k);
   const stems = UI.view === "stems" && dk.hasStems, BAND = 5, top = 12, bottom = h - BAND - 1;
   // the box: the loop's length around the playhead (orange while it's the loop)
   if (dk.box != null) {
@@ -3405,7 +3516,7 @@ function drawOverview(k) {
     }
     OVIMG[k] = img;
   }
-  const x = I ? tt => tt / I.duration * w : null, t = I ? tShow(k) : 0, cues = I ? cuesOf(k) : null;   // (the cues: read once a frame, for the key, the ticks and the boxes)
+  const x = I ? tt => tt / I.duration * w : null, t = I ? tDraw(k) : 0, cues = I ? cuesOf(k) : null;   // (the cues: read once a frame, for the key, the ticks and the boxes)
   // (redrawn only when what it shows changes: the playhead moves a pixel every second or so, and redrawing the canvas
   // every frame cost WebKit more than the scrolling waveform)
   const live = dk.live && dk.liveInfo && dk.liveInfo.done < 1 ? JSON.stringify(dk.liveRanges || []) : "";
@@ -3514,7 +3625,10 @@ function frame(now) {
   requestAnimationFrame(frame);
   // (moving without playing, a platter scratching a stopped deck or a vinyl stop: busy too; it was drawn ~10 times a second)
   const busy = DECKS.some(k => D[k].playing || D[k].loading || D[k].preview || D[k].dv != null) || now - LAST_INPUT < 1000;
-  if (now - LAST_FRAME < (busy ? 14 : 95)) return;
+  // (busy, by counting the screen's refreshes: by the time since the last one, a frame right after a late one was skipped)
+  vsync(now); VS.n++;
+  if (busy ? VS.n % Math.max(1, Math.round(1000 / 60 / VS.p)) : now - LAST_FRAME < 95) return;
+  for (const k of DECKS) stepShown(k);
   LAST_FRAME = now; stripsLeft = STRIP_BUDGET;
   const fs = window.__frameStats, ft = fs ? performance.now() : 0;
   // (the readouts' text written once every deck is drawn and measured: written in between, each change made the next
@@ -3548,6 +3662,7 @@ const { LIB, SIDE, HIDE, DRAG, saveHide, loadList, loadPlaylists, renderLib, ren
 // carry on, controls come along), so nothing is heard
 window.__settingsChanged = keys => {
   if (["djay.stems", "djay.tempoRange", "djay.theme", "djay.selftestRebuild"].some(k => keys.includes(k))) { switchDecks(N); return; }   // (the last: selftest=overlayclose)
+  if (keys.includes("djay.gradSpin")) { try { GRADSPIN = localStorage.getItem("djay.gradSpin") === "1"; } catch (_) {} }
   if (keys.includes("djay.playheadPulse")) { try { PULSE = localStorage.getItem("djay.playheadPulse") !== "0"; } catch (_) {} }
   if (keys.includes("djay.autoGainOn")) { try { AUTOGAIN = localStorage.getItem("djay.autoGainOn") !== "0"; } catch (_) {} }
 };
@@ -3662,6 +3777,21 @@ function refreshDeckRows() {
 function markPlaying() {
   const body = $("lt").querySelector("tbody"); if (!body?.bySong) return;
   markSongs(body, "playingSongs", "playing", new Set(DECKS.filter(k => D[k].playing && D[k].uuid).map(k => D[k].uuid)));
+  pulseRows(body);
+}
+// the playing rows' pulsing outline (library_panel.css): one box laid over each, only those in sight
+const ROWPULSE = [];
+function pulseRows(body) {
+  const lt = $("lt"), rows = body.playingSongs.size ? [...body.playingSongs].flatMap(u => body.bySong.get(u) || []) : [];
+  const box = rows.length ? lt.getBoundingClientRect() : null, at = [];
+  for (const tr of rows) { const r = tr.getBoundingClientRect(); if (r.height && r.bottom > box.top && r.top < box.bottom) at.push([r.left - box.left - lt.clientLeft + lt.scrollLeft, r.top - box.top - lt.clientTop + lt.scrollTop, r.width, r.height].map(Math.round)); }
+  while (ROWPULSE.length < at.length) { const el = document.createElement("div"); el.className = "rowpulse"; el.setAttribute("aria-hidden", "true"); ROWPULSE.push(el); }
+  ROWPULSE.forEach((el, i) => {
+    const key = at[i] ? at[i].join() : ""; if (at[i] && el.parentNode !== lt) lt.append(el);   // (the list drawn again drops it)
+    if (el.__at === key) return;
+    el.__at = key; el.hidden = !at[i];
+    if (at[i]) { const [x, y, w, h] = at[i]; el.style.left = `${x}px`; el.style.top = `${y}px`; el.style.width = `${w}px`; el.style.height = `${h}px`; }
+  });
 }
 setInterval(markPlaying, 250);
 const ROLL_BEATS = [1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4, 8], LOOP_BEATS = [1 / 4, 1 / 2, 1, 2, 4, 8, 16, 32], JUMP_BEATS = [-1, 1, -2, 2, -4, 4, -8, 8];
@@ -3742,12 +3872,14 @@ function __midiAction(d) {
 function hwShow(d) {
   const H = window.HWHighlight, k = d.deck, a = d.a, v = d.v;
   if (!H || k == null || !D[k]) return;
-  if (((a === "pad" || a === "preHotCue") && v < 0) || (["cue", "bend", "fxPaddle", "jogBend", "stemButton"].includes(a) && v === 0)) return;   // (a release)
+  if (((a === "pad" || a === "preHotCue") && v < 0) || (["cue", "bend", "bpmStep", "fxPaddle", "jogBend", "stemButton"].includes(a) && v === 0)) return;   // (a release)
   const dq = sel => $(`deck${k}`) && $(`deck${k}`).querySelector(sel), cq = sel => $(`ch${k}`) && $(`ch${k}`).querySelector(sel);
   const knobOf = (root, name) => root && root.querySelector(`.knob[aria-label="${name}"]`);
   const fxEl = (kk, i, sel) => $(`deck${kk}`) && $(`deck${kk}`).querySelector(`.fx[data-i="${i}"] ${sel}`);
   const bpm = dq(".bpm"), loopN = dq(".ln"), wave = $(`wv${k}`) && $(`wv${k}`).querySelector("canvas");
   if (loopN) loopN.dataset.hwhLabel = "Loop, beats";
+  // (the magnified values' places, as wide as their longest, in digits, − kept to the left: 128 −50.00% · F♯m 11A −12.0)
+  for (const [el, c] of [[bpm, "3 7"], [dq(".keyv"), "-3.5 3 5"], [loopN, "4"], [dq(".time"), "8"], [dq(".pv"), "7"]]) if (el) el.dataset.hwhCols = c;
   const pick = {
     play: [dq(".play")], cue: [dq(".play")], start: [dq(".ov")], lastCue: [dq('.pad[data-n="1"]')],
     prePlay: [dq(".play")], preHotCue: [dq(`.pad[data-n="${Math.abs(v)}"]`)], preLoop: [[loopN], loopN], preFx: [dq(".fxmaster")],
@@ -3763,8 +3895,8 @@ function hwShow(d) {
     loop: [[loopN], loopN], reloop: [[loopN], loopN], loopIn: [[loopN], loopN], loopOut: [[loopN], loopN],
     loopHalf: [[dq(".ldn"), loopN], loopN], loopDouble: [[dq(".lup"), loopN], loopN], loopSet: [[loopN], loopN],
     loopTurn: v > 0 ? [[dq(".lup"), loopN], loopN] : [[dq(".ldn"), loopN], loopN],
-    keyTurn: [[dq(".keyv")], dq(".keyv")], keyUp: [[dq(".keyv")], dq(".keyv")], keyDown: [[dq(".keyv")], dq(".keyv")], keyReset: [[dq(".keyv")], dq(".keyv")],
-    tempoTurn: [[dq(".pitch input")], bpm], bpmTurn: [[dq(".pitch input")], bpm], tempoStep: [[dq(".pitch input")], bpm], pitchReset: [[dq(".pitch input")], bpm],
+    keyTurn: [[dq(".keyv")], dq(".keyv")], keyUp: [[dq(".keyv")], dq(".keyv")], keyDown: [[dq(".keyv")], dq(".keyv")], keyReset: [[dq(".keyv")], dq(".keyv")], keyFader: [[dq(".keyv")], dq(".keyv")],
+    tempoTurn: [[dq(".pitch input")], bpm], bpmTurn: [[dq(".pitch input")], bpm], tempoStep: [[dq(".pitch input")], bpm], bpmStep: [[dq(".pitch input")], bpm], pitchReset: [[dq(".pitch input")], bpm],
     bpmUp: [[dq(".pitch input")], bpm], bpmDown: [[dq(".pitch input")], bpm], bpmUpBig: [[dq(".pitch input")], bpm], bpmDownBig: [[dq(".pitch input")], bpm],
     fader: [[cq(".fv input")], cq(".fv input")], trim: [[knobOf($(`ch${k}`), `Deck ${k + 1} LEVEL`)], knobOf($(`ch${k}`), `Deck ${k + 1} LEVEL`)],
     eqHi: [[knobOf($(`ch${k}`), `Deck ${k + 1} HI`)], knobOf($(`ch${k}`), `Deck ${k + 1} HI`)],
@@ -3795,6 +3927,8 @@ function hwShow(d) {
 // mode and the effects; a release too, its press having been held back)
 const LOADWAIT = new Set(["play", "cue", "start", "lastCue", "pad", "loop", "reloop", "loopHalf", "loopDouble", "loopTurn", "loopIn", "loopOut", "bend", "key", "sync", "acapella", "instrumental", "stemButton",
   "prePlay", "preHotCue", "preStem", "preLoop"]);
+// a BPM step button held, per deck: the timer of its next step
+const STEPHOLD = {}, stepStop = k => { clearTimeout(STEPHOLD[k]); delete STEPHOLD[k]; };
 function midiAction(d) {
   const k = d.deck, dk = D[k], a = d.a, v = d.v;
   if (k == null || !dk) return;
@@ -3830,7 +3964,21 @@ function midiAction(d) {
     case "start": if (dk.info) seekTo(k, 0); break;
     case "sync": setSync(k, !dk.sync); break;
     case "syncOff": setSync(k, false); break;
-    case "pitch": { const p = (v - 0.5) * 2 * dk.range; setPitch(k, p, dk.ctlPitch); dk.ctlPitch = p; break; }   // (0 at the top: slower, as on a turntable; ctlPitch: where the controller's fader was)
+    // (0 at the top: slower, as on a turntable; ctlPitch: where the controller's fader was. ctlFree: the deck took the
+    // crown at a tempo its fader isn't at (handOver): the fader moves it from there, scaled so the two meet by the end
+    // of its travel, then it's its place again. Going by its place at once, the first touch jumped the deck playing out
+    // to another speed)
+    case "pitch": {
+      const p = (v - 0.5) * 2 * dk.range, was = dk.ctlPitch; dk.ctlPitch = p;
+      if (dk.ctlFree && !dk.sync) {
+        if (was == null) break;   // (its first move: only now is its place known)
+        const end = p > was ? dk.range : -dk.range, left = end - was;
+        const to = left ? dk.pitch + (p - was) * Math.max(0, (end - dk.pitch) / left) : dk.pitch;
+        if (Math.abs(p - to) > 0.05) { setPitch(k, to); break; }
+        dk.ctlFree = false;
+      }
+      setPitch(k, p, was); break;
+    }
     case "range": { const R = [8, 16, 50]; setTempoRange(R.find(x => x > dk.range) ?? R[0]); break; }   // (the Rane's: ±8, 16, 50%)
     case "bend": {   // held: a little faster / slower (3%), back when let go
       if (v) { BEND[k] = v > 0 ? 1.03 : 0.97; post({ cmd: "dd.pitch", deck: k, rate: pitchRate(k) * BEND[k] }); }
@@ -3909,7 +4057,7 @@ function midiAction(d) {
     case "loopOut": if (dk.info && dk.loopInAt != null) { dk.loopN = Math.max(LOOP_MIN, Math.min(LOOP_MAX, Math.round((beatNow(k) - dk.loopInAt) * 4) / 4)); setLoop(k, true); dk.loopInAt = null; } break;
     case "slip": toast("Slip: not in Phrase DJ yet"); break;
     // the Kontrol S3's mixer (it has none of its own: its faders and knobs work this one) and its jog wheels' nudge
-    case "fader": dk.fader = v; applyVol(k); mixUI(k); break;
+    case "fader": dk.fader = v; applyVol(k); mixUI(k); leadSoon(); break;
     case "trim": dk.line = v; applyVol(k); saveLevels(); mixUI(k); break;   // (GAIN: the channel's LEVEL knob)
     case "eqHi": case "eqMid": case "eqLo": dk.eq[a === "eqHi" ? "hi" : a === "eqMid" ? "mid" : "lo"] = v; applyEQ(k); mixUI(k); break;
     case "xf": { MX.xf = v; const x = $("xf"); if (x) x.value = String(v); DECKS.forEach(applyVol); break; }   // (the engine cuts: sendXF's sides)
@@ -3930,12 +4078,22 @@ function midiAction(d) {
     case "keyDown": key(k, dk.key - 1); break;
     case "keyUp": key(k, dk.key + 1); break;
     case "keyReset": key(k, 0); break;
+    // (a fader or knob: its place is the key, 0 in the middle, ±12 at its ends. Only once it's moved on to another semitone
+    // (a little past halfway to it): one resting between two, or not quite still, leaves the key the buttons set)
+    case "keyFader": { const s = (v - 0.5) * 24; if (dk.ctlKey != null && Math.abs(s - dk.ctlKey) < 0.65) break; dk.ctlKey = Math.round(s); key(k, dk.ctlKey); break; }
     // (an endless knob: v its clicks, + up / − down, times what the mapping sets a click's worth)
     case "keyTurn": if (v) key(k, dk.key + Math.sign(v) * Math.max(1, Math.round(Math.abs(v)))); break;
     case "tempoTurn": if (v) { nudgePitch(k, v); renderTransport(k); } break;   // (v: ± percent)
+    case "bpmStep": {   // (v: ± BPM; held: it keeps going until let go, v 0)
+      stepStop(k); if (!v || !bpmOf(k)) break;
+      const go = () => { const was = pitchShown(k); nudgePitch(k, v / bpmOf(k) * 100); renderTransport(k); return Math.abs(pitchShown(k) - was) > 1e-6; };
+      // (at the end of the tempo range, or the song gone: it stops)
+      const on = () => { STEPHOLD[k] = setTimeout(on, Math.abs(v) >= 1 ? 200 : 100); if (!bpmOf(k) || !go()) stepStop(k); else hwShow(d); };
+      go(); STEPHOLD[k] = setTimeout(on, 400); break;
+    }
     case "bpmTurn": { const b = bpmOf(k); if (!b || !v) break; nudgePitch(k, v / b * 100); renderTransport(k); break; }   // (v: ± BPM)
     case "loopTurn": if (v) loopSize(k, dk.loopN * Math.pow(2, Math.sign(v) * Math.max(1, Math.round(Math.abs(v))))); break;
-    case "pitchReset": setPitch(k, 0); renderTransport(k); break;
+    case "pitchReset": stepStop(k); setPitch(k, 0); renderTransport(k); break;
     case "bpmUp": case "bpmDown": case "bpmUpBig": case "bpmDownBig": {   // the tempo by BPM: 0.1 a step, 1 large
       const b = bpmOf(k); if (!b) break;
       const d = (a.endsWith("Big") ? 1 : 0.1) * (a.startsWith("bpmUp") ? 1 : -1);
@@ -4222,6 +4380,26 @@ if (q.get("selftest") === "overlayclose" && sessionStorage.getItem("djay.selftes
   try { localStorage.removeItem("djay.selftestRebuild"); } catch (_) {}
   post({ cmd: "log", msg: `selftest overlayclose: rebuilt page, deck 1 playing ${D[0].playing} at ${tNow(0).toFixed(2)} s` });
 }, 3000);
+// ?selftest=gradspin&a=…&b=…: Rotate gradient when playing (on for this page only, nothing saved): deck 1 playing, its
+// gradient turns clockwise with its record; deck 2 stopped, still; paused, still; off, the deck as the theme has it.
+// The frames' pace with it off and on
+if (q.get("selftest") === "gradspin") (async () => {
+  const log = m => post({ cmd: "log", msg: `selftest gradspin: ${m}` }), wait = ms => new Promise(r => setTimeout(r, ms));
+  const ok = (what, yes, more = "") => log(`${what}${more ? ` (${more})` : ""} → ${yes ? "OK" : "FAIL"}`);
+  while (!D.slice(0, 2).every(d => d.info && !d.loading)) await wait(200);
+  const el = k => $(`deck${k}`), ang = k => { const b = el(k).querySelector(".gturn"); return b ? +/gradient\(([\d.]+)deg/.exec(b.style.backgroundImage)[1] : null; };
+  const rec = k => +/rotate\((-?[\d.]+)/.exec(el(k).querySelector(".pt").getAttribute("transform"))[1];
+  const base = k => +/gradient\((-?[\d.]+)deg/.exec(el(k).style.getPropertyValue("--er-g"))[1], mod = x => ((x + 180) % 360 + 360) % 360 - 180;
+  const pace = async ms => { const d = []; let p = performance.now(), on = true; const f = t => { d.push(t - p); p = t; if (on) requestAnimationFrame(f); }; requestAnimationFrame(f); await wait(ms); on = false; d.shift(); d.sort((a, b) => a - b); return `median ${d[d.length >> 1].toFixed(1)} ms, 99% ${d[Math.floor(d.length * 0.99)].toFixed(1)}`; };
+  const was = document.documentElement.dataset.palette; log(`theme ${was}`);
+  GRADSPIN = false; play(0); await wait(1500); ok("off: no turning layer", ang(0) == null); const off = await pace(4000);
+  GRADSPIN = true; await wait(200); const a0 = ang(0), b0 = ang(1), t0 = D[0].t, n0 = performance.now(); await wait(450);
+  const turned = mod(ang(0) - a0), want = mod((performance.now() - n0) / 1000 / RPM_SECS * 360 * (D[0].shownRate || 1));
+  ok("deck 1 playing: it turns clockwise with the record", a0 != null && Math.abs(mod(ang(0) - base(0) - rec(0))) < 0.2 && Math.abs(mod(turned - want)) < 15, `${turned.toFixed(0)}° in 0.45 s, ${want.toFixed(0)}° expected`);
+  ok("deck 2 stopped: still", b0 != null && ang(1) === b0); log(`frames: off ${off}; on ${await pace(4000)}`);
+  pause(0, { instant: true }); await wait(600); const a1 = ang(0); await wait(500); ok("paused: still", ang(0) === a1);
+  GRADSPIN = false; await wait(200); ok("off again: as the theme has it", ang(0) == null && !el(0).classList.contains("gspin")); GRADSPIN = true; play(0); log("done");
+})();
 // ?selftest=mutestem&a=…: deck 1's first stem muted (how a muted stem looks, for a screenshot)
 if (q.get("selftest") === "mutestem") setTimeout(() => { const b = document.querySelector("#deck0 .stem button"); if (b) b.click(); }, 5000);
 // ?selftest=widest: every deck's readouts filled with the widest they can show; logs any that doesn't fit, and whether
@@ -4508,6 +4686,43 @@ if (q.get("selftest") === "fps") setTimeout(async () => {
   window.__frameStats = null; pause(0); pause(1);
   log2("done");
 }, 3000);
+// ?selftest=smooth: two songs, deck 2 synced, scrolling: how evenly the waveforms move. For each deck over 12 s, in
+// screen points: how far the place drawn strays from a steady course (its slow drift over a second left out), what a
+// frame moves (its spread), and how far the beat lines wander on the waveform
+if (q.get("selftest") === "smooth") setTimeout(async () => {
+  const log = m => post({ cmd: "log", msg: `selftest smooth: ${m}` }), wait = ms => new Promise(r => setTimeout(r, ms));
+  for (let i = 0; i < 60 && !(LIB.items && LIB.items.length); i++) await wait(250);
+  const two = (LIB.items || []).filter(it => it.stem === "done").slice(0, 2);
+  if (two.length < 2) { log("no two songs with stems"); return; }
+  UI.wave = "scroll"; UI.view = "stems"; if (+q.get("zoom")) UI.zoom = +q.get("zoom");
+  await loadDeck(0, two[0].uuid); await loadDeck(1, two[1].uuid); await wait(1000);
+  play(0); await wait(300); setSync(1, true); play(1); await wait(3000);
+  const ticks = [], ev0 = window.__adjEvent;
+  window.__adjEvent = (n, d) => { if (n === "tick") ticks.push([performance.now(), d.decks[0].t, d.decks[0].s, d.at]); return ev0(n, d); };
+  window.__motion = []; const FS = window.__frameStats = { n: 0, sum: 0, max: 0 }; await wait(12000); window.__frameStats = null;
+  const M = window.__motion; window.__motion = null; window.__adjEvent = ev0;
+  const sd = a => { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length); };
+  // (each value less the straight line through the half second either side of it)
+  const stray = (T, Y, W = 30) => { const out = [];
+    for (let i = W; i < Y.length - W; i++) { let sx = 0, sy = 0, xx = 0, xy = 0, n = 2 * W + 1;
+      for (let j = i - W; j <= i + W; j++) { const x = T[j] - T[i], y = Y[j] - Y[i]; sx += x; sy += y; xx += x * x; xy += x * y; }
+      out.push(-(sy * xx - sx * xy) / (n * xx - sx * sx)); }
+    return out; };
+  const P = 1000 / 60, show = a => `${sd(a).toFixed(3)} (worst ${a.reduce((m, v) => Math.max(m, Math.abs(v)), 0).toFixed(2)})`;
+  for (const k of [0, 1]) {
+    const F = M.filter(m => m[0] === k), dt = F.slice(1).map((m, i) => m[1] - F[i][1]);
+    let n = 0; const scr = [0, ...dt.map(x => (n += Math.max(1, Math.round(x / P))) * P)];   // (when each was on the screen: whole refreshes)
+    const pps = playW(k) / UI.zoom, rate = drawRate(k), px = F.map(m => m[3]), ideal = F.map(m => m[2] / rate * pps);
+    const steps = px.slice(1).map((x, i) => x - px[i]), isteps = ideal.slice(1).map((x, i) => x - ideal[i]), H = {};
+    steps.forEach(x => { const s = (Math.round(x * 4) / 4).toFixed(2); H[s] = (H[s] || 0) + 1; });
+    log(`deck ${k + 1}: ${F.length} frames, ${dt.filter(x => x > 25).length} late, ${(pps / 60).toFixed(2)} pt a frame · stray: drawn ${show(stray(scr, px))} pt, its time ${show(stray(scr, ideal))} pt · a frame's move: drawn sd ${sd(steps).toFixed(3)}, its time sd ${sd(isteps).toFixed(3)}, back ${isteps.filter(x => x < 0).length} · beat lines on the waveform sd ${sd(F.map(m => m[4])).toFixed(3)} pt · moves ${JSON.stringify(H)}`);
+  }
+  const at = ticks.map(x => x[0]), tt = ticks.map(x => x[1] * 1000), S = ticks.filter(x => x[2] != null), sa = S.map(x => x[3]), ts = S.map(x => x[2] * 1000);
+  log(`reports: ${ticks.length}, apart sd ${sd(at.slice(1).map((x, i) => x - at[i])).toFixed(2)} ms · stray: as given ${show(stray(at, tt))} ms, the place to draw from, by the app's clock (${S.length}) ${S.length > 80 ? show(stray(sa, ts)) : "–"} ms`);
+  const fd = M.filter(m => m[0] === 0).map(m => m[1]);
+  log(`a frame's drawing ${(FS.sum / FS.n).toFixed(2)} ms (longest ${FS.max.toFixed(0)}) · frame times apart sd ${sd(fd.slice(1).map((x, i) => x - fd[i])).toFixed(2)} ms, e.g. ${fd.slice(1, 9).map((x, i) => (x - fd[i]).toFixed(2)).join(" ")}`);
+  pause(0); pause(1); log("done");
+}, 2000);
 if (q.get("selftest") === "dragdeck") setTimeout(async () => {
   const log = m => post({ cmd: "log", msg: `selftest ${m}` }), wait = ms => new Promise(r => setTimeout(r, ms));
   const tr = $("lt").querySelector("tr.row"); if (!tr) { log("dragdeck: no song in the list"); return; }
@@ -4887,6 +5102,49 @@ if (q.get("selftest") === "four" && FOUR) {
       DECKS.forEach(pause); setKeySync(3, false); DECKS.forEach(k => { if (D[k].sync) setSync(k, false); setPitch(k, 0); D[k].fader = 1; applyVol(k); });
     }, 9000);
   }, 200);
+}
+// ?selftest=lead (with ?a=, ?b= and ?c=): which deck is master. Deck 2 synced to deck 1, both playing; deck 1's fader
+// down: deck 2 takes the crown, its tempo and both decks' beats as they were; a controller's tempo fader elsewhere
+// doesn't jump it; both up: no change; back the other way; the Rane's own line faders the same; a song onto the
+// master: the other deck takes it, playing or stopped
+if (q.get("selftest") === "lead" && !FOUR) {
+  const log = m => post({ cmd: "log", msg: `selftest lead: ${m}` }), wait = ms => new Promise(r => setTimeout(r, ms));
+  const ok = (what, yes, more = "") => log(`${what}${more ? ` (${more})` : ""} → ${yes ? "OK" : "FAIL"}`);
+  const fade = (k, v) => midiAction({ deck: k, a: "fader", v }), crown = k => LEAD === k && !D[k].sync && D[1 - k].sync;
+  const ph = () => { const o = 1 - LEAD, u = Math.min(1, mulOf(o)), d = beatIndexAt(D[o].info, tNow(o)) - mulOf(o) * beatIndexAt(D[LEAD].info, tNow(LEAD)); return d - u * Math.round(d / u); };
+  const spd = k => D[k].shownRate || 0, f = x => x.toFixed(3);
+  (async () => {
+    while (!D.every(d => d.info && !d.loading)) await wait(200);
+    setPitch(0, 2); play(0); await wait(500); setSync(1, true); play(1); await wait(2500);
+    ok("deck 2 synced, both up: deck 1 is master", crown(0), `phase ${f(ph())}`);
+    fade(1, 0); fade(1, 1); await wait(900); ok("deck 2 down and up again: no change", crown(0));
+    fade(0, 0); await wait(150); fade(0, 1); await wait(900); ok("deck 1 cut for 0.15 s: no change", crown(0));
+    const s0 = spd(1), b0 = drawRate(1), t0 = D[0].t, w0 = performance.now(), r0 = spd(0);
+    fade(0, 0); await wait(900);
+    const moved = D[0].t - t0 - (D[0].at - w0) / 1000 * r0;
+    ok("deck 1 down: deck 2 is master", crown(1), `its tempo ${f(b0)} → ${f(drawRate(1))}, engine ${f(s0)} → ${f(spd(1))}; phase ${f(ph())}; deck 1 moved ${f(moved)} s`);
+    ok("its tempo as it was, nothing jumped", Math.abs(spd(1) / s0 - 1) < 0.015 && Math.abs(ph()) < 0.03 && Math.abs(moved) < 0.06);
+    D[1].ctlPitch = 0; const p0 = D[1].pitch; midiAction({ deck: 1, a: "pitch", v: 0.501 });
+    ok("a controller's tempo fader touched: no jump", Math.abs(D[1].pitch - p0) < 0.5, `${f(p0)} → ${f(D[1].pitch)}%`);
+    for (const v of [1, 0.5, 0]) midiAction({ deck: 1, a: "pitch", v });
+    ok("moved to its ends: they meet", Math.abs(D[1].pitch + D[1].range) < 0.01 && !D[1].ctlFree, `${f(D[1].pitch)}%`);
+    setPitch(1, p0); fade(0, 1); await wait(900); ok("both up: no change", crown(1));
+    fade(1, 0); await wait(900); ok("deck 2 down: deck 1 is master", crown(0), `phase ${f(ph())}`);
+    fade(1, 1); const ctrl = CTRL; CTRL = { ...CTRL, externalMixer: true, lines: [null, null] };   // (as with the Rane)
+    window.__adjEvent("lineFader", { deck: 0, v: 0 }); await wait(900); ok("the Rane's line fader 1 down: deck 2 is master", crown(1));
+    CTRL = ctrl; DECKS.forEach(applyVol);
+    const c = q.get("c"), b1 = spd(0);
+    fade(0, 1); pause(1, { instant: true }); await wait(300);
+    if (c) {
+      loadDeck(1, c); await wait(50); ok("a song onto deck 2, the master: deck 1 takes it", LEAD === 0 && !D[0].sync && Math.abs(drawRate(0) / b1 - 1) < 0.015, `its speed ${f(b1)} → ${f(drawRate(0))}`);
+      while (D[1].loading || !D[1].info) await wait(200);
+      await wait(300); ok("loaded: deck 2 synced to it", crown(0));
+      fade(0, 0); play(1); await wait(1500); ok("deck 2 started with deck 1 down: deck 2 is master", crown(1));
+      DECKS.forEach(j => pause(j, { instant: true })); await wait(300); const b2 = drawRate(0);
+      loadDeck(1, q.get("b")); await wait(50); ok("both stopped, a song onto the master: deck 1 takes it", LEAD === 0 && Math.abs(drawRate(0) - b2) < 1e-6);
+    }
+    DECKS.forEach(k => { if (D[k].playing) pause(k); if (D[k].sync) setSync(k, false); fade(k, 1); }); log("done");
+  })().catch(e => log(`${e} → FAIL`));
 }
 // ?selftest=sync (with ?a= and ?b=): play deck 1, sync deck 2 and press its PLAY, then log what the engine reports
 if (q.get("selftest") === "sync") {

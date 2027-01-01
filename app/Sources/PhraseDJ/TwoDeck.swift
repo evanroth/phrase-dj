@@ -296,6 +296,8 @@ extension AppDelegate {
                 guard ms != d, mx.decks.indices.contains(ms) else { return }
                 if mx.masterIndex != ms { mx.setMaster(ms) }
                 mx.setSync(ms, false); mx.setSync(d, true, mul: num("mul") ?? 1)
+                // (hold: the crown handed over, the decks in phase already: they stay where they are)
+                if m["hold"] as? Bool == true { mx.keepPhase(d); return }
                 // both playing: onto the beat now (a hand on the record: once it's let go, the record left under the hand)
                 if dk.isPlaying && mx.decks[ms].isPlaying && m["keep"] as? Bool != true {
                     if dk.scratching.load(ordering: .acquiring) { mx.alignOnLetGo(d, bars: m["bars"] as? Bool == true) }

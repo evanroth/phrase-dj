@@ -175,14 +175,18 @@ body.libmini .lh .libt { padding: 6px 18px; font-size: 12.5px; }
 .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 60; pointer-events: none; }
 .toast[hidden] { display: none; }
 #lt tr.row.sel td { box-shadow: inset 0 2px 0 var(--seq), inset 0 -2px 0 var(--seq); }
-/* a song playing on a deck: its row's outline pulses until it stops (TWO / FOUR DECK: markPlaying) */
-#lt tr.row.playing td { --pc: var(--on, #1a9e5c); animation: lt-playing 1.6s ease-in-out infinite; }
+/* a song playing on a deck: its row's outline pulses until it stops (TWO / FOUR DECK: markPlaying): a faint one on the
+   row, and a strong one over it, one box a row, that fades in and out. (The cells' own outlines animated had WebKit paint
+   the table again every frame, rows out of sight too: the page, the waveforms with it, ran at ~20 frames a second while a
+   song played. A fading layer on each cell was no better) */
+#lt { position: relative; }
+#lt tr.row.playing td { --pf: color-mix(in srgb, var(--on, #1a9e5c) 35%, transparent);
+  box-shadow: inset 0 1px 0 var(--pf), inset 0 -1px 0 var(--pf), inset calc(var(--pl, 0) * 1px) 0 0 var(--pf), inset calc(var(--pr, 0) * -1px) 0 0 var(--pf); }
 #lt tr.row.playing td:first-child { --pl: 1; } #lt tr.row.playing td:last-child { --pr: 1; }
-@keyframes lt-playing {
-  0%, 100% { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--pc) 35%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--pc) 35%, transparent),
-    inset calc(var(--pl, 0) * 1px) 0 0 color-mix(in srgb, var(--pc) 35%, transparent), inset calc(var(--pr, 0) * -1px) 0 0 color-mix(in srgb, var(--pc) 35%, transparent); }
-  50% { box-shadow: inset 0 2px 0 var(--pc), inset 0 -2px 0 var(--pc), inset calc(var(--pl, 0) * 2px) 0 0 var(--pc), inset calc(var(--pr, 0) * -2px) 0 0 var(--pc); } }
-@media (prefers-reduced-motion: reduce) { #lt tr.row.playing td { animation: none; box-shadow: inset 0 2px 0 var(--pc), inset 0 -2px 0 var(--pc), inset calc(var(--pl, 0) * 2px) 0 0 var(--pc), inset calc(var(--pr, 0) * -2px) 0 0 var(--pc); } }
+#lt .rowpulse { position: absolute; top: 0; left: 0; pointer-events: none; opacity: 0; will-change: opacity; box-shadow: inset 0 0 0 2px var(--on, #1a9e5c); animation: lt-playing 1.6s ease-in-out infinite; }
+#lt .rowpulse[hidden] { display: none; }
+@keyframes lt-playing { 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #lt .rowpulse { animation: none; opacity: 1; } }
 
 /* dividers in a playlist (library_panel.js): not songs, a line to group them, with a note if you like */
 .lt tr.divrow td { padding: 0 8px; border-bottom: 0; height: 22px; max-width: none; }

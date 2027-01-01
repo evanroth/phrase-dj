@@ -47,6 +47,8 @@ TESTS = [
     ("autotohot", "/twodeck?selftest=autotohot&a={a}", 20),
     ("drag", "/twodeck?selftest=drag&b={b}&playb=1", 20),
     ("loop", "/twodeck?selftest=loop&a={a}&wave=scroll&n=16", 45),
+    ("gradspin", "/twodeck?selftest=gradspin&a={a}&b={b}", 30),
+    ("lead", "/twodeck?selftest=lead&a={a}&b={b}&c={c}", 45),
     ("keysync", "/twodeck?selftest=keysync&a={a}&b={b}", 25),
     ("perf", "/twodeck?selftest=perf&a={a}&b={b}&play=1&playb=1", 25),
     ("libperf", "/twodeck?selftest=libperf&a={a}&btest={b}&play=1", 18),

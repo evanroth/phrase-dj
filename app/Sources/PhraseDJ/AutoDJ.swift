@@ -346,10 +346,15 @@ extension AppDelegate {
         }
     }
 
+    /// mach ticks to milliseconds
+    private static let machMsPerTick: Double = { var t = mach_timebase_info_data_t(); mach_timebase_info(&t); return Double(t.numer) / Double(t.denom) / 1e6 }()
+
     func adjTick(_ mixer: Mixer) {
+        let machMs = Self.machMsPerTick
         // the decks the page has: four in four-deck mode and MASHUP, else two (the Auto-DJ's and two-deck mode's)
         // (AUTO-MODE with its scratch deck: that one too)
         let shown = 0..<((onFourDeck && mixer === self.mixer) || onMashup ? mixer.decks.count : mixer.decks.count > 2 && mixer.decks[2].independent.load(ordering: .relaxed) ? 3 : 2)
+        let ticks = mach_absolute_time()
         let decks = shown.map { i -> [String: Any] in
             let dk = mixer.decks[i]
             // (v: read directly, scratched or slowing / speeding up: its speed, so the page's waveform moves smoothly)
@@ -357,6 +362,8 @@ extension AppDelegate {
             // jumps out of what isn't yet) (live: its live stems, how far along: LiveStemsApp.swift)
             var d: [String: Any] = ["t": Double(dk.reportFrame) / sampleRate, "playing": dk.isPlayingOrCoasting, "uuid": adjUUID[i] ?? NSNull(), "v": dk.direct ?? NSNull(),
                                     "dec": dk.decodeComplete ? NSNull() : Double(dk.decodedFrames) / sampleRate]
+            // (s: its place at this very moment, `at`, where `t` is the last audio block's: TWO DECK draws from it)
+            if mixer === self.mixer, let f = mixer.drawnFrame(i, at: ticks) { d["s"] = f / sampleRate }
             if let l = liveInfo(dk.live, at: dk.position) { d["live"] = l }
             return d
         }
@@ -369,6 +376,7 @@ extension AppDelegate {
         let lag = mixer === self.mixer ? Double(mixer.decks[0].outputLatency) / sampleRate + mixer.outputLatencySeconds : 0
         let lagOut = mixer === self.mixer ? Double(mixer.decks[0].outputLatency) / sampleRate : 0   // (of it: the stretcher's)
         emitADJ("tick", ["decks": decks, "master": mixer.masterIndex, "movesDone": mixer.movesDone.load(ordering: .relaxed), "lag": lag, "lagOut": lagOut,
+                         "at": Double(ticks) * machMs,   // (ms)
                          "rates": shown.map { mixer.rate(of: $0) },
                          // each deck's stem levels as the engine has them now (scheduled moves included): the page
                          // draws and judges silence from these, not from its own idea of the plan

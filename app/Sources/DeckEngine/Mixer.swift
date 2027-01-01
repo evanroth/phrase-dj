@@ -582,6 +582,7 @@ public final class Deck: @unchecked Sendable, LivePlayhead {
         if !isPlaying { primeOnPlay.store(true, ordering: .releasing); seekReq.store(max(-Deck.preroll, min(frames - 1, f)), ordering: .releasing) }
     }
     public var position: Int { pos.load(ordering: .relaxed) }
+    let shownPos = Atomic<Int>(0)   // (its place after the last whole block: Mixer.drawnFrame)
     public var isPlaying: Bool { playing.load(ordering: .relaxed) }
     /// A song is loaded and not being swapped.
     public var isLoaded: Bool { ready.load(ordering: .acquiring) && frames > 0 }
@@ -1357,6 +1358,32 @@ public final class Mixer: @unchecked Sendable {
     /// The worst render since the app's telemetry last took it (it sets this back to 0: SetLog.swift).
     public let windowMaxRenderNanos = Atomic<Int>(0)
     private var lastTicks: UInt64 = 0
+    // where each deck stood after the last block, and when that block was asked for, published together (shownSeq is odd
+    // while they're written): a deck's place moves a block at a time, so read by itself it's up to a block old (drawnFrame)
+    private let shownSeq = Atomic<UInt64>(0), shownTicks = Atomic<UInt64>(0)
+    private func publishShown(_ ticks: UInt64) {
+        shownSeq.add(1, ordering: .sequentiallyConsistent)
+        for d in decks { d.shownPos.store(d.position, ordering: .relaxed) }
+        shownTicks.store(ticks, ordering: .relaxed)
+        shownSeq.add(1, ordering: .sequentiallyConsistent)
+    }
+    /// A playing deck's place (as `reportFrame`) at `ticks` (mach time), carried on from its last block at its speed: it
+    /// moves evenly, for drawing. Nil where that can't be told: not playing, held or coasting, or just jumped.
+    public func drawnFrame(_ i: Int, at ticks: UInt64) -> Double? {
+        let d = decks[i]
+        guard d.isPlaying, d.direct == nil, !d.scratching.load(ordering: .relaxed), !paused.load(ordering: .relaxed) else { return nil }
+        for _ in 0..<4 {
+            let s = shownSeq.load(ordering: .sequentiallyConsistent)
+            guard s & 1 == 0 else { continue }
+            let p = d.shownPos.load(ordering: .relaxed), t = shownTicks.load(ordering: .relaxed)
+            guard shownSeq.load(ordering: .sequentiallyConsistent) == s else { continue }
+            guard t != 0, ticks >= t else { return nil }
+            let age = Double((ticks - t) * UInt64(timebase.numer) / UInt64(timebase.denom)) / 1e9
+            let f = Double(p - d.inputLatency) + age * sampleRate * rate(of: i)
+            return age < 0.1 && abs(f - Double(d.reportFrame)) < 0.03 * sampleRate ? max(Double(-Deck.preroll), f) : nil
+        }
+        return nil
+    }
     private let timebase: mach_timebase_info_data_t = { var t = mach_timebase_info_data_t(); mach_timebase_info(&t); return t }()
 
     public init(deckCount: Int = 2) {
@@ -1473,6 +1500,16 @@ public final class Mixer: @unchecked Sendable {
         let x = di.beatAt(frame: Double(f)) - ratio * dj.beatAt(frame: fj)
         di.followFracBits.store((x - x.rounded()).bitPattern, ordering: .releasing)
     }
+    /// Deck `i`, synced, follows a new master (the crown handed over as they play): it stays where it is, no move, the
+    /// lock holding the whole beat it's on (at a multiple under 1, the master's odd beat too: see keepFrac).
+    public func keepPhase(_ i: Int) {
+        let ms = masterIndex; guard i != ms else { return }
+        let di = decks[i], dj = decks[ms], mul = syncMul(i), step = min(1, mul)
+        let x = di.beatAt(frame: Double(di.position - di.inputLatency)) - mul * dj.beatAt(frame: Double(dj.position - dj.inputLatency))
+        let on = (x / step).rounded() * step
+        guard on.isFinite else { return }
+        di.followFracBits.store((on - on.rounded()).bitPattern, ordering: .releasing)
+    }
     /// The deck deck `i` lines up with as it starts (or is let go): the master, if `i` is synced and the master plays;
     /// `i` being the master, the first other playing deck with sync on (`ratio`: i's beats per its beat). nil: none.
     public func alignPartner(_ i: Int) -> (j: Int, ratio: Double)? {
@@ -1572,6 +1609,7 @@ public final class Mixer: @unchecked Sendable {
             if Double(gap) > 1.5 * Double(n) / sampleRate * 1e9 { lateCallbacks.add(1, ordering: .relaxed) }
         }
         lastTicks = t0; callbacks.add(1, ordering: .relaxed)
+        defer { publishShown(t0) }
         left.update(repeating: 0, count: n); right.update(repeating: 0, count: n)
         if sL != mL { sL.update(repeating: 0, count: n); sR.update(repeating: 0, count: n) }
         if let iL, let iR { iL.update(repeating: 0, count: n); iR.update(repeating: 0, count: n) }

@@ -2332,6 +2332,30 @@ do {
     print(String(format: "    render with four decks playing: mean %.2f ms, worst %.2f ms per 256-frame block (%.2f ms of audio)", total / Double(blocks) * 1000, worstBlock * 1000, budget * 1000))
 }
 
+// ---- 23b. the crown handed over as two decks play (TWO DECK's handOver): a synced deck made master at the speed it has,
+// the old master following it from where it is (keepPhase): neither jumps, both stay on the beat; with a half-time deck
+// too, on the old master's odd beat (½, and ×2 the other way round)
+for (mul, start) in [(1.0, 3.3), (0.5, 5.6), (0.5, 6.1), (2.0, 4.2)] {
+    let n = Int(60 * SR), silent = PCM([Float](repeating: 0, count: 2 * n))
+    let L = UnsafeMutablePointer<Float>.allocate(capacity: 256), R = UnsafeMutablePointer<Float>.allocate(capacity: 256)
+    defer { L.deallocate(); R.deallocate() }
+    let mx = Mixer(); mx.manual.store(true, ordering: .relaxed)
+    let len = 0.48 / mul, pitch = 1.02 * mul * len / 0.5
+    mx.decks[0].load(mix: nil, stems: [silent, silent, silent, silent], beats: (0..<115).map { 0.05 + Double($0) * 0.5 })
+    mx.decks[1].load(mix: nil, stems: [silent, silent, silent, silent], beats: (0..<Int(58 / len)).map { 0.11 + Double($0) * len })
+    func heard(_ i: Int) -> Double { let d = mx.decks[i]; return d.beatAt(frame: Double(d.position - d.inputLatency)) }
+    func run(_ s: Double) { for _ in 0..<Int(s * SR / 256) { mx.render(frames: 256, left: L, right: R) } }
+    mx.setMaster(0); mx.setPitch(0, 1.02); mx.decks[0].seek(frame: Int(2 * SR)); mx.decks[0].play(); run(0.5)
+    mx.setSync(1, true, mul: mul); mx.setPitch(1, pitch); mx.decks[1].seek(frame: Int(start * SR)); mx.align(1, to: 0, ratio: mul); mx.decks[1].play(); run(3)
+    let gap = heard(1) - mul * heard(0), a0 = heard(0), b0 = heard(1)
+    mx.setMaster(1); mx.setSync(1, false); mx.setSync(0, true, mul: 1 / mul); mx.keepPhase(0)
+    var worst = 0.0, off = 0.0
+    for _ in 0..<12 { run(0.25); off = max(off, abs(heard(1) - mul * heard(0) - gap)); worst = max(worst, abs(mx.rate(of: 0) - 1.02)) }
+    let T = Double(12 * Int(0.25 * SR / 256) * 256) / SR, ea = heard(0) - a0 - T * 1.02 / 0.5, eb = heard(1) - b0 - T * pitch / len
+    print(String(format: "23b. The crown handed to a deck synced at ×%g: the gap between them moved %.4f beats at most, the old master's speed %.4f off, each %.4f / %.4f beats from where it would have been",
+                 mul, off, worst, ea, eb) + (off < 0.02 && worst < 0.01 && abs(ea) < 0.03 && abs(eb) < 0.03 ? "  OK" : "  CHECK"))
+}
+
 // ---- 24. the Auto-DJ at half tempo: a 70 BPM song comes in under a 140 BPM one (cue with mul ½, on one of the
 // master's odd beats), stays locked at its own speed, then takes over as master (the tempo carries on, nothing jumps);
 // and a MASHUP acapella (in sync, ×2 against a 70 BPM master) is re-counted (syncMul ½) when a 140 BPM master takes over

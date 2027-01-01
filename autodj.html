@@ -2742,6 +2742,8 @@ function knob(label, { min, max, def, get, set, fmt }) {
     if (e.key === "ArrowUp" || e.key === "ArrowRight") { put(get() + st); e.preventDefault(); }
     else if (e.key === "ArrowDown" || e.key === "ArrowLeft") { put(get() - st); e.preventDefault(); }
   };
+  // (its values from end to end, for the magnifier's width: hw_highlight.js)
+  el.hwhAll = () => Array.from({ length: 101 }, (_, i) => fmt(min + (max - min) * i / 100));
   el.redraw = draw; draw();
   return el;
 }

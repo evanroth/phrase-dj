@@ -217,6 +217,7 @@ function hwShow(d) {
   if ((a === "pad" && v < 0) || (["cue", "bend", "fxPaddle", "stemButton"].includes(a) && v === 0)) return;   // (a release)
   const dq = sel => $(`deck${k}`) && $(`deck${k}`).querySelector(sel);
   const wave = dq(".wv canvas"), time = dq(".tp-time .v"), loopSel = dq(".tp-loop select");
+  if (time) time.dataset.hwhCols = "8";   // (the magnified time's place, in digits: hw_highlight.js)
   const fx = kk => $(`fxd${kk}`), filt = $(`fflt${k}`);
   const P = {
     play: [[$("pause")]], loop: [[dq(".tp-loop button")], loopSel], loopHalf: [[loopSel], loopSel], loopDouble: [[loopSel], loopSel], loopTurn: [[loopSel], loopSel],

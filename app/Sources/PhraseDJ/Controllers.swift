@@ -57,6 +57,7 @@ import os
     private var lightStates: [String: Int] = [:]   // (the page's last: the Rane's lights again when a binding changes)
     private var previewing: [Int: Int] = [:]        // (Settings' pad colour picker: the pads it shows, key → value)
     private var faderSeen = Set<String>()
+    private var lines: [Double?] = [nil, nil]   // the Rane's line faders (0 … 1), once each has moved: the page's master follows them
     static let raneName = "Rane ONE MKII"
     /// The Traktor Kontrol S3 (over USB HID: KontrolS3.swift)
     private(set) var s3: KontrolS3?
@@ -69,6 +70,7 @@ import os
     func emitController() {
         let rane = raneName != nil, s3on = s3?.connected == true
         app.emitADJ("controller", ["name": controllerName ?? "", "mixerName": mixerName ?? "", "externalMixer": rane, "paddle": rane,
+                                   "lines": lines.map { $0.map { $0 as Any } ?? NSNull() },
                                    "kind": rane ? "rane" : s3on ? "s3" : controllerName != nil ? "midi" : ""])
     }
 
@@ -100,7 +102,16 @@ import os
                     if dev == 0 && st & 0xF0 == 0xB0 && d1 == 6 && st & 0x0F < 2 {
                         let t = Controllers.seconds(ts)
                         self?.platters.withLock { $0.platter(Int(st & 0x0F), Int(d2), t) }
-                    } else { msgs.append((ts, st, d1, d2)) }
+                    } else {
+                        // (what moves the motor's speed, told to the platters as it comes, before the motor has answered:
+                        // the pitch fader, CC 9 + 41, and PITCH RANGE, note 43, whatever they're mapped to)
+                        if dev == 0 && st & 0x0F < 2 {
+                            let k = Int(st & 0x0F), t = Controllers.seconds(ts)
+                            if st & 0xF0 == 0xB0 && (d1 == 9 || d1 == 41) { self?.platters.withLock { $0.fader(k, d2, fine: d1 == 41, t) } }
+                            else if st & 0xF0 == 0x90 && d1 == 43 && d2 > 0 { self?.platters.withLock { $0.rangePressed(k, t) } }
+                        }
+                        msgs.append((ts, st, d1, d2))
+                    }
                 }
             }
             guard !msgs.isEmpty else { return }
@@ -138,7 +149,7 @@ import os
         for i in 0..<MIDIGetNumberOfDestinations() where name(MIDIGetDestination(i)) == Self.raneName { dst = MIDIGetDestination(i) }
         if src != raneSrc {
             if raneSrc != 0 { MIDIPortDisconnectSource(inPort, raneSrc) }
-            raneSrc = src
+            raneSrc = src; lines = [nil, nil]
             if src != 0 { MIDIPortConnectSource(inPort, src, nil) }
             raneName = src != 0 ? Self.raneName : nil
             djLog("controllers: %@", src != 0 ? "\(Self.raneName) connected" : "no controller")
@@ -518,7 +529,10 @@ import os
         func page(_ a: String, _ deck: Int, _ v: Double = 1) { app.emitADJ("midi", ["a": a, "deck": deck, "v": v, "shift": shift]) }
         if ch < 2 {   // the deck's own channel
             let k = ch
-            if kind == 0xB0 && d1 == 28 { seenFader("line fader \(k + 1)", d2); return }   // (the hardware's own)
+            if kind == 0xB0 && d1 == 28 {   // (the hardware's own; the page is told, for which deck is master)
+                seenFader("line fader \(k + 1)", d2); lines[k] = Double(d2) / 127
+                app.emitADJ("lineFader", ["deck": k, "v": Double(d2) / 127]); return
+            }
             if on && [1, 5, 6, 49].contains(d1) { transportPressed(k) }
             if on && d1 <= 1 { pressAt[k] = Controllers.seconds(ts) }
             if d1 == 0 && (on || off) {
@@ -795,8 +809,41 @@ private struct Platters: Sendable {
         var movedAt = 0.0                             // (when the record first moved after that: the motor's own delay, or a hand's hold)
         var stillNoted = false                        // (the log: held a second with the record not moving)
         var motorLearnt = false                       // motorRef seen (not guessed)
+        // The pitch fader sets the motor's speed (0 at the top: slower), whatever it's mapped to: a record changing speed
+        // just after it moved is the motor. Was: taken for a hand, so a quick move (the fader mapped to the key) had
+        // the deck follow the record for half a second: its speed bent, and its key gone (a scratch plays without it)
+        var fader14 = 64 << 7, faderSeen = 64 << 7    // where it is (14 bits), and where it was when it last counted as moved
+        var faderAt = 0.0                             // when it last moved (0: the motor has settled since)
+        var motorRange = 0.0                          // (learnt) how far its ends take the motor: 0.08, 0.16 or 0.5 (0: not known)
+        var faderPlace: Double { Double(fader14) / 8191.5 - 1 }   // −1 … 1
+        /// The motor's speed with the fader where it is, once its range is known.
+        var faderSpeed: Double? { motorRange > 0 ? 2000 * (1 + motorRange * faderPlace) : nil }
         var startLag = 0.11                           // (learnt) how far behind an instant start the platter's start leaves the song, s
         var expected: Double { motorOn && running ? motorRef : 0 }
+    }
+    /// The pitch fader moved (its high 7 bits, or `fine`, its low ones).
+    mutating func fader(_ k: Int, _ v: UInt8, fine: Bool, _ t: Double) {
+        guard plat.indices.contains(k) else { return }
+        plat[k].fader14 = fine ? plat[k].fader14 & ~0x7F | Int(v) : Int(v) << 7 | plat[k].fader14 & 0x7F
+        // (not quite still: not a move; nor the high bits alone, until the low ones that follow say where it is)
+        guard abs(plat[k].fader14 - plat[k].faderSeen) > (fine ? 24 : 150) else { return }
+        plat[k].faderSeen = plat[k].fader14; plat[k].faderAt = t
+        Self.speedFromFader(&plat[k])
+    }
+    /// PITCH RANGE pressed: the Rane may change how far its fader takes the motor.
+    mutating func rangePressed(_ k: Int, _ t: Double) {
+        guard plat.indices.contains(k) else { return }
+        plat[k].motorRange = 0; plat[k].faderAt = t
+    }
+    /// The motor not turning: the speed it will turn at is the fader's (its own was learnt before the fader moved).
+    private static func speedFromFader(_ p: inout Platter) {
+        if !p.running, !p.hand, let v = p.faderSpeed { p.motorRef = v; p.motorLearnt = true }
+    }
+    /// The motor's speed seen, turning steadily: with the fader well off its middle, that tells its range.
+    private static func learnRange(_ p: inout Platter) {
+        guard p.faderAt == 0, abs(p.faderPlace) > 0.3 else { return }
+        let r = (p.motorRef / 2000 - 1) / p.faderPlace
+        if let x = [0.08, 0.16, 0.5].min(by: { abs($0 - r) < abs($1 - r) }), abs(x - r) < 0.2 * x + 0.02 { p.motorRange = x } else { p.motorRange = 0 }
     }
     mutating func platter(_ k: Int, _ v: Int, _ t: Double) {
         var p = plat[k]
@@ -812,6 +859,20 @@ private struct Platters: Sendable {
         // following the turning record, as if playing by itself
         if abs(vel - p.steadyAt) > max(40, 0.04 * abs(p.steadyAt)) { p.steadyAt = vel; p.steadyFrom = t }
         let steady = t - p.steadyFrom
+        // the fader just moved: the motor is on its way to another speed, its own anywhere in its widest range (±50%).
+        // Slower or faster than that is a hand all the same (a stop, a pull back, a push)
+        if p.faderAt > 0 {
+            let motor = vel > 850 && vel < 3250, since = t - p.faderAt
+            // (there: at the fader's speed, its range known; else when it should be: it takes a moment to answer)
+            let there = since > 0.2 && steady > 0.15 && p.faderSpeed.map { abs(p.steadyAt - $0) < 0.06 * $0 } == true
+            if there || since > 0.7 {
+                p.faderAt = 0
+                if p.running && !p.hand && motor { p.motorRef = steady > 0.15 ? p.steadyAt : vel; p.motorLearnt = true; if steady > 0.15 { Self.learnRange(&p) } }
+            } else if p.running && !p.hand && p.motorOn && motor {
+                if let v = p.faderSpeed { p.motorRef = v } else if steady > 0.15 { p.motorRef = p.steadyAt }   // (for a hand meanwhile)
+                return
+            }
+        }
         // (slowing by itself: forwards and never speeding up again, within the counts' jitter)
         let rose = vel > p.freeLow + max(150, 0.1 * p.freeLow)
         if vel > 150 && !rose { p.freeLow = min(p.freeLow, vel) } else { p.freeLow = max(0, vel); p.freeFrom = t }
@@ -825,7 +886,7 @@ private struct Platters: Sendable {
             if !p.motorOn || p.motorRef == 0 { djLog("controllers: deck %d motor turning: %.0f counts a second", k + 1, p.steadyAt) }
             p.motorOn = true; p.motorRef = p.steadyAt; p.motorLearnt = true
             if !p.running { djLog("controllers: deck %d platter turning (%.0f counts a second)", k + 1, p.steadyAt) }
-            p.running = true
+            p.running = true; Self.learnRange(&p)
             if p.hand { letGo(k, &p, "turning steadily at %.0f counts a second: the motor's", p.steadyAt) }
         }
         // the motor getting up to speed after PLAY (or slowing after STOP): not a hand. Unless it can't be the motor:
@@ -864,13 +925,7 @@ private struct Platters: Sendable {
         if !p.hand {
             let off = want > 0 ? abs(vel - want) > max(0.12 * want, 150) : abs(vel) > 120
             guard off, dk.isLoaded else { return }
-            // the hand on the record: the deck follows it from where it is (a count is 1/2000 s of audio, or with the
-            // motor turning, its share of a second at the deck's own speed)
-            p.hand = true; p.loads = dk.loads.load(ordering: .acquiring); p.anchorCounts = p.counts
-            p.anchorFrame = Double(dk.heardFrame)   // (what's heard: the record moves from exactly there)
-            p.perCount = sampleRate * (want > 500 ? mixer.rate(of: di) / want : 1 / 2000)
-            dk.scratch(true, from: p.anchorFrame, platter: true)
-            djLog("controllers: deck %d hand on the record (%.0f counts a second; the motor's %.0f)", k + 1, vel, want)
+            takeHold(k, &p, dk, vel, want)
         }
         dk.scratch(to: p.anchorFrame + Double(p.counts - p.anchorCounts) * p.perCount, at: t)
         // held for PLAY from a stop (holdForStart): the motor taking the record up to speed only ever speeds it up;
@@ -889,6 +944,8 @@ private struct Platters: Sendable {
                 let lag = gone - turned + Deck.platterDelay + 2 * Deck.platterSoft
                 // (learnt only from a start the motor took at once: not one a hand held back first)
                 if p.movedAt > 0 && p.movedAt - p.holdAt < 0.1 && gone < 0.5 && lag > 0 && lag < 0.3 { p.startLag += (lag - p.startLag) * 0.4 }
+                // (the fader off its middle and its range not known: the motor may still be speeding up)
+                if p.motorRange == 0 && p.faderPlace > 0.05 { p.faderAt = t }
                 letGo(k, &p, String(format: "up to the motor's speed after PLAY, in %.2f s (%%.0f counts a second; %.0f ms behind an instant start)", gone, lag * 1000), vel)
                 return
             }
@@ -898,6 +955,16 @@ private struct Platters: Sendable {
         if want > 0 ? (steady > 0.12 && p.steadyAt > 500) : (abs(vel) < 30 && steady > 0.15) {
             letGo(k, &p, want > 0 ? "back at the motor's speed (%.0f counts a second)" : "at rest (%.0f counts a second)", want > 0 ? p.steadyAt : vel)
         }
+    }
+    /// A hand on the record (at `vel`; the motor's speed is `want`): the deck follows it.
+    private func takeHold(_ k: Int, _ p: inout Platter, _ dk: Deck, _ vel: Double, _ want: Double) {
+        // the hand on the record: the deck follows it from where it is (a count is 1/2000 s of audio, or with the
+        // motor turning, its share of a second at the deck's own speed)
+        p.hand = true; p.loads = dk.loads.load(ordering: .acquiring); p.anchorCounts = p.counts
+        p.anchorFrame = Double(dk.heardFrame)   // (what's heard: the record moves from exactly there)
+        p.perCount = sampleRate * (want > 500 ? mixer.rate(of: target[k]) / want : 1 / 2000)
+        dk.scratch(true, from: p.anchorFrame, platter: true)
+        djLog("controllers: deck %d hand on the record (%.0f counts a second; the motor's %.0f)", k + 1, vel, want)
     }
     /// A cue held while the record slows down by itself (the motor not turning it): the deck lets go of it and plays
     /// the cue at its own speed.
@@ -931,6 +998,15 @@ private struct Platters: Sendable {
             if plat[k].startHold && !plat[k].stillNoted && now - plat[k].holdAt > 1 && rest > 1 {
                 plat[k].stillNoted = true
                 djLog("controllers: deck %d held for PLAY: the record hasn't moved for a second (a hand on it, or the motor isn't turning it)", k + 1)
+            }
+            // (the fader just moved, and the record, turning, sends nothing at all: a hand stopped it. Its own slowing was
+            // taken for the motor's: see platter())
+            if plat[k].faderAt > 0, now - plat[k].faderAt < 1, rest > 0.05, plat[k].running, !plat[k].hand, now >= plat[k].settleUntil,
+               mixerOn, target[k] < mixer.decks.count, mixer.decks[target[k]].isLoaded, plat[k].lastMsg > 0 {
+                var p = plat[k]
+                p.faderAt = 0; p.hist.removeAll(); p.steadyAt = 0; p.steadyFrom = now
+                takeHold(k, &p, mixer.decks[target[k]], 0, p.expected)
+                plat[k] = p
             }
             guard rest > 0.1 else { continue }
             if plat[k].freeIgnored { plat[k].freeIgnored = false; djLog("controllers: deck %d record at rest (a cue held)", k + 1) }

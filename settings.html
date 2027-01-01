@@ -604,6 +604,11 @@ section:target { outline: 2px solid var(--seq); outline-offset: 2px; }
         <div class="help">The look of every mode; <b>Invert</b> (next to ♡ in every mode) turns any of them dark. <b>Minimal</b>: after <a href="https://www.evan-roth.com" target="_blank" rel="noopener">evan-roth.com</a>, white with black type and square corners, in the twelve colours of his fiber-optic pyramid. <b>Color Blocks</b>: every panel and section dealt one of those twelve (the dice deals again); <b>+</b> gives each panel's buttons a second. <b>Gradient</b>: every panel and section a gradient of two. In every theme, <b>⌥-click</b> a panel to pick its colours.</div>
       </div>
       <div class="row">
+        <label class="lab" for="grad-spin">Rotate gradient when playing</label>
+        <div class="ctl"><input type="checkbox" id="grad-spin"></div>
+        <div class="help">In the Gradient theme, each deck's gradient turns clockwise with its record: one turn every 1.8 seconds of the song, faster or slower with the tempo, back and forth with a scratch, and still when the deck stops. In two- and four-deck modes. Off while macOS's Reduce motion is on.</div>
+      </div>
+      <div class="row">
         <label class="lab" for="hl">Highlight colour</label>
         <div class="ctl"><span class="hlsw" aria-hidden="true"></span><select id="hl"><option value="theme">The theme's own</option></select>
           <input type="color" id="hlc" aria-label="Highlight colour (any)" hidden></div>
@@ -1505,7 +1510,7 @@ for (const [id, key, def] of [["xf-curve", "djay.xfCurve", 0], ["xf-scratch", "d
   const i0 = Math.round(v * 10); $(id).value = i0; ui(i0);
   $(id).oninput = e => { const i = +e.target.value; ui(i); try { localStorage.setItem(key, String(i / 10)); } catch (_) {} };
 }
-for (const [id, key, def] of [["hw-hl", "djay.hwHighlight", true], ["hw-mag", "djay.hwMagnify", false],
+for (const [id, key, def] of [["hw-hl", "djay.hwHighlight", true], ["hw-mag", "djay.hwMagnify", false], ["grad-spin", "djay.gradSpin", false],
                               ["auto-cues", "djay.autoCues.default", false]]) {
   let on = def; try { const s = localStorage.getItem(key); if (s != null) on = s === "1"; } catch (_) {}
   $(id).checked = on;
@@ -1730,6 +1735,7 @@ const VOPTS = {
   bpmTurn: [[0.1, "0.1 BPM a click"], [0.5, "0.5 BPM a click"], [1, "1 BPM a click"]],
   ...Object.fromEntries(["jog", "jogScratch", "jogNudge", "jogSearch"].map(a => [a, [128, 256, 360, 512, 720, 1024, 2048, 4096, 8192].map(n => [n, `${n} steps a turn`])])),
   tempoStep: [[0.1, "Faster 0.1%"], [-0.1, "Slower 0.1%"], [0.5, "Faster 0.5%"], [-0.5, "Slower 0.5%"], [1, "Faster 1%"], [-1, "Slower 1%"]],
+  bpmStep: [0.1, 0.2, 0.5, 1].flatMap(n => [[n, `Up ${n} BPM`], [-n, `Down ${n} BPM`]]),
 };
 const MODES = { "2": "Two & four decks", A: "Auto mode", M: "Mashup" };
 const modesOf = a => a && a.modes ? [...a.modes].map(m => MODES[m]).filter(Boolean).join(", ") : "";
