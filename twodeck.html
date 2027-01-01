@@ -3276,13 +3276,16 @@ function secRGB(ctx, name) {
 // the bars from the playhead (at t) to a section's start, counted as a DJ would: 1 through the last bar before it; 0: not
 // ahead (or no grid). A start a hair off its bar line counts from the line,
 // and a deck parked a hair before one is there
-function barsTo(I, z, t) {
+// (barsLeft: the same, not rounded up: what's over the whole bars is how much of the one being counted is left)
+function barsLeft(I, z, t) {
   if (!I.beats || I.beats.length < 2 || z.start <= t) return 0;
-  return Math.max(0, Math.ceil((beatIndexAt(I, z.start) - beatIndexAt(I, t)) / (I.beatsPerBar || 4) - 0.05));
+  return Math.max(0, (beatIndexAt(I, z.start) - beatIndexAt(I, t)) / (I.beatsPerBar || 4) - 0.05);
 }
+const barsTo = (I, z, t) => Math.ceil(barsLeft(I, z, t));
 // the sections' names on a waveform, each on its section's colour, standing on the section band (y: the band's edge;
 // near: where the near edge's tag stays, clear of the lanes' names where they'd be under it: tagNear). Those ahead of
-// the playhead (at t) count down the bars to it (one: only the next, on a still waveform)
+// the playhead (at t) count down the bars to it (one: only the next, on a still waveform), over a level that sinks from
+// full to empty through each bar
 const tagNear = (h, stems) => !stems ? 0 : VERTV ? 14 : h < 80 ? 40 : 0;   // (upright: below the letters; FOUR DECK's thin lanes: beside them)
 function drawSecTags(ctx, I, toX, w, y, C, near, t, one) {
   const low = !ctx.__vt && y < 60, H = low ? 11 : 14, font = `600 ${low ? 9 : 10}px ${css("--body")}`, name = z => z.note || z.type || "", up = !!ctx.__vt;
@@ -3299,9 +3302,16 @@ function drawSecTags(ctx, I, toX, w, y, C, near, t, one) {
     const box = (bx, by, bw, bh) => {   // (the name cut off at the tag's edge; a colour like the panel's own gets an outline)
       ctx.fillStyle = col; ctx.fillRect(bx, by, bw, bh);
       if (edge) { ctx.strokeStyle = C.ink; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1); }
+      const n = bars(z), sw = slot(n), ink = inkOn(`rgb(${c.join(", ")})`), counts = n && bw >= full(z) - 0.01;   // (cut short: no count)
+      if (counts) {   // (the level: lighter under black type, darker under white, so the number reads at least as well; on a pale
+        // colour a little darker, on a near-black one a little lighter: seen at all)
+        const left = barsLeft(I, z, t) - (n - 1), lum = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+        ctx.fillStyle = lum > 170 ? "rgba(0, 0, 0, 0.2)" : lum < 40 ? "rgba(255, 255, 255, 0.3)" : ink === "rgb(0, 0, 0)" ? "rgba(255, 255, 255, 0.4)" : "rgba(0, 0, 0, 0.35)";
+        ctx.fillRect(bx + bw - sw, by + bh * (1 - left), sw, bh * left);
+      }
       ctx.beginPath(); ctx.rect(bx, by, bw - 2, bh); ctx.clip();
-      ctx.fillStyle = inkOn(`rgb(${c.join(", ")})`); ctx.textAlign = "left"; ctx.fillText(name(z), bx + 5, by + bh / 2 + 0.5);
-      const n = bars(z), sw = slot(n); if (!n || bw < full(z) - 0.01) return;   // (cut short: no count)
+      ctx.fillStyle = ink; ctx.textAlign = "left"; ctx.fillText(name(z), bx + 5, by + bh / 2 + 0.5);
+      if (!counts) return;
       ctx.globalAlpha = 0.35; ctx.fillRect(bx + bw - sw, by + 2, 1, bh - 4); ctx.globalAlpha = 1;
       ctx.font = cfont; ctx.textAlign = "center"; ctx.fillText(String(n), bx + bw - sw / 2 + 0.5, by + bh / 2 + 0.5); ctx.font = font;
     };
