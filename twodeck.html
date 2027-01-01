@@ -3141,6 +3141,70 @@ function blitColumns(ctx, c, id, h, paint, ja, jb, shift, y0) {
     ctx.drawImage(cv, (a - ti * STRIP) * d, 0, (b - a) * d, cv.height, a + shift, y0, b - a, h);
   }
 }
+// where the sections' name tags go along a waveform w long (toX: a time's place; extOf: a name's length along it). Each
+// starts where its section does and moves with it; at the near edge it stays, until the next section's start pushes it
+// out. At the far edge waits the first section still to come, until its start gets there and takes it along. A section
+// shorter than its tag cuts it short
+const SEC_GAP = 1, SEC_MIN = 12;
+function secTags(secs, toX, w, extOf) {
+  const out = []; let end = -Infinity;
+  for (const z of secs) {
+    const a = toX(z.start), b = toX(z.end); if (b <= 0) continue;
+    const ext = Math.min(extOf(z), b - a - SEC_GAP); if (ext < SEC_MIN) continue;
+    if (a > w - ext) { const x = Math.max(w - ext, end + SEC_GAP); if (x < w) out.push({ z, x, ext, at: "far" }); break; }
+    const x = a >= 0 ? a : Math.min(0, b - SEC_GAP - ext);
+    out.push({ z, x, ext, at: a >= 0 ? "on" : "near" }); end = x + ext;
+  }
+  return out;
+}
+// a section colour as the canvas reads it ([r, g, b]: a theme's or a song's can be a CSS name)
+const SECRGB = new Map(), SECW = new Map();
+function secRGB(ctx, name) {
+  let v = SECRGB.get(name);
+  if (!v) {
+    const was = ctx.fillStyle; ctx.fillStyle = name; const c = String(ctx.fillStyle); ctx.fillStyle = was;
+    v = c[0] === "#" ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : (c.match(/[\d.]+/g) || [128, 128, 128]).slice(0, 3).map(Number);
+    SECRGB.set(name, v);
+  }
+  return v;
+}
+// the bars from the playhead (at t) to a section's start, counted as a DJ would: 1 through the last bar before it; 0: not
+// ahead (or no grid). A start a hair off its bar line counts from the line,
+// and a deck parked a hair before one is there
+function barsTo(I, z, t) {
+  if (!I.beats || I.beats.length < 2 || z.start <= t) return 0;
+  return Math.max(0, Math.ceil((beatIndexAt(I, z.start) - beatIndexAt(I, t)) / (I.beatsPerBar || 4) - 0.05));
+}
+// the sections' names on a waveform, each on its section's colour, standing on the section band (y: the band's edge;
+// near: where the near edge's tag stays, clear of the lanes' names where they'd be under it: tagNear). Those ahead of
+// the playhead (at t) count down the bars to it (one: only the next, on a still waveform)
+const tagNear = (h, stems) => !stems ? 0 : VERTV ? 14 : h < 80 ? 40 : 0;   // (upright: below the letters; FOUR DECK's thin lanes: beside them)
+function drawSecTags(ctx, I, toX, w, y, C, near, t, one) {
+  const low = !ctx.__vt && y < 60, H = low ? 11 : 14, font = `600 ${low ? 9 : 10}px ${css("--body")}`, name = z => z.note || z.type || "", up = !!ctx.__vt;
+  ctx.save(); ctx.font = font; ctx.textBaseline = "middle";
+  const wide = z => { const s = name(z), q = font + s; let v = SECW.get(q); if (v === undefined) { v = Math.ceil(ctx.measureText(s).width) + 10; SECW.set(q, v); } return v; };
+  // (the count: in a slot of its own, two digits wide, so the tag keeps its width as it counts)
+  const secs = (I.sections || []).filter(name), next = secs.find(z => z.start > t), cfont = `700 ${low ? 9 : 10}px ${C.mono}`;
+  const bars = z => one && z !== next ? 0 : barsTo(I, z, t);
+  const slot = n => { if (!n) return 0; const q = cfont + (n > 99 ? "000" : "00"); let v = SECW.get(q); if (v === undefined) { ctx.font = cfont; v = Math.ceil(ctx.measureText(n > 99 ? "000" : "00").width) + 8; SECW.set(q, v); ctx.font = font; } return v; };
+  const full = z => wide(z) + slot(bars(z));
+  const panel = secRGB(ctx, css("--panel"));
+  for (const { z, x, ext } of secTags(secs, q => toX(q) - near, w - near, up ? () => H : full)) {
+    const col = typeColor(I, z.type, 1).name, c = secRGB(ctx, col), edge = c.every((v, i) => Math.abs(v - panel[i]) < 40);
+    const box = (bx, by, bw, bh) => {   // (the name cut off at the tag's edge; a colour like the panel's own gets an outline)
+      ctx.fillStyle = col; ctx.fillRect(bx, by, bw, bh);
+      if (edge) { ctx.strokeStyle = C.ink; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1); }
+      ctx.beginPath(); ctx.rect(bx, by, bw - 2, bh); ctx.clip();
+      ctx.fillStyle = inkOn(`rgb(${c.join(", ")})`); ctx.textAlign = "left"; ctx.fillText(name(z), bx + 5, by + bh / 2 + 0.5);
+      const n = bars(z), sw = slot(n); if (!n || bw < full(z) - 0.01) return;   // (cut short: no count)
+      ctx.globalAlpha = 0.35; ctx.fillRect(bx + bw - sw, by + 2, 1, bh - 4); ctx.globalAlpha = 1;
+      ctx.font = cfont; ctx.textAlign = "center"; ctx.fillText(String(n), bx + bw - sw / 2 + 0.5, by + bh / 2 + 0.5); ctx.font = font;
+    };
+    if (up) uprightAt(ctx, x + near, y, T => { const bw = Math.min(full(z), y * 0.8); box(T.side === "left" ? -bw : 0, 0, bw, ext); });
+    else { ctx.save(); box(x + near, y - H, ext, H); ctx.restore(); }
+  }
+  ctx.restore();
+}
 // where the playhead stands on a deck's scrolling waveform, from its start: across, under the window's middle (over the
 // mixer; the canvas starts after the deck's tab, so its own middle is to the right of it), upright, its middle
 function playX(cv, w) {
@@ -3219,6 +3283,7 @@ function drawWave(k) {
     ctx.fillStyle = cueColor(n); ctx.fillRect(x - 1, 0, 2, h - BAND);
     cueFlag(ctx, x, n, c.name, room, C.mono);
   }
+  drawSecTags(ctx, I, tt => Math.round(toX(tt)), w, h - BAND, C, tagNear(h, stems), t, false);
   // a jump waiting for its grid line
   if (dk.pending) { const x = Math.round(toX(dk.pending.to)); ctx.fillStyle = C.play; ctx.globalAlpha = 0.6; ctx.fillRect(x - 1, 0, 2, h); ctx.globalAlpha = 1; }
   // the pointer over it: a ghost of the playhead where a click would put it (under the pointer; with Beat lock, on the
@@ -3287,6 +3352,7 @@ function drawStatic(k) {
     ctx.fillStyle = cueColor(n); ctx.fillRect(cxx - 1, 0, 2, h - BAND);
     cueFlag(ctx, cxx, n, c.name, room, C.mono);
   }
+  drawSecTags(ctx, I, x, w, h - BAND, C, tagNear(h, stems), t, true);
   // where a click would land, with its bar and beat
   if (dk.hover != null) {
     const hx = Math.round(x(dk.hover)), bi = Math.round(beatIndexAt(I, dk.hover)), bar = Math.floor((bi - fd) / bpb) + 1, beat = ((bi - fd) % bpb + bpb) % bpb + 1;
